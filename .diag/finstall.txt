@@ -1,0 +1,219 @@
+INSTALL_RC=0
+├─ workflow_builder.bundle.SITOE2BN.js                      351.85 Kb
+├─ workflow_builder.bundle.HBPAMOJE.css                     11.02 Kb
+[2m../hrms/public/frontend/[22m[2massets/[22m[35mworkflow-yjIbxtTX.css                         [39m[1m[2m  0.13 kB[22m[1m[22m[2m │ gzip:   0.13 kB[22m
+[2m../hrms/public/frontend/[22m[2massets/[22m[36mworkflow-rPl0qEIe.js                          [39m[1m[2m  5.79 kB[22m[1m[22m[2m │ gzip:   2.60 kB[22m[2m │ map:    12.78 kB[22m
+==> 8/8 Flow (الـAI بتاع frappe v16)
+==>   flow
+   flow + www/flow + discovery + host + launcher + 
+    Flow 
+==> flow_harness
+   flow_harness  env/lib/python3.12/site-packages
+HOOKS ['after_request = (after_request or []) + ["frappe.flow.launcher.add_to_page"]', 'app_include_js = (app_include_js or []) + ["/assets/frappe/js/flow_nav_button.js"]', 'after_migrate = (after_migrate or []) + ["frappe.flow.v15_install.post_install"]', 'app_include_js = (app_include_js or []) + ["/assets/frappe/js/sidebar_smooth.js"]', 'app_include_css = (app_include_css or []) + ["/assets/frappe/css/sidebar_smooth.css"]']
+==>  /flow:  ERPNext +  
+   flow_nav_button.js ( )
+==>  flow 
+ASSETS {'frappe.flow.chat.island.js': '/assets/frappe/dist/flow/frappe.flow.chat.island.CrGAY3wX.js', 'frappe.flow.chat.island.css': '/assets/frappe/dist/flow/frappe.island.3QsnVvBX.css'}
+==> flow icon without its background
+ICON apps/frappe/frappe/public/images/flow_icon.png (118, 121, 405, 397)
+   flow_icon.png
+{"label": "Flow", "workspace": "Flow", "parent_page": "Integrations", "translation": "Flow", "arabic": {"labels": 18, "changed": 0}}
+==> flow server daemon
+ harness install (see /tmp/flow_harness.log)
+╰─> from file:///tmp/tmp.tblNgtTZES/x/frappe-1e59ebb8121933131de8bea83d58e8e6c80ac43b/flow/harness
+flow 0.0.0+unknown
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+--- flow-server.log ---
+   flow server
+  Flow   site1.local   /flow   Flow    (  ERPNext).
+  : Flow Settings  Providers  /flow  Choose a provider  Gemini.
+==> flow server state
+
+  ✗ فيه 1 بند محتاج مراجعة (القايمة تحت).
+
+  محتاج مراجعة — الأوامر الجاهزة:
+    - restore_app: cd /home/runner/frappe/frappe-bench && bench --site site1.local install-app --force restore_app
+    - الوصول من بره: Tailscale مش متصل — سجّل الدخول وبعدها: sudo tailscale serve --bg 8000
+    - الوصول من بره (Serve/Funnel) — Serve/Funnel مش مفعّل — لو محتاجه: فعّله من https://login.tailscale.com/admin/dns وبعدها: sudo tailscale serve --bg 8000 (أو funnel --bg 8000 للوصول العام)
+
+apps/frappe/frappe/flow
+-rw-r--r-- 1 runner runner  7331 Dec 26 15:21 apps/frappe/frappe/public/images/flow.png
+-rw-r--r-- 1 runner runner 17648 Dec 26 15:21 apps/frappe/frappe/public/js/flow_launcher.bundle.js
+-rw-r--r-- 1 runner runner  5700 Dec 26 15:21 apps/frappe/frappe/public/js/flow_nav_button.js
+total 1468
+drwxr-xr-x 4 runner runner    4096 Dec 26 15:19 .
+drwxr-xr-x 6 runner runner    4096 Dec 26 15:21 ..
+drwxr-xr-x 2 runner runner    4096 Dec 26 15:19 assets
+drwxr-xr-x 2 runner runner    4096 Dec 26 15:19 chunks
+-rw-r--r-- 1 runner runner 1141600 Dec 26 15:19 frappe.flow.chat.island.CrGAY3wX.js
+20
+BOOT_RC=0
+{"agents": [], "default_agent": null, "models": [], "providers": [], "site_key": false, "file_types": ["bmp", "csv", "docx", "gif", "htm", "html", "jpeg", "jpg", "json", "log", "markdown", "md", "pdf", "png", "rst", "text", "tif", "tiff", "tsv", "txt", "webp", "xlsx", "yaml", "yml"], "prefs": {}, "u
+HTTP_FLOW=301
+HTTP_LOGO=200
+HTTP_NAVJS=200
+HTTP_LAUNCHER=200
+{"name": "Website Settings", "owner": "Administrator", "creation": null, "modified": "2026-12-26 20:54:39.462143", "modified_by": "Administrator", "docstatus": 0, "idx": "0", "home_page": null, "title_prefix": null, "app_name": "Frappe", "disable_signup": 0, "show_footer_on_login": 0, "app_logo": null, "website_theme": "Standard", "website_theme_image_link": null, "banner_image": null, "splash_image": null, "brand_html": null, "favicon": null, "hide_login": 0, "navbar_search": 0, "show_language_picker": 0, "navbar_template": null, "navbar_template_values": null, "call_to_action": null, "call_to_action_url": null, "banner_html": null, "copyright": null, "footer_logo": null, "hide_footer_signup": 0, "address": null, "footer_powered": null, "footer_template": null, "footer_template_values": null, "enable_view_tracking": 0, "enable_google_indexing": 0, "indexing_refresh_token": null, "indexing_refresh_token_secret": null, "indexing_authorization_code": null, "google_analytics_id": null, "google_analytics_anonymize_ip": 1, "auto_account_deletion": 72, "show_account_deletion_link": 0, "subdomain": null, "head_html": null, "robots_txt": null, "doctype": "Website Settings", "route_redirects": [], "footer_items": [], "top_bar_items": []}
+SIGNUP_OPENED
+TUNNEL=https://reaching-neural-attempt-canberra.trycloudflare.com
+=== RELOAD 15:31 b55e88169133edecd918bdcb70d7dd478c36ba3f
+RELOAD_RC=0
+
+==> realtime audit
+AUDIT_NGINX=active AUDIT_SOCKIO=active AUDIT_WEB=active
+AUDIT_LISTEN=:8000,:8001,:9000,
+AUDIT_SOCK=200 AUDIT_SOCK9000=200 AUDIT_PING=200
+AUDIT_ENABLED=erpnext-flow, AUDIT_UNIT=--port 8001
+=== RELOAD 15:35 76ba61126e3479f72e96a9f189f3dee61988fb94
+RELOAD_RC=0
+
+==> realtime audit
+AUDIT_NGINX=active AUDIT_SOCKIO=active AUDIT_WEB=active
+AUDIT_LISTEN=:8000,:8001,:9000,
+AUDIT_SOCK=200 AUDIT_SOCK9000=200 AUDIT_PING=200
+AUDIT_ENABLED=erpnext-flow, AUDIT_UNIT=--port 8001
+=== RELOAD 15:40 1e97f9a059076e705a89fd3c6142e72b2b56fd27
+RELOAD_RC=0
+==> realtime audit
+AUDIT_NGINX=active AUDIT_SOCKIO=active AUDIT_WEB=active
+AUDIT_LISTEN=:8000,:8001,:9000,
+AUDIT_SOCK=200 AUDIT_SOCK9000=200 AUDIT_PING=200
+AUDIT_ENABLED=erpnext-flow, AUDIT_UNIT=--port 8001
+AUDIT_MAP=yes AUDIT_ORIGIN=1
+=== RELOAD 15:43 f0da37f1f08f9ddea4d1d89f01c85f098d3935ce
+RELOAD_RC=0
+==> realtime audit
+AUDIT_NGINX=active AUDIT_SOCKIO=active AUDIT_WEB=active
+AUDIT_LISTEN=:8000,:8001,:9000,
+AUDIT_SOCK=200 AUDIT_SOCK9000=200 AUDIT_PING=200
+AUDIT_ENABLED=erpnext-flow, AUDIT_UNIT=--port 8001
+AUDIT_ORIGIN=1 AUDIT_SVC=Sat 2026-12-26 15:44:18 UTC
+=== RELOAD 16:10 30ae02fa3f562154aeda068253c23f21c2240f1e
+RELOAD_RC=0
+==> realtime audit
+AUDIT_NGINX=active AUDIT_SOCKIO=active AUDIT_WEB=active
+AUDIT_LISTEN=:8000,:8001,:9000,
+AUDIT_SOCK=200 AUDIT_SOCK9000=200 AUDIT_PING=200
+AUDIT_ENABLED=erpnext-flow, AUDIT_UNIT=--port 8001
+AUDIT_ORIGIN=1 AUDIT_SVC=Sat 2026-12-26 16:11:15 UTC
+=== RELOAD 16:27 b657e1e054311a994b64f1a19b5ecd4e7bf585d3
+RELOAD_RC=0
+AUDIT_LISTEN=:8000,:8001,:9000,
+AUDIT_SOCK=200 AUDIT_SOCK9000=200 AUDIT_PING=200
+AUDIT_ENABLED=erpnext-flow, AUDIT_UNIT=--port 8001
+AUDIT_ORIGIN=1 AUDIT_SVC=Sat 2026-12-26 16:28:07 UTC
+AUDIT_FLOWSVC=flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local|
+AUDIT_FLOWPORT=
+=== RELOAD 16:30 9c96dc7fde893029a2ea23f0ff5c5c615819c29b
+RELOAD_RC=0
+AUDIT_LISTEN=:8000,:8001,:9000,
+AUDIT_SOCK=200 AUDIT_SOCK9000=200 AUDIT_PING=200
+AUDIT_ENABLED=erpnext-flow, AUDIT_UNIT=--port 8001
+AUDIT_ORIGIN=1 AUDIT_SVC=Sat 2026-12-26 16:30:56 UTC
+AUDIT_FLOWSVC=flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local|
+AUDIT_FLOWPORT=
+=== RELOAD 16:41 b24bbaac99feaf3ac4feea181a51eb616db195d1
+RELOAD_RC=0
+AUDIT_LISTEN=:8000,:8001,:9000,
+AUDIT_SOCK=200 AUDIT_SOCK9000=200 AUDIT_PING=200
+AUDIT_ENABLED=erpnext-flow, AUDIT_UNIT=--port 8001
+AUDIT_ORIGIN=1 AUDIT_SVC=Sat 2026-12-26 16:41:47 UTC
+AUDIT_FLOWSVC=flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local|
+AUDIT_FLOWPORT=
+=== RELOAD 16:43 a3c7c640f0c67b97b4b072c31fe9e20272b3d4b1
+RELOAD_RC=0
+AUDIT_LISTEN=:8000,:8001,:9000,
+AUDIT_SOCK=200 AUDIT_SOCK9000=200 AUDIT_PING=200
+AUDIT_ENABLED=erpnext-flow, AUDIT_UNIT=--port 8001
+AUDIT_ORIGIN=1 AUDIT_SVC=Sat 2026-12-26 16:44:38 UTC
+AUDIT_FLOWSVC=flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local|
+AUDIT_FLOWPORT=
+=== RELOAD 16:46 cdf8a57662b6405a04c4dc2c58b4e091da9a245b
+RELOAD_RC=0
+AUDIT_LISTEN=:8000,:8001,:9000,
+AUDIT_SOCK=200 AUDIT_SOCK9000=200 AUDIT_PING=200
+AUDIT_ENABLED=erpnext-flow, AUDIT_UNIT=--port 8001
+AUDIT_ORIGIN=1 AUDIT_SVC=Sat 2026-12-26 16:47:33 UTC
+AUDIT_FLOWSVC=flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local|
+AUDIT_FLOWPORT=
+=== RELOAD 17:01 735c05fbd187041a6dd68cdfbfc9dc4d821d9d00
+RELOAD_RC=0
+AUDIT_LISTEN=:8000,:8001,:9000,
+AUDIT_SOCK=200 AUDIT_SOCK9000=200 AUDIT_PING=200
+AUDIT_ENABLED=erpnext-flow, AUDIT_UNIT=--port 8001
+AUDIT_ORIGIN=1 AUDIT_SVC=Sat 2026-12-26 17:02:29 UTC
+AUDIT_FLOWSVC=flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local|
+AUDIT_FLOWPORT=
+=== RELOAD 17:06 e0a8f7ad141c9e58162f5334144b2310ae6c2d49
+RELOAD_RC=0
+AUDIT_ORIGIN=1 AUDIT_SVC=Sat 2026-12-26 17:07:29 UTC
+AUDIT_FLOWSVC=flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local|
+AUDIT_FLOWPORT=
+AUDIT_FLOWDIR=flow.sock,
+AUDIT_FLOWLOG=
+AUDIT_WEBLOG=
+=== RELOAD 17:09 bdfa50677908be39e7cf36f817c4c2266c2faaed
+RELOAD_RC=2
+17:07:38  - "GET /healthz HTTP/1.1" 200
+17:10:24  - "GET /healthz HTTP/1.1" 200
+17:10:24  - "GET /healthz HTTP/1.1" 200
+17:10:28  - "GET /healthz HTTP/1.1" 200
+
+==> backup cycle test
+=== RELOAD 17:12 3244ced887c17cffff20500b3a2cc63f7d0c53d6
+RELOAD_RC=2
+17:13:16  - "GET /healthz HTTP/1.1" 200
+17:13:17  - "GET /healthz HTTP/1.1" 200
+17:13:20  - "GET /healthz HTTP/1.1" 200
+
+==> backup cycle test
+CYCLE_C0=1|
+=== RELOAD 17:17 eccbfc648ccbea75061d9c1c33bce1e02fe16e33
+RELOAD_RC=0
+AUDIT_ORIGIN=1 AUDIT_SVC=Sat 2026-12-26 17:18:10 UTC
+AUDIT_FLOWSVC=flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local|
+AUDIT_FLOWPORT=
+AUDIT_FLOWDIR=flow.sock,
+AUDIT_FLOWLOG=
+AUDIT_WEBLOG=
+=== RELOAD 17:22 7a7936a03c80aaf493931c62030f958b82db3241
+RELOAD_RC=0
+AUDIT_ORIGIN=1 AUDIT_SVC=Sat 2026-12-26 17:23:23 UTC
+AUDIT_FLOWSVC=flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local|
+AUDIT_FLOWPORT=
+AUDIT_FLOWDIR=flow.sock,
+AUDIT_FLOWLOG=
+AUDIT_WEBLOG=
+=== RELOAD 17:28 a2dc0f14b1f8416655c3c9bc5e0236a6ec777219
+RELOAD_RC=0
+AUDIT_FLOWLOG=
+AUDIT_WEBLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY=CYCLE1 BEFORE=4 SEEDED=6 TAG_SEED=3 BROKEN=4 TAG_BROKEN=1 RESTORED=4 TAG_RESTORED=1|CYCLE1_FILE=20261226_192930-site1_local-database.sql.gz SIZE=1102238|CYCLE1_SEED=2| DROP=2||CYCLE1_BACKUP_LOG=Database: ./site1.local/private/backups/20261226_192930-site1_local-database.sql.gz         1.1MiB|Backup for Site site1.local has been successfully completed||CYCLE1_RESTORE_LOG=Try 'bench  restore --help' for help.||Error: No such option '--yes'.||CYCLE2 BEFORE=4 SEEDED=6 TAG_SEED=3 BROKEN=4 TAG_BROKEN=1 RESTORED=4 TAG_RESTORED=1|CYCLE2_FILE=20261226_192951-site1_local-database.sql.gz SIZE=1102559|CYCLE2_SEED=2| DROP=2||CYCLE2_BACKUP_LOG=Database: ./site1.local/private/backups/20261226_192951-site1_local-database.sql.gz         1.1MiB|Backup for Site site1.local has been successfully completed||CYCLE2_RESTORE_LOG=Try 'bench  restore --help' for help.||Error: No such option '--yes'.||CYCLE3 BEFOR
+SUMMARY_END
+=== RELOAD 17:32 fcbfc003ab6a8c1e1cdb7aae3b51ebff1039197f
+RELOAD_RC=0
+AUDIT_FLOWLOG=
+AUDIT_WEBLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY=CYCLE1 BEFORE=4 SEEDED=6 TAG_SEED=3 BROKEN=4 TAG_BROKEN=1 RESTORED=6 TAG_RESTORED=3|CYCLE1_FILE=20261226_193331-site1_local-database.sql.gz SIZE=1103698|CYCLE1_SEED=2| DROP=2||CYCLE1_BACKUP_LOG=Database: ./site1.local/private/backups/20261226_193331-site1_local-database.sql.gz         1.1MiB|Backup for Site site1.local has been successfully completed||CYCLE1_RESTORE_LOG=App frappe already installed|*** Scheduler is enabled ***|Site site1.local has been restored||CYCLE2 BEFORE=6 SEEDED=8 TAG_SEED=3 BROKEN=6 TAG_BROKEN=1 RESTORED=8 TAG_RESTORED=3|CYCLE2_FILE=20261226_193357-site1_local-database.sql.gz SIZE=1104020|CYCLE2_SEED=2| DROP=2||CYCLE2_BACKUP_LOG=Database: ./site1.local/private/backups/20261226_193357-site1_local-database.sql.gz         1.1MiB|Backup for Site site1.local has been successfully completed||CYCLE2_RESTORE_LOG=App frappe already installed|*** Scheduler is enabled ***|Si
+SUMMARY_END
+=== RELOAD 17:37 b11c227b6a5c1329e8a78b81c8884f593b75d26f
+RELOAD_RC=0
+AUDIT_FLOWLOG=
+AUDIT_WEBLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=CYCLE1 BEFORE= SEEDED=3 TAG_SEED=3 BROKEN=1 TAG_BROKEN=1 RESTORED=3 TAG_RESTORED=3|CYCLE2 BEFORE=3 SEEDED=6 TAG_SEED=3 BROKEN=4 TAG_BROKEN=1 RESTORED=6 TAG_RESTORED=3|CYCLE3 BEFORE=6 SEEDED=9 TAG_SEED=3 BROKEN=7 TAG_BROKEN=1 RESTORED=9 TAG_RESTORED=3|
+SUMMARY_END
+=== RELOAD 17:45 d522d38b5ade3e52551a77fffbf905d0a2efcfd2
+RELOAD_RC=0
+FLOW_AFTER=42766 /home/runner/frappe/frappe-bench/env/bin/python -c from flow_harness.cli.main import main; main() serve --uds /hom
+FLOW_LOG=flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local|
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=CYCLE1 BEFORE= SEEDED=3 TAG_SEED=3 BROKEN=1 TAG_BROKEN=1 RESTORED=3 TAG_RESTORED=3|CYCLE2 BEFORE=3 SEEDED=6 TAG_SEED=3 BROKEN=4 TAG_BROKEN=1 RESTORED=6 TAG_RESTORED=3|CYCLE3 BEFORE=6 SEEDED=9 TAG_SEED=3 BROKEN=7 TAG_BROKEN=1 RESTORED=9 TAG_RESTORED=3|
+SUMMARY_END

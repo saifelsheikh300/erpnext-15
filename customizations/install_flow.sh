@@ -1248,7 +1248,7 @@ import frappe
 
 def ensure_flow():
 	key = (frappe.conf.get("gemini_api_key") or "").strip()
-	model_id = (frappe.conf.get("gemini_model") or "gemini-3-flash-preview").strip()
+	model_id = (frappe.conf.get("gemini_model") or "gemini-3.5-flash-lite").strip()
 	if not key:
 		print("FLOWCFG=no key (set gemini_api_key in site config)")
 		return {"ok": False}
@@ -1259,7 +1259,7 @@ def ensure_flow():
 				"api_key": key}).insert(ignore_permissions=True)
 	name = frappe.db.get_value("Flow Model", {"provider": "gemini", "model_id": model_id}, "name")
 	if not name:
-		doc = frappe.get_doc({"doctype": "Flow Model", "title": "Gemini 3 Flash", "enabled": 1,
+		doc = frappe.get_doc({"doctype": "Flow Model", "title": "Gemini 3.5 Flash Lite", "enabled": 1,
 				      "provider": "gemini", "model_id": model_id, "context_window": 1048576})
 		doc.insert(ignore_permissions=True)
 		name = doc.name

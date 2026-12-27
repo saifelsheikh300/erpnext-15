@@ -472,9 +472,9 @@ bench flow-server status 2>&1 | head -3
 echo "PATCH_DONE"
 
 echo "==> patch_flow: item naming = item_code (docname is the user's name)"
-bench --site "$SITE" mariadb -e "UPDATE \`tabSingles\` SET value='Item Code' WHERE doctype='Stock Settings' AND field='item_naming_by';" >/tmp/patch_naming.log 2>&1 || true
-bench --site "$SITE" mariadb -e "SELECT field, value FROM \`tabSingles\` WHERE doctype='Stock Settings' AND field='item_naming_by';" >>/tmp/patch_naming.log 2>&1 || true
-tail -3 /tmp/patch_naming.log
+bench --site "$SITE" mariadb -e "UPDATE \`tabSingles\` SET value='Item Code' WHERE doctype='Stock Settings' AND field='item_naming_by'; DELETE FROM \`tabDefaultValue\` WHERE defkey='item_naming_by'; INSERT INTO \`tabDefaultValue\` (name,parent,parenttype,parentfield,defkey,defvalue) VALUES ('item_naming_by','__default','__default','defaults','item_naming_by','Item Code');" >/tmp/patch_naming.log 2>&1 || true
+bench --site "$SITE" mariadb -e "SELECT field, value FROM \`tabSingles\` WHERE doctype='Stock Settings' AND field='item_naming_by'; SELECT defkey, defvalue FROM \`tabDefaultValue\` WHERE defkey='item_naming_by';" >>/tmp/patch_naming.log 2>&1 || true
+tail -5 /tmp/patch_naming.log
 bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
 pkill -f 'flow_harness.cli.main' >/dev/null 2>&1 || true
 sleep 1
@@ -482,3 +482,17 @@ sleep 1
 sleep 3
 bench flow-server status 2>&1 | head -3
 echo "PATCH_DONE_NAMING"
+
+echo "==> patch_flow: verify every block (fail the run on any regression)"
+FAILS=""
+SP2="$(ls -d env/lib/python*/site-packages 2>/dev/null | head -1)"
+grep -q '_RATE_LIMIT_MAX_RETRIES' "$SP2/flow_harness/model/retry.py" 2>/dev/null && echo "VERIFY_OK   retry_rate_limit" || { echo "VERIFY_FAIL retry_rate_limit"; FAILS="$FAILS retry_rate_limit"; }
+T6=$(bench --site "$SITE" mariadb -N -e "SELECT COUNT(*) FROM \`tabFlow Agent Tool\` WHERE parent='frappe/Flow';" 2>/dev/null | tr -d ' ')
+[ "$T6" = "6" ] && echo "VERIFY_OK   tools_six" || { echo "VERIFY_FAIL tools_six=$T6"; FAILS="$FAILS tools_six"; }
+NM=$(bench --site "$SITE" mariadb -N -e "SELECT value FROM \`tabSingles\` WHERE doctype='Stock Settings' AND field='item_naming_by';" 2>/dev/null | tr -d ' ')
+[ "$NM" = "Item Code" ] && echo "VERIFY_OK   item_naming=$NM" || { echo "VERIFY_FAIL item_naming=$NM"; FAILS="$FAILS item_naming"; }
+grep -q '"socketio_port": 0' sites/common_site_config.json 2>/dev/null && echo "VERIFY_OK   socketio_off" || { echo "VERIFY_FAIL socketio_off"; FAILS="$FAILS socketio_off"; }
+bench flow-server status 2>&1 | grep -q running && echo "VERIFY_OK   flow_server" || { echo "VERIFY_FAIL flow_server"; FAILS="$FAILS flow_server"; }
+grep -q 'flow_guard' apps/frappe/frappe/hooks.py 2>/dev/null && echo "VERIFY_OK   item_guard" || { echo "VERIFY_FAIL item_guard"; FAILS="$FAILS item_guard"; }
+if [ -n "$FAILS" ]; then echo "PATCH_VERIFY FAIL:$FAILS"; exit 1; fi
+echo "PATCH_VERIFY ok"

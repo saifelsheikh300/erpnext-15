@@ -17,7 +17,7 @@ jobs:
           INSTALL_HR=0 bash install-bench-ubuntu.sh > /tmp/install.log 2>&1
           echo "INSTALL_RC=$?"
           cd "$HOME/frappe/frappe-bench"
-          bench --site site1.local set-admin-password Demo12345
+          bench --site site1.local set-admin-password "$(openssl rand -hex 16)"
           echo "=== APPS ==="
           bench --site site1.local list-apps 2>&1 | tail -15
           echo "=== CHECK FIXES ==="

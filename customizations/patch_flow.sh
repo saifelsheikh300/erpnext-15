@@ -116,10 +116,11 @@ python3 - "$BUNDLE" <<'PYB'
 import sys
 p = sys.argv[1]
 s = open(p, encoding='utf-8').read()
-old = 'text: __("Run failed")'
-new = ('text: (entry.kind === "rate_limit" || /429/.test(entry.message || "")) '
-       '? __("الموديل مشغول، بيحاول تاني…") : __("Run failed")')
-if 'الموديل مشغول' in s:
+old = 'text:Z(`Run failed`)})'
+new = ('text:(t.kind===`rate_limit`||/429/.test(t.message||``))'
+       '?Z(`\u0627\u0644\u0645\u0648\u062f\u064a\u0644 \u0645\u0634\u063a\u0648\u0644\u060c '
+       '\u0628\u064a\u062d\u0627\u0648\u0644 \u062a\u0627\u0646\u064a\u2026`):Z(`Run failed`)})')
+if 'rate_limit`||/429/' in s:
     print("PATCH: bundle already patched")
 elif old in s:
     open(p, 'w', encoding='utf-8').write(s.replace(old, new))

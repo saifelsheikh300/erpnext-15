@@ -573,7 +573,7 @@ bench flow-server status 2>&1 | head -3
 echo "PATCH_DONE_NAMING"
 
 echo "==> patch_flow: restore test (embedded; runs when RESTORE_RUN changes)"
-RESTORE_RUN="run5"
+RESTORE_RUN="run6"
 if [ "$RESTORE_RUN" != "$(cat /tmp/restore_test.done 2>/dev/null)" ]; then
   echo "$RESTORE_RUN" > /tmp/restore_test.done
   cat > /tmp/restore_test_local.sh <<'RTSHEOF'
@@ -641,11 +641,11 @@ T2=$(date +%s)
 bench --site "$SITE" restore "$BK" \
   --with-public-files "$BASE-files.tar" \
   --with-private-files "$BASE-private-files.tar" \
-  --db-root-password "$DBPASS" --yes --force > /tmp/rt_restore.log 2>&1
+  --db-root-username root --db-root-password "$DBPASS" --non-interactive --force > /tmp/rt_restore.log 2>&1
 RRC=$?
 T3=$(date +%s)
 log "RT_RESTORE rc=$RRC secs=$((T3-T2))"
-[ "$RRC" != "0" ] && tail -6 /tmp/rt_restore.log >> "$OUT"
+[ "$RRC" != "0" ] && head -12 /tmp/rt_restore.log >> "$OUT"
 
 bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
 AFTER="$(bench --site "$SITE" mariadb -N -e 'select count(*) from `tabItem`' 2>/dev/null | tr -d '[:space:]')"

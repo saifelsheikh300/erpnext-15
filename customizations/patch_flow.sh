@@ -274,7 +274,7 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
 JSPOLL
 python3 - <<'PYPOLL'
 import glob, re
-tag='<script src="/assets/frappe/js/flow_live_poll.js?v=26" defer></script>'
+tag='<script src="/assets/frappe/js/flow_live_poll.js?v=27" defer></script>'
 files=glob.glob('apps/frappe/frappe/www/flow/index.html')+glob.glob('apps/frappe/frappe/www/flow.html')
 if not files: print('POLL: no flow template found')
 for p in files:
@@ -294,14 +294,21 @@ import sys, py_compile
 p = sys.argv[1]
 s = open(p, encoding='utf-8').read()
 if 'flow_live_poll' in s:
-    print("PATCH: hooks already registered")
+    import re as _re
+    s2 = _re.sub(r'flow_live_poll\.js(\?v=\d+)?', 'flow_live_poll.js?v=27', s)
+    if s2 != s:
+        open(p, 'w', encoding='utf-8').write(s2)
+        py_compile.compile(p, doraise=True)
+        print("PATCH: hooks version bumped")
+    else:
+        print("PATCH: hooks already registered")
 else:
     s = s.rstrip() + '''
 
 
 # flow live poll fallback (added by customizations/patch_flow.sh)
-app_include_js = list(globals().get("app_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=26"]
-web_include_js = list(globals().get("web_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=26"]
+app_include_js = list(globals().get("app_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=27"]
+web_include_js = list(globals().get("web_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=27"]
 '''
     open(p, 'w', encoding='utf-8').write(s)
     py_compile.compile(p, doraise=True)

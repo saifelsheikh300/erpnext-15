@@ -512,24 +512,23 @@ PYGUARD
 python3 - <<'PYGUARDHOOK'
 p = 'apps/frappe/frappe/hooks.py'
 s = open(p, encoding='utf-8').read()
-if 'flow_guard' not in s:
-    s = s.rstrip() + '''
+if 'FLOW_GUARD_HOOKS_V2' not in s:
+    s = s.rstrip() + """
 
-
-# item guard: no duplicates, item code = the name the user said
+# FLOW_GUARD_HOOKS_V2: duplicate guard + hierarchical item code
 doc_events = dict(globals().get("doc_events", {}))
 _item_events = dict(doc_events.get("Item", {}))
 _item_events["validate"] = "frappe.flow_guard.item_guard"
 _item_events["before_naming"] = "frappe.flow_guard.item_naming"
 doc_events["Item"] = _item_events
-'''
+"""
     open(p, 'w', encoding='utf-8').write(s)
     import py_compile
     py_compile.compile(p, doraise=True)
     py_compile.compile('apps/frappe/frappe/flow_guard.py', doraise=True)
-    print("PATCH: item guard registered")
+    print("PATCH: item guard registered v2")
 else:
-    print("PATCH: item guard already registered")
+    print("PATCH: item guard already registered v2")
 PYGUARDHOOK
 echo "==> patch_flow: kill stale flow server before restart"
 pkill -f 'flow_harness.cli.main' >/dev/null 2>&1 || true
@@ -566,6 +565,8 @@ NM=$(bench --site "$SITE" mariadb -e "SELECT value FROM \`tabSingles\` WHERE doc
 grep -q '"socketio_port": 0' sites/common_site_config.json 2>/dev/null && echo "VERIFY_OK   socketio_off" || { echo "VERIFY_FAIL socketio_off"; FAILS="$FAILS socketio_off"; }
 bench flow-server status 2>&1 | grep -q running && echo "VERIFY_OK   flow_server" || { echo "VERIFY_FAIL flow_server"; FAILS="$FAILS flow_server"; }
 grep -q 'flow_guard' apps/frappe/frappe/hooks.py 2>/dev/null && echo "VERIFY_OK   item_guard" || { echo "VERIFY_FAIL item_guard"; FAILS="$FAILS item_guard"; }
-echo "VERIFY_SUMMARY tools=${T6:-?} naming=${NM:-?} fails=${FAILS:-none}"
+NM2=$(bench --site "$SITE" execute frappe.db.get_default --args '["item_naming_by"]' 2>/dev/null | tail -1 | tr -d '[:space:]')
+echo "VERIFY_INFO effective_default=${NM2:-?} before_naming=$(grep -c 'flow_guard.item_naming' apps/frappe/frappe/hooks.py 2>/dev/null)"
+echo "VERIFY_SUMMARY tools=${T6:-?} naming=${NM:-?} eff=${NM2:-?} fails=${FAILS:-none}"
 if [ -n "$FAILS" ]; then echo "PATCH_VERIFY FAIL:$FAILS"; exit 1; fi
 echo "PATCH_VERIFY ok"

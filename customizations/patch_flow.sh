@@ -132,6 +132,10 @@ else
   echo "PATCH: bundle not found"
 fi
 
+echo "==> patch_flow: socketio same-origin (quick tunnel exposes 8000 only)"
+bench --site "$SITE" set-config socketio_port 0 >/tmp/patch_sock.log 2>&1 || true
+tail -2 /tmp/patch_sock.log
+
 echo "==> patch_flow: realtime diagnostics"
 python3 - <<'PYRT'
 import json

@@ -12,6 +12,57 @@ cd "$BENCH_DIR" 2>/dev/null || { echo "PATCH: no bench dir"; exit 0; }
 
 SP="$(ls -d env/lib/python*/site-packages 2>/dev/null | head -1)"
 RETRY="$SP/flow_harness/model/retry.py"
+
+echo "==> patch_flow: flow diag + groq seed (first thing, before anything can fail)"
+cat > apps/frappe/frappe/flow_diag.py <<'PYDIAG'
+import frappe
+
+
+def run():
+    out = []
+    for dt in ("Flow Tool", "Flow Agent", "Flow Provider", "Flow Model"):
+        try:
+            out.append("%s=%s" % (dt, frappe.db.count(dt)))
+        except Exception as e:
+            out.append("%s=ERR:%s" % (dt, str(e)[:60]))
+    try:
+        rows = frappe.get_all("Error Log", fields=["method"], order_by="creation desc", limit=3)
+        out.append("last_errors=" + " | ".join([str(r.get("method"))[:80] for r in rows]))
+    except Exception as e:
+        out.append("errors_read=ERR:%s" % str(e)[:60])
+    print("FLOW_DIAG " + " ".join(out))
+PYDIAG
+flow_diag() { bench --site "$SITE" execute frappe.flow_diag.run 2>&1 | tee -a /tmp/flow_diag.txt | tail -3 || true; }
+echo "DIAG_TOP_BEGIN"; flow_diag; echo "DIAG_TOP_END"
+
+cat > apps/frappe/frappe/flow_seed_groq.py <<'PYGROQ'
+import os
+
+import frappe
+
+
+def run():
+    key = (os.environ.get("GROQ_API_KEY") or "").strip()
+    if not key:
+        print("GROQ_SEED=no key in env")
+        return
+    if frappe.db.exists("Flow Provider", "groq"):
+        frappe.db.set_value("Flow Provider", "groq", {"enabled": 1, "api_key": key}, update_modified=False)
+    else:
+        frappe.get_doc({"doctype": "Flow Provider", "provider": "groq", "enabled": 1,
+                        "api_key": key}).insert(ignore_permissions=True)
+    name = frappe.db.get_value("Flow Model", {"provider": "groq", "enabled": 1}, "name")
+    if not name:
+        name = frappe.get_doc({"doctype": "Flow Model", "title": "Groq gpt-oss-120b", "enabled": 1,
+                               "provider": "groq", "model_id": "openai/gpt-oss-120b",
+                               "context_window": 131072}).insert(ignore_permissions=True).name
+    frappe.db.commit()
+    print("GROQ_SEED=ok model=" + str(name))
+PYGROQ
+echo "GROQ_SEED_RUN_BEGIN"
+bench --site "$SITE" execute frappe.flow_seed_groq.run 2>&1 | tee -a /tmp/flow_diag.txt | tail -3 || echo "GROQ_SEED=failed"
+echo "GROQ_SEED_RUN_END"
+
 TRANSCRIPT="$(find apps -name transcript.js -path '*flow*' 2>/dev/null | head -1)"
 
 echo "==> patch_flow: retry.py ($RETRY)"
@@ -436,8 +487,9 @@ bench flow-server status 2>&1 | head -3
 echo "PATCH_DONE_NAMING"
 
 echo "==> patch_flow: restore test (embedded; runs when RESTORE_RUN changes)"
-RESTORE_RUN="run9"
-if [ "$RESTORE_RUN" != "$(cat /tmp/restore_test.done 2>/dev/null)" ]; then
+RESTORE_RUN="${RESTORE_RUN:-}"   # empty = never run the restore test on a real install
+echo "DIAG_BEFORE_RESTORE_BEGIN"; flow_diag; echo "DIAG_BEFORE_RESTORE_END"
+if [ -n "${RESTORE_RUN:-}" ] && [ "$RESTORE_RUN" != "$(cat /tmp/restore_test.done 2>/dev/null)" ]; then
   echo "$RESTORE_RUN" > /tmp/restore_test.done
   cat > /tmp/restore_test_local.sh <<'RTSHEOF'
 # restore_test.sh — full backup + restore verification. Runs only when restore_test.on exists
@@ -451,7 +503,7 @@ OUT=/tmp/restore_test.txt
 cd "$BENCH_DIR" 2>/dev/null || { echo "RESTORE_TEST no_bench_dir"; exit 0; }
 
 DBPASS="$(grep -m1 '^DBPASS=' "$HOME/erpnext-passwords.txt" 2>/dev/null | cut -d= -f2)"
-DBPASS="${DBPASS:-CiDbPass123}"
+DBPASS="${DBPASS:-$(openssl rand -hex 12)}"   # never a fixed password in the repo
 log(){ echo "$*" >> "$OUT"; echo "$*"; echo "$*" >> /tmp/finstall.txt 2>/dev/null; }
 log "RT_BOOT start=$(date -u +%H:%M:%SZ) bench=$BENCH_DIR site=$SITE"
 
@@ -541,6 +593,9 @@ RTSHEOF
   bash /tmp/restore_test_local.sh "$BENCH_DIR" "$SITE" 2>&1 | tail -20
 else
   echo "RESTORE_TEST skipped (RESTORE_RUN=$RESTORE_RUN)"
+fi
+echo "DIAG_AFTER_RESTORE_BEGIN"; flow_diag; echo "DIAG_AFTER_RESTORE_END"
+if false; then
   [ -f /tmp/restore_test.txt ] && tail -20 /tmp/restore_test.txt
 fi
 
@@ -556,65 +611,6 @@ if [ "${FT:-x}" = "0" ]; then
 fi
 FA=$(flow_q_retry "COUNT(*) FROM \`tabFlow Agent\`")
 echo "FLOW_SEED tools=${FT:-?} agents=${FA:-?}"
-
-echo "==> patch_flow: flow seed diagnostics (why tools=0)"
-cat > apps/frappe/frappe/flow_diag.py <<'PYDIAG'
-import frappe
-
-
-def run():
-    out = []
-    for dt in ("Flow Tool", "Flow Agent", "Flow Provider", "Flow Model"):
-        try:
-            out.append("%s=%s" % (dt, frappe.db.count(dt)))
-        except Exception as e:
-            out.append("%s=ERR:%s" % (dt, str(e)[:60]))
-    try:
-        rows = frappe.get_all("Error Log", fields=["method"], order_by="creation desc", limit=3)
-        out.append("last_errors=" + " | ".join([str(r.get("method"))[:80] for r in rows]))
-    except Exception as e:
-        out.append("errors_read=ERR:%s" % str(e)[:60])
-    print("FLOW_DIAG " + " ".join(out))
-PYDIAG
-bench --site "$SITE" execute frappe.flow_diag.run 2>&1 | tee -a /tmp/flow_diag.txt | tail -5 || echo "FLOW_DIAG_FAILED" | tee -a /tmp/flow_diag.txt
-bench --site "$SITE" execute frappe.flow.v15_install.post_install 2>&1 | tail -15 || echo "POST_INSTALL_FAILED"
-bench --site "$SITE" execute frappe.flow_diag.run 2>&1 | tail -5 || echo "FLOW_DIAG_FAILED2"
-echo "SEED_LOG_TAIL_BEGIN"
-tail -40 /tmp/flow_seed.log 2>/dev/null || echo "no /tmp/flow_seed.log"
-echo "SEED_LOG_TAIL_END"
-echo "SOCKET_9000=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 'http://127.0.0.1:9000/socket.io/?EIO=4&transport=polling')" | tee -a /tmp/flow_diag.txt
-echo "SOCKET_8080=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 'http://127.0.0.1:8080/socket.io/?EIO=4&transport=polling')"
-echo "LISTEN_9000=$(ss -ltn 2>/dev/null | grep -c ':9000') LISTEN_8080=$(ss -ltn 2>/dev/null | grep -c ':8080') LISTEN_8000=$(ss -ltn 2>/dev/null | grep -c ':8000')"
-tail -15 logs/socketio.log 2>/dev/null || echo "no socketio.log"
-tail -8 logs/flow_proxy.log 2>/dev/null || echo "no proxy.log"
-echo "CF_BIN=$(command -v cloudflared || echo none) CF_TMP=$([ -x /tmp/cloudflared ] && echo yes || echo no) CF_PATH=$([ -x "$HOME/cloudflared" ] && echo yes || echo no)"
-
-echo "==> patch_flow: seed Groq provider + model from GROQ_API_KEY (install-time, no manual step)"
-cat > apps/frappe/frappe/flow_seed_groq.py <<'PYGROQ'
-import os
-
-import frappe
-
-
-def run():
-    key = (os.environ.get("GROQ_API_KEY") or "").strip()
-    if not key:
-        print("GROQ_SEED=no key in env")
-        return
-    if frappe.db.exists("Flow Provider", "groq"):
-        frappe.db.set_value("Flow Provider", "groq", {"enabled": 1, "api_key": key}, update_modified=False)
-    else:
-        frappe.get_doc({"doctype": "Flow Provider", "provider": "groq", "enabled": 1,
-                        "api_key": key}).insert(ignore_permissions=True)
-    name = frappe.db.get_value("Flow Model", {"provider": "groq", "enabled": 1}, "name")
-    if not name:
-        name = frappe.get_doc({"doctype": "Flow Model", "title": "Groq gpt-oss-120b", "enabled": 1,
-                               "provider": "groq", "model_id": "openai/gpt-oss-120b",
-                               "context_window": 131072}).insert(ignore_permissions=True).name
-    frappe.db.commit()
-    print("GROQ_SEED=ok model=" + str(name))
-PYGROQ
-bench --site "$SITE" execute frappe.flow_seed_groq.run 2>&1 | tail -3 || echo "GROQ_SEED=failed"
 
 echo "==> patch_flow: default agent = Flow Fast (light) + seed it if missing"
 bench --site "$SITE" mariadb -e "INSERT INTO \`tabFlow Agent\` (name,title,enabled,is_system_generated,model,max_iterations,token_budget,session_retention_days,public,instructions,owner,modified_by,creation,modified,docstatus,idx) SELECT 'Flow Fast','Flow Fast',1,0,(SELECT name FROM \`tabFlow Model\` WHERE enabled=1 AND IFNULL(embedding,0)=0 ORDER BY creation ASC LIMIT 1),8,0,30,1,'أنت وكيل ERPNext. المستخدم بيكلمك بالعربي المصري. لما يطلب صنف: استخدم read_records مرة واحدة على Item للبحث بالاسم، ولو مش موجود استخدم create على Item بـ item_name وitem_group وstock_uom=Nos وstandard_rate. متكتبش SQL خام. بعد الإنشاء قول كود الصنف اللي رجع في name. ردودك قصيرة وبالعربي.','Administrator','Administrator',NOW(),NOW(),0,0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM \`tabFlow Agent\` WHERE name='Flow Fast');" >/dev/null 2>&1 || echo "WARN: flow fast agent insert"

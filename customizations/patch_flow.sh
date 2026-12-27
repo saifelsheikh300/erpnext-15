@@ -579,6 +579,7 @@ if [ -f "$HERE2/restore_test.on" ] && [ ! -f /tmp/restore_test.done ]; then
   bash "$HERE2/restore_test.sh" "$BENCH_DIR" "$SITE" 2>&1 | tail -14
 else
   echo "RESTORE_TEST skipped"
+  [ -f /tmp/restore_test.txt ] && tail -20 /tmp/restore_test.txt
 fi
 
 echo "==> patch_flow: verify every block (fail the run on any regression)"

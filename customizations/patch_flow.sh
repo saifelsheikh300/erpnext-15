@@ -730,6 +730,16 @@ echo "FLOWLOG_END"
 echo "RT_STATUS marker=$(find "$HERE2" . -maxdepth 2 -name restore_test.on 2>/dev/null | head -1) done=$(cat /tmp/restore_test.done 2>/dev/null)"
 if [ -f /tmp/restore_test.txt ]; then echo "RT_LOG_BEGIN"; tail -25 /tmp/restore_test.txt; echo "RT_LOG_END"; else echo "RT_LOG none"; fi
 
+echo "==> patch_flow: restore panel in Tools workspace"
+if [ -d apps/restore_app ]; then
+  bench --site "$SITE" execute restore_app.panel.ensure_panel 2>&1 | tail -6 | tee -a /tmp/finstall.txt
+  bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
+  TOOLSLINKS=$(bench --site "$SITE" execute frappe.client.get_list --args '["Workspace Link", null, ["parent","label","link_to"], 200]' 2>/dev/null | tail -1 | grep -o 'restore_backups' | head -1)
+  echo "RESTORE_LINK=${TOOLSLINKS:-missing}"
+else
+  echo "RESTORE_PANEL no_restore_app"
+fi
+
 echo "==> patch_flow: site diag file (proves which bench/site the patch runs on)"
 {
   echo "SITE=$SITE"

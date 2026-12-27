@@ -1245,6 +1245,11 @@ else
   fi
 fi
 
+say "socketio_port 0"
+bench --site "$SITE" set-config socketio_port 0 >/tmp/sockcfg.log 2>&1 || true
+bench --site "$SITE" clear-cache >/tmp/sockcfg.log 2>&1 || true
+echo "SOCKETIO_PORT=$(bench --site "$SITE" get-config socketio_port 2>/dev/null)"
+
 say "realtime audit"
 echo "AUDIT_NGINX=$(systemctl is-active nginx 2>/dev/null) AUDIT_SOCKIO=$(systemctl is-active erpnext-socketio 2>/dev/null) AUDIT_WEB=$(systemctl is-active erpnext 2>/dev/null)"
 echo "AUDIT_LISTEN=$(ss -ltn 2>/dev/null | awk '{print $4}' | grep -oE ':(8000|8001|9000)$' | sort -u | tr '\n' ',')"

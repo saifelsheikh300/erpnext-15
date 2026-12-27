@@ -109,6 +109,28 @@ else
   echo "PATCH: transcript.js not found"
 fi
 
+echo "==> patch_flow: built bundle text"
+BUNDLE="$(ls sites/assets/frappe/dist/flow/frappe.flow.chat.island.*.js 2>/dev/null | head -1)"
+if [ -n "$BUNDLE" ]; then
+python3 - "$BUNDLE" <<'PYB'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='utf-8').read()
+old = 'text: __("Run failed")'
+new = ('text: (entry.kind === "rate_limit" || /429/.test(entry.message || "")) '
+       '? __("الموديل مشغول، بيحاول تاني…") : __("Run failed")')
+if 'الموديل مشغول' in s:
+    print("PATCH: bundle already patched")
+elif old in s:
+    open(p, 'w', encoding='utf-8').write(s.replace(old, new))
+    print("PATCH: bundle patched", p)
+else:
+    print("PATCH: bundle pattern not found")
+PYB
+else
+  echo "PATCH: bundle not found"
+fi
+
 echo "==> patch_flow: restart flow server + cache"
 bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
 bench flow-server restart >/tmp/patch_flowrestart.log 2>&1 || true

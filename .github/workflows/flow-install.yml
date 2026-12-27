@@ -12,9 +12,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: run the real installer, one command, nothing else
+        env:
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
         run: |
           set +e
-          printf 'DBPASS=CiDbPass123\nADMINPASS=CiAdmin123\n' > $HOME/erpnext-passwords.txt
+          ADMIN="${ADMIN_PASSWORD:-$(openssl rand -hex 16)}"; echo "::add-mask::$ADMIN"
+          printf 'DBPASS=%s\nADMINPASS=%s\n' "$(openssl rand -hex 12)" "$ADMIN" > $HOME/erpnext-passwords.txt
           bash install-bench-ubuntu.sh > /tmp/inst.log 2>&1
           echo "INSTALL_RC=$?" > /tmp/finstall.txt
           grep -iE "flow" /tmp/inst.log | head -30 >> /tmp/finstall.txt
@@ -43,20 +46,32 @@ jobs:
           echo "HTTP_NAVJS=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/assets/frappe/js/flow_nav_button.js)" >> /tmp/finstall.txt
           LAUNCHER=$(ls sites/assets/frappe/dist/js/ | grep flow_launcher | head -1)
           echo "HTTP_LAUNCHER=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/assets/frappe/dist/js/$LAUNCHER)" >> /tmp/finstall.txt
-          bench --site site1.local execute frappe.client.set_value --args '["Website Settings", "Website Settings", "disable_signup", 0]' >> /tmp/finstall.txt 2>&1
-          echo "SIGNUP_OPENED" >> /tmp/finstall.txt
+          bench --site site1.local execute frappe.client.set_value --args '["Website Settings", "Website Settings", "disable_signup", 1]' >> /tmp/finstall.txt 2>&1
+          echo "SIGNUP_DISABLED" >> /tmp/finstall.txt
       - name: tunnel and publish
         run: |
           set +e
+          redact() {
+            sed -i -E 's#https?://[a-z0-9-]+\.trycloudflare\.com#<tunnel>#g; s#(ADMINPASS|DBPASS)=.*#\1=***#' /tmp/finstall.txt
+            P=$(grep -m1 '^ADMINPASS=' $HOME/erpnext-passwords.txt | cut -d= -f2)
+            D=$(grep -m1 '^DBPASS=' $HOME/erpnext-passwords.txt | cut -d= -f2)
+            [ -n "$P" ] && sed -i "s/$P/***/g" /tmp/finstall.txt
+            [ -n "$D" ] && sed -i "s/$D/***/g" /tmp/finstall.txt
+          }
           curl -fsSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
           chmod +x /tmp/cloudflared
-          nohup /tmp/cloudflared tunnel --url http://localhost:8000 --no-autoupdate > /tmp/tun.log 2>&1 &
+          TPORT=8000
+          if curl -sf -o /dev/null --max-time 10 http://127.0.0.1:8080/api/method/ping; then TPORT=8080
+          else echo "::warning::FLOW PROXY DOWN: tunnel falls back to 8000, live replies are off"; fi
+          echo "TUNNEL_PORT=$TPORT" >> /tmp/finstall.txt
+          nohup /tmp/cloudflared tunnel --url http://localhost:$TPORT --no-autoupdate > /tmp/tun.log 2>&1 &
           sleep 25
           URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' /tmp/tun.log | head -1)
-          echo "TUNNEL=$URL" >> /tmp/finstall.txt
+          echo "## Tunnel: $URL" >> "$GITHUB_STEP_SUMMARY"
           mkdir -p "$GITHUB_WORKSPACE/.diag"
+          redact
           cp /tmp/finstall.txt "$GITHUB_WORKSPACE/.diag/finstall.txt"
-          echo "$URL" > "$GITHUB_WORKSPACE/.diag/finstalltunnel.txt"
+          rm -f "$GITHUB_WORKSPACE/.diag/finstalltunnel.txt"
           cd "$GITHUB_WORKSPACE"
           git config user.name "saifelsheikh300"
           git config user.email "saifelsheikh300@users.noreply.github.com"
@@ -83,12 +98,18 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           git config user.name "saifelsheikh300"
           git config user.email "saifelsheikh300@users.noreply.github.com"
-          URL=$(cat .diag/finstalltunnel.txt 2>/dev/null)
+          redact() {
+            sed -i -E 's#https?://[a-z0-9-]+\.trycloudflare\.com#<tunnel>#g; s#(ADMINPASS|DBPASS)=.*#\1=***#' /tmp/finstall.txt
+            P=$(grep -m1 '^ADMINPASS=' $HOME/erpnext-passwords.txt | cut -d= -f2)
+            D=$(grep -m1 '^DBPASS=' $HOME/erpnext-passwords.txt | cut -d= -f2)
+            [ -n "$P" ] && sed -i "s/$P/***/g" /tmp/finstall.txt
+            [ -n "$D" ] && sed -i "s/$D/***/g" /tmp/finstall.txt
+          }
           publish() {
             cd "$GITHUB_WORKSPACE"
             mkdir -p .diag
+            redact
             cp /tmp/finstall.txt .diag/finstall.txt
-            echo "$URL" > .diag/finstalltunnel.txt
             git add -A
             git commit -q -m "ci: diag" || true
             git push -q origin HEAD:refs/heads/flow-install-diag --force

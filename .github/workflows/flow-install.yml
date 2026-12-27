@@ -109,7 +109,7 @@ jobs:
               tail -6 /tmp/reload.log >> /tmp/finstall.txt
               bash customizations/patch_flow.sh "$HOME/frappe/frappe-bench" site1.local > /tmp/patch_flow.log 2>&1
               echo "PATCH_RC=$?" >> /tmp/finstall.txt
-              tail -4 /tmp/patch_flow.log >> /tmp/finstall.txt
+              tail -12 /tmp/patch_flow.log >> /tmp/finstall.txt
               ( cd "$HOME/frappe/frappe-bench" && bench --site site1.local clear-cache > /dev/null 2>&1 )
               sudo systemctl restart erpnext > /dev/null 2>&1
               curl -s -o /dev/null --max-time 30 http://localhost:8000/api/method/ping

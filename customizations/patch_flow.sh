@@ -582,6 +582,17 @@ else
   [ -f /tmp/restore_test.txt ] && tail -20 /tmp/restore_test.txt
 fi
 
+echo "==> patch_flow: seed flow builtins + default agent if missing"
+FT=$(bench --site "$SITE" mariadb -N -e "SELECT COUNT(*) FROM \`tabFlow Tool\`;" 2>/dev/null | tr -d '[:space:]')
+if [ "${FT:-0}" = "0" ]; then
+  bench --site "$SITE" execute frappe.flow.v15_install.post_install >/tmp/flow_seed.log 2>&1 || true
+  tail -3 /tmp/flow_seed.log
+  bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
+  FT=$(bench --site "$SITE" mariadb -N -e "SELECT COUNT(*) FROM \`tabFlow Tool\`;" 2>/dev/null | tr -d '[:space:]')
+fi
+FA=$(bench --site "$SITE" mariadb -N -e "SELECT COUNT(*) FROM \`tabFlow Agent\`;" 2>/dev/null | tr -d '[:space:]')
+echo "FLOW_SEED tools=${FT:-?} agents=${FA:-?}"
+
 echo "==> patch_flow: verify every block (fail the run on any regression)"
 FAILS=""
 SUM=""
@@ -607,6 +618,10 @@ grep -q 'flow_guard.item_naming' apps/frappe/frappe/hooks.py 2>/dev/null && BN=1
 chk before_naming "$BN" "1"
 grep -q 'flow_live_poll' apps/frappe/frappe/hooks.py 2>/dev/null && WL=1 || WL=0
 chk web_include_js "$WL" "1"
+[ "${FT:-0}" -gt 0 ] 2>/dev/null && F1=1 || F1=0
+chk flow_tools "$F1" "1"
+[ "${FA:-0}" -gt 0 ] 2>/dev/null && A1=1 || A1=0
+chk flow_agents "$A1" "1"
 echo "VERIFY_SUMMARY$SUM"
 if [ -n "$FAILS" ]; then echo "PATCH_VERIFY FAIL:$FAILS"; exit 1; fi
 echo "PATCH_VERIFY ok"

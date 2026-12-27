@@ -588,7 +588,7 @@ fi
 
 echo "==> patch_flow: seed flow builtins + default agent if missing"
 flow_q() { bench --site "$SITE" mariadb -N -e "SELECT $1;" 2>/dev/null | tr -d '[:space:]'; }
-flow_q_retry() { local v=""; local i=0; while [ $i -lt 4 ]; do v=$(flow_q "$1"); [ -n "$v" ] && break; i=$((i+1)); sleep 2; done; printf '%s' "$v"; }
+flow_q_retry() { local v=""; local i=0; while [ $i -lt 6 ]; do v=$(flow_q "$1"); [ -n "$v" ] && break; i=$((i+1)); sleep 3; done; printf '%s' "$v"; }
 FT=$(flow_q_retry "COUNT(*) FROM \`tabFlow Tool\`")
 if [ "${FT:-x}" = "0" ]; then
   bench --site "$SITE" execute frappe.flow.v15_install.post_install >/tmp/flow_seed.log 2>&1 || true
@@ -631,6 +631,10 @@ for FL in flow-server/*.log */flow-server/*.log; do
 done 2>/dev/null | tail -70 | tee -a /tmp/finstall.txt
 echo "FLOWLOG_END"
 
+# last lines on purpose: the workflow copies only the tail of this log into the diag
+echo "RT_STATUS marker=$(find "$HERE2" . -maxdepth 2 -name restore_test.on 2>/dev/null | head -1) done=$(cat /tmp/restore_test.done 2>/dev/null)"
+if [ -f /tmp/restore_test.txt ]; then echo "RT_LOG_BEGIN"; tail -25 /tmp/restore_test.txt; echo "RT_LOG_END"; else echo "RT_LOG none"; fi
+
 echo "==> patch_flow: verify every block (fail the run on any regression)"
 FAILS=""
 SUM=""
@@ -669,7 +673,3 @@ chk flow_fast_default "$F4" "1"
 echo "VERIFY_SUMMARY$SUM"
 if [ -n "$FAILS" ]; then echo "PATCH_VERIFY FAIL:$FAILS"; exit 1; fi
 echo "PATCH_VERIFY ok"
-
-# last lines on purpose: the workflow copies only the tail of this log into the diag
-echo "RT_STATUS marker=$(find "$HERE2" . -maxdepth 2 -name restore_test.on 2>/dev/null | head -1) done=$(cat /tmp/restore_test.done 2>/dev/null)"
-if [ -f /tmp/restore_test.txt ]; then echo "RT_LOG_BEGIN"; tail -25 /tmp/restore_test.txt; echo "RT_LOG_END"; else echo "RT_LOG none"; fi

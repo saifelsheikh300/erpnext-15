@@ -20,9 +20,9 @@ jobs:
           if [ -z "$GROQ_API_KEY" ] && [ -z "$GEMINI_API_KEY" ]; then echo "::warning::no GROQ_API_KEY/GEMINI_API_KEY - relying on the provider already seeded by patch_flow.sh"; fi
           ADMIN=$(openssl rand -hex 16); echo "::add-mask::$ADMIN"; echo "ADMIN=$ADMIN" >> "$GITHUB_ENV"
           printf 'DBPASS=%s\nADMINPASS=%s\n' "$(openssl rand -hex 12)" "$ADMIN" > $HOME/erpnext-passwords.txt
-          bash install-bench-ubuntu.sh > /tmp/inst.log 2>&1
-          bash customizations/patch_flow.sh "$HOME/frappe/frappe-bench" site1.local > /tmp/patch.log 2>&1
-          grep -E 'REALTIME|VERIFY' /tmp/patch.log
+          bash install-bench-ubuntu.sh > /tmp/inst.log 2>&1 || { echo "::error::install-bench failed"; tail -80 /tmp/inst.log; exit 1; }
+          bash customizations/patch_flow.sh "$HOME/frappe/frappe-bench" site1.local > /tmp/patch.log 2>&1 || { echo "::error::patch_flow failed"; tail -80 /tmp/patch.log; exit 1; }
+          grep -E 'REALTIME|VERIFY|SOCKET|flow_relay|chk |FAIL' /tmp/patch.log || true
       - name: model, category, Arabic user
         run: |
           cp ci/flow-e2e/setup.py "$HOME/frappe/frappe-bench/apps/frappe/frappe/flow_e2e_setup.py"

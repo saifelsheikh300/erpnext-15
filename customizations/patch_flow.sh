@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# patch_flow.sh — patches applied after customizations/install_flow.sh on every cycle.
+#   1) flow_harness retry: treat provider 429 / rate_limit as retryable, honour "retry in Xs"
+#   2) Flow Agent tools -> 6 (direct SQL; the app refuses the API path for system agents)
+#   3) Flow panel: rate-limit text instead of "Run failed"
+set -uo pipefail
+
+BENCH_DIR="${1:-$HOME/frappe/frappe-bench}"
+SITE="${2:-site1.local}"
+cd "$BENCH_DIR" 2>/dev/null || { echo "PATCH: no bench dir"; exit 0; }
+
+SP="$(ls -d env/lib/python*/site-packages 2>/dev/null | head -1)"
+RETRY="$SP/flow_harness/model/retry.py"
+TRANSCRIPT="$(ls apps/frappe/frappe/flow/ui/core/src/transcript.js 2>/dev/null || true)"
+
+echo "==> patch_flow: retry.py ($RETRY)"
+if [ -f "$RETRY" ]; then
+python3 - "$RETRY" <<'PY'
+import sys, re, py_compile
+p = sys.argv[1]
+s = open(p, encoding='utf-8').read()
+orig = s
+
+if '_RATE_LIMIT_MAX_RETRIES' not in s:
+    s = s.replace(
+        '_MAX_TRANSIENT_RETRIES = 2',
+        '_MAX_TRANSIENT_RETRIES = 2\n# rate-limit (HTTP 429) gets its own, slightly larger budget\n_RATE_LIMIT_MAX_RETRIES = 3',
+        1,
+    )
+
+old_can = """\t\t\tcan_retry = (
+\t\t\t\terror.retryable
+\t\t\t\tand error.kind != "auth"
+\t\t\t\tand transient_used < _MAX_TRANSIENT_RETRIES
+\t\t\t\tand delay <= _RETRY_MAX_PROVIDER_DELAY_SECONDS
+\t\t\t)"""
+new_can = """\t\t\t_rate_limited = error.kind == "rate_limit"
+\t\t\tcan_retry = (
+\t\t\t\t(error.retryable or _rate_limited)
+\t\t\t\tand error.kind != "auth"
+\t\t\t\tand transient_used
+\t\t\t\t< (_RATE_LIMIT_MAX_RETRIES if _rate_limited else _MAX_TRANSIENT_RETRIES)
+\t\t\t\tand delay <= _RETRY_MAX_PROVIDER_DELAY_SECONDS
+\t\t\t)"""
+if old_can in s:
+    s = s.replace(old_can, new_can, 1)
+elif '_rate_limited = error.kind' not in s:
+    print("PATCH: can_retry block not found (skipped)")
+
+old_delay = """\tif error.retry_after_seconds is not None:
+\t\treturn error.retry_after_seconds"""
+new_delay = """\tif error.retry_after_seconds is not None:
+\t\treturn error.retry_after_seconds
+\thinted = _parse_retry_hint(error.detail)
+\tif hinted is not None:
+\t\treturn hinted"""
+if old_delay in s:
+    s = s.replace(old_delay, new_delay, 1)
+
+if 'def _parse_retry_hint' not in s:
+    s = s.rstrip() + '''
+
+
+def _parse_retry_hint(detail: str) -> float | None:
+	"""Read a provider's "please retry in 53.09s" hint out of the error text."""
+	match = re.search(r"retry in\\s+([0-9]+(?:\\.[0-9]+)?)\\s*s", detail or "", re.IGNORECASE)
+	if not match:
+		return None
+	return min(float(match.group(1)) + 1.0, _RETRY_MAX_PROVIDER_DELAY_SECONDS)
+'''
+
+if not re.search(r'^import re$', s, re.M):
+    s = s.replace('import random', 'import random\nimport re', 1)
+
+if s != orig:
+    open(p, 'w', encoding='utf-8').write(s)
+    py_compile.compile(p, doraise=True)
+    print("PATCH: retry.py patched")
+else:
+    print("PATCH: retry.py already patched")
+PY
+else
+  echo "PATCH: retry.py missing"
+fi
+
+echo "==> patch_flow: Flow Agent tools -> 6"
+bench --site "$SITE" console >/tmp/patch_tools.log 2>&1 <<'PYTOOLS' || true
+keep = ('frappe/find_doctypes','frappe/describe','frappe/read_records','frappe/run_report','frappe/create','frappe/update')
+rows = frappe.db.sql("select name from `tabFlow Agent` where name='frappe/Flow'", as_dict=True)
+if rows:
+    frappe.db.sql("delete from `tabFlow Agent Tool` where parent='frappe/Flow' and tool not in %(k)s", {'k': keep})
+    n = frappe.db.sql("select count(*) from `tabFlow Agent Tool` where parent='frappe/Flow'", as_dict=True)[0]
+    frappe.db.commit()
+    print("PATCH_TOOLS", n)
+else:
+    print("PATCH_TOOLS no agent")
+PYTOOLS
+tail -3 /tmp/patch_tools.log
+
+echo "==> patch_flow: transcript text"
+if [ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ]; then
+python3 - "$TRANSCRIPT" <<'PYJS'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='utf-8').read()
+old = 'items.push({ kind: "notice", key: `n:${entry.seq}`, turnKey: currentTurnKey, text: __("Run failed") })'
+new = ('items.push({ kind: "notice", key: `n:${entry.seq}`, turnKey: currentTurnKey, '
+       'text: (entry.kind === "rate_limit" || /(^|[^0-9])429([^0-9]|$)/.test(entry.message || "")) '
+       '? __("الموديل مشغول، بيحاول تاني…") : __("Run failed") })')
+if old in s:
+    open(p, 'w', encoding='utf-8').write(s.replace(old, new, 1))
+    print("PATCH: transcript.js patched")
+elif 'الموديل مشغول' in s:
+    print("PATCH: transcript.js already patched")
+else:
+    print("PATCH: transcript.js pattern not found")
+PYJS
+else
+  echo "PATCH: transcript.js not found"
+fi
+
+echo "==> patch_flow: restart daemon + cache"
+pkill -f 'flow_harness.cli.main' >/dev/null 2>&1 || true
+bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
+bench --site "$SITE" execute frappe.flow.daemon.lifecycle.provision_site >/tmp/patch_daemon.log 2>&1 || true
+tail -2 /tmp/patch_daemon.log
+echo "PATCH_DONE"

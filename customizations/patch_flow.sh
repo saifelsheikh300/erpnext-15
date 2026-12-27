@@ -573,7 +573,7 @@ bench flow-server status 2>&1 | head -3
 echo "PATCH_DONE_NAMING"
 
 echo "==> patch_flow: restore test (embedded; runs when RESTORE_RUN changes)"
-RESTORE_RUN="run8"
+RESTORE_RUN="run9"
 if [ "$RESTORE_RUN" != "$(cat /tmp/restore_test.done 2>/dev/null)" ]; then
   echo "$RESTORE_RUN" > /tmp/restore_test.done
   cat > /tmp/restore_test_local.sh <<'RTSHEOF'
@@ -600,8 +600,7 @@ NAME = os.environ.get("RT_ITEM") or "RESTORE TEST ITEM"
 
 
 def make_item():
-    if frappe.db.exists("Item", {"item_name": NAME}):
-        return frappe.db.get_value("Item", {"item_name": NAME}, "name")
+    pass  # always create a fresh item so the code is new
     d = frappe.get_doc({"doctype": "Item", "item_name": NAME, "item_group": "Products",
                         "stock_uom": "Nos", "standard_rate": 7})
     d.insert(ignore_permissions=True)
@@ -659,12 +658,12 @@ log "RT_RESTORE rc=$RRC secs=$((T3-T2))"
 sleep 5
 bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
 AFTER="$(bench --site "$SITE" execute frappe.restore_test_helper.count_items 2>/dev/null | tail -1 | tr -d '[:space:]')"
-HAS_NEW="$(bench --site "$SITE" execute frappe.restore_test_helper.exists_named 2>/dev/null | tail -1 | tr -d '[:space:]')"
+HAS_NEW="$(bench --site "$SITE" execute frappe.db.exists --args "[\"Item\",\"$NEWITEM\"]" 2>/dev/null | tail -1 | tr -d '[:space:]')"
 TOOLS="$(bench --site "$SITE" mariadb -N -e "select count(*) from \`tabFlow Agent Tool\` where parent='frappe/Flow'" 2>/dev/null | tr -d '[:space:]')"
 KEYOK="$(bench --site "$SITE" mariadb -N -e "select case when api_key is null or api_key='' then 0 else 1 end from \`tabFlow Provider\` where name='groq'" 2>/dev/null | tr -d '[:space:]')"
 FY="$(bench --site "$SITE" mariadb -N -e "select count(*) from \`tabFiscal Year\`" 2>/dev/null | tr -d '[:space:]')"
 log "RT_VERIFY items_after=${AFTER:-?} post_backup_item_present=${HAS_NEW:-?} agent_tools=${TOOLS:-?} groq_key=${KEYOK:-?} fiscal_years=${FY:-?}"
-if [ "${HAS_NEW:-1}" = "0" ] && [ "${AFTER:-0}" = "${BEFORE:-x}" ]; then
+if { [ -z "${HAS_NEW:-}" ] || [ "${HAS_NEW:-}" = "None" ]; } && [ "${AFTER:-0}" = "${BEFORE:-x}" ]; then
   log "RT_RESULT ok"
 else
   log "RT_RESULT check_manually"

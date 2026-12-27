@@ -1,0 +1,18 @@
+INSTALL_RC=0
+    - الوصول من بره: Tailscale مش متصل — سجّل الدخول وبعدها: sudo tailscale serve --bg 8000
+    - الوصول من بره (Serve/Funnel) — Serve/Funnel مش مفعّل — لو محتاجه: فعّله من https://login.tailscale.com/admin/dns وبعدها: sudo tailscale serve --bg 8000 (أو funnel --bg 8000 للوصول العام)
+
+MODULES_TAIL=Automation|Flow|
+PIP_RC=0
+PROBE_COMPILES
+MIGRATE_RC=0
+PROBE_RC=0
+IMPORT_OK 176 IMPORT_FAIL 0
+DOCTYPES 20
+IS_ENABLED False
+BOOT_KEYS ['agents', 'default_agent', 'file_types', 'models', 'permissions', 'prefs', 'providers', 'site_key', 'unavailable_tools', 'user']
+=== probe tail ===
+IMPORT_OK 176 IMPORT_FAIL 0
+DOCTYPES 20
+IS_ENABLED False
+BOOT_KEYS ['agents', 'default_agent', 'file_types', 'models', 'permissions', 'prefs', 'providers', 'site_key', 'unavailable_tools', 'user']

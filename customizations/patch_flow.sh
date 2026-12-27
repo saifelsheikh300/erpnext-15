@@ -572,6 +572,15 @@ sleep 3
 bench flow-server status 2>&1 | head -3
 echo "PATCH_DONE_NAMING"
 
+echo "==> patch_flow: restore test (only when restore_test.on exists, once per job)"
+HERE2="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -f "$HERE2/restore_test.on" ] && [ ! -f /tmp/restore_test.done ]; then
+  touch /tmp/restore_test.done
+  bash "$HERE2/restore_test.sh" "$BENCH_DIR" "$SITE" 2>&1 | tail -14
+else
+  echo "RESTORE_TEST skipped"
+fi
+
 echo "==> patch_flow: verify every block (fail the run on any regression)"
 FAILS=""
 SUM=""

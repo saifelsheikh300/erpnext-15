@@ -593,6 +593,12 @@ fi
 FA=$(bench --site "$SITE" mariadb -N -e "SELECT COUNT(*) FROM \`tabFlow Agent\`;" 2>/dev/null | tr -d '[:space:]')
 echo "FLOW_SEED tools=${FT:-?} agents=${FA:-?}"
 
+echo "==> patch_flow: flow daemon log tail (read-only)"
+for FL in flow-server/*.log */flow-server/*.log; do
+  [ -f "$FL" ] && { echo "FLOWLOG_FILE=$FL"; tail -40 "$FL"; }
+done 2>/dev/null | tail -70 | tee -a /tmp/finstall.txt
+echo "FLOWLOG_END"
+
 echo "==> patch_flow: verify every block (fail the run on any regression)"
 FAILS=""
 SUM=""

@@ -240,13 +240,34 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
       };
     }catch(e){}
     var of=window.fetch;
-    window.fetch=function(u){
+    window.fetch=function(u,opts){
+      var s='';
       try{
-        var s=String((u&&u.url)||u);
+        s=String((u&&u.url)||u);
         var m=s.match(/session=([A-Za-z0-9]+)/);
         if(m && m[1]!==sess){ sess=m[1]; last=-1; idle=0; }
+        if(s.indexOf('create_session')>=0 || s.indexOf('api.run')>=0){
+          var b=opts&&opts.body;
+          if(typeof b==='string'){
+            var mm=b.match(/"session"\s*:\s*"([A-Za-z0-9]+)"/);
+            if(mm && mm[1]!==sess){ sess=mm[1]; last=-1; idle=0; }
+          }
+        }
       }catch(e){}
-      return of.apply(this, arguments);
+      var p=of.apply(this, arguments);
+      try{
+        if(s.indexOf('create_session')>=0){
+          p.then(function(res){
+            try{
+              res.clone().json().then(function(j){
+                var n=(j&&j.message&&j.message.name)||'';
+                if(n && n!==sess){ sess=n; last=-1; idle=0; }
+              }).catch(function(){});
+            }catch(e){}
+          }).catch(function(){});
+        }
+      }catch(e){}
+      return p;
     };
   }catch(e){}
   async function tick(){
@@ -264,8 +285,12 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
       }
       if(isChat && !sess){
         var m2=location.pathname.match(/\/flow\/s\/([A-Za-z0-9]+)/);
-        if(!m2) return;
-        sess=m2[1];
+        if(!m2){
+          try{
+            var t=document.body.innerText.match(/session\s*[·:]\s*([A-Za-z0-9]{6,})/i);
+            if(t){ sess=t[1]; last=-1; idle=0; } else { return; }
+          }catch(e){ return; }
+        } else { sess=m2[1]; }
       }
       if(!sess) return;
       var r=await fetch('/api/method/frappe.flow.api.entries?session='+sess+'&since=0&path=all',{credentials:'same-origin',cache:'no-store'});
@@ -729,16 +754,6 @@ echo "FLOWLOG_END"
 # last lines on purpose: the workflow copies only the tail of this log into the diag
 echo "RT_STATUS marker=$(find "$HERE2" . -maxdepth 2 -name restore_test.on 2>/dev/null | head -1) done=$(cat /tmp/restore_test.done 2>/dev/null)"
 if [ -f /tmp/restore_test.txt ]; then echo "RT_LOG_BEGIN"; tail -25 /tmp/restore_test.txt; echo "RT_LOG_END"; else echo "RT_LOG none"; fi
-
-echo "==> patch_flow: restore panel in Tools workspace"
-if [ -d apps/restore_app ]; then
-  bench --site "$SITE" execute restore_app.panel.ensure_panel 2>&1 | tail -6 | tee -a /tmp/finstall.txt
-  bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
-  TOOLSLINKS=$(bench --site "$SITE" execute frappe.client.get_list --args '["Workspace Link", null, ["parent","label","link_to"], 200]' 2>/dev/null | tail -1 | grep -o 'restore_backups' | head -1)
-  echo "RESTORE_LINK=${TOOLSLINKS:-missing}"
-else
-  echo "RESTORE_PANEL no_restore_app"
-fi
 
 echo "==> patch_flow: site diag file (proves which bench/site the patch runs on)"
 {

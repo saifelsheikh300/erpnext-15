@@ -483,7 +483,7 @@ def item_naming(doc, method=None):
 	if not group:
 		frappe.throw(_('حدد الفئة (Item Group) قبل الحفظ عشان نولّد كود الصنف.'))
 	_ensure_field()
-	chain = _chain(group)
+	chain = [g for g in _chain(group) if g != 'All Item Groups']
 	if len(chain) < 2:
 		frappe.throw(_('«{0}» فئة رئيسية. اختار فئة فرعية جواها عشان الكود يطلع 8 خانات.').format(group))
 	p1 = _prefix_of(chain[0])

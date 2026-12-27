@@ -557,6 +557,65 @@ fi
 FA=$(flow_q_retry "COUNT(*) FROM \`tabFlow Agent\`")
 echo "FLOW_SEED tools=${FT:-?} agents=${FA:-?}"
 
+echo "==> patch_flow: flow seed diagnostics (why tools=0)"
+cat > apps/frappe/frappe/flow_diag.py <<'PYDIAG'
+import frappe
+
+
+def run():
+    out = []
+    for dt in ("Flow Tool", "Flow Agent", "Flow Provider", "Flow Model"):
+        try:
+            out.append("%s=%s" % (dt, frappe.db.count(dt)))
+        except Exception as e:
+            out.append("%s=ERR:%s" % (dt, str(e)[:60]))
+    try:
+        rows = frappe.get_all("Error Log", fields=["method"], order_by="creation desc", limit=3)
+        out.append("last_errors=" + " | ".join([str(r.get("method"))[:80] for r in rows]))
+    except Exception as e:
+        out.append("errors_read=ERR:%s" % str(e)[:60])
+    print("FLOW_DIAG " + " ".join(out))
+PYDIAG
+bench --site "$SITE" execute frappe.flow_diag.run 2>&1 | tail -5 || echo "FLOW_DIAG_FAILED"
+bench --site "$SITE" execute frappe.flow.v15_install.post_install 2>&1 | tail -15 || echo "POST_INSTALL_FAILED"
+bench --site "$SITE" execute frappe.flow_diag.run 2>&1 | tail -5 || echo "FLOW_DIAG_FAILED2"
+echo "SEED_LOG_TAIL_BEGIN"
+tail -40 /tmp/flow_seed.log 2>/dev/null || echo "no /tmp/flow_seed.log"
+echo "SEED_LOG_TAIL_END"
+echo "SOCKET_9000=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 'http://127.0.0.1:9000/socket.io/?EIO=4&transport=polling')"
+echo "SOCKET_8080=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 'http://127.0.0.1:8080/socket.io/?EIO=4&transport=polling')"
+echo "LISTEN_9000=$(ss -ltn 2>/dev/null | grep -c ':9000') LISTEN_8080=$(ss -ltn 2>/dev/null | grep -c ':8080') LISTEN_8000=$(ss -ltn 2>/dev/null | grep -c ':8000')"
+tail -15 logs/socketio.log 2>/dev/null || echo "no socketio.log"
+tail -8 logs/flow_proxy.log 2>/dev/null || echo "no proxy.log"
+echo "CF_BIN=$(command -v cloudflared || echo none) CF_TMP=$([ -x /tmp/cloudflared ] && echo yes || echo no) CF_PATH=$([ -x "$HOME/cloudflared" ] && echo yes || echo no)"
+
+echo "==> patch_flow: seed Groq provider + model from GROQ_API_KEY (install-time, no manual step)"
+cat > apps/frappe/frappe/flow_seed_groq.py <<'PYGROQ'
+import os
+
+import frappe
+
+
+def run():
+    key = (os.environ.get("GROQ_API_KEY") or "").strip()
+    if not key:
+        print("GROQ_SEED=no key in env")
+        return
+    if frappe.db.exists("Flow Provider", "groq"):
+        frappe.db.set_value("Flow Provider", "groq", {"enabled": 1, "api_key": key}, update_modified=False)
+    else:
+        frappe.get_doc({"doctype": "Flow Provider", "provider": "groq", "enabled": 1,
+                        "api_key": key}).insert(ignore_permissions=True)
+    name = frappe.db.get_value("Flow Model", {"provider": "groq", "enabled": 1}, "name")
+    if not name:
+        name = frappe.get_doc({"doctype": "Flow Model", "title": "Groq gpt-oss-120b", "enabled": 1,
+                               "provider": "groq", "model_id": "openai/gpt-oss-120b",
+                               "context_window": 131072}).insert(ignore_permissions=True).name
+    frappe.db.commit()
+    print("GROQ_SEED=ok model=" + str(name))
+PYGROQ
+bench --site "$SITE" execute frappe.flow_seed_groq.run 2>&1 | tail -3 || echo "GROQ_SEED=failed"
+
 echo "==> patch_flow: default agent = Flow Fast (light) + seed it if missing"
 bench --site "$SITE" mariadb -e "INSERT INTO \`tabFlow Agent\` (name,title,enabled,is_system_generated,model,max_iterations,token_budget,session_retention_days,public,instructions,owner,modified_by,creation,modified,docstatus,idx) SELECT 'Flow Fast','Flow Fast',1,0,(SELECT name FROM \`tabFlow Model\` WHERE enabled=1 AND IFNULL(embedding,0)=0 ORDER BY creation ASC LIMIT 1),8,0,30,1,'أنت وكيل ERPNext. المستخدم بيكلمك بالعربي المصري. لما يطلب صنف: استخدم read_records مرة واحدة على Item للبحث بالاسم، ولو مش موجود استخدم create على Item بـ item_name وitem_group وstock_uom=Nos وstandard_rate. متكتبش SQL خام. بعد الإنشاء قول كود الصنف اللي رجع في name. ردودك قصيرة وبالعربي.','Administrator','Administrator',NOW(),NOW(),0,0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM \`tabFlow Agent\` WHERE name='Flow Fast');" >/dev/null 2>&1 || echo "WARN: flow fast agent insert"
 bench --site "$SITE" mariadb -e "INSERT INTO \`tabFlow Agent Tool\` (name,creation,modified,owner,modified_by,docstatus,idx,parent,parentfield,parenttype,tool) SELECT CONCAT('FAST-',t.slug),NOW(),NOW(),'Administrator','Administrator',0,t.i,'Flow Fast','tools','Flow Agent',t.slug FROM (SELECT 'frappe/find_doctypes' AS slug,1 AS i UNION ALL SELECT 'frappe/describe',2 UNION ALL SELECT 'frappe/read_records',3 UNION ALL SELECT 'frappe/run_report',4 UNION ALL SELECT 'frappe/create',5 UNION ALL SELECT 'frappe/update',6) t WHERE NOT EXISTS (SELECT 1 FROM \`tabFlow Agent Tool\` x WHERE x.parent='Flow Fast' AND x.tool=t.slug);" >/dev/null 2>&1 || echo "WARN: flow fast tools insert"

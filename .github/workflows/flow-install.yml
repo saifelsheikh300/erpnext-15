@@ -1,9 +1,6 @@
 # run 2026-12-26T17:17Z: pick up the realtime fix (socket.io behind nginx)
 name: flow-install
 on:
-  push:
-    paths:
-      - '.github/workflows/flow-install.yml'
   workflow_dispatch:
 permissions:
   contents: write
@@ -91,7 +88,10 @@ jobs:
             git push -q origin HEAD:refs/heads/flow-install-diag --force
           }
           APPLIED=$(git ls-remote origin refs/heads/main | cut -f1)
-          for i in $(seq 1 60); do
+          END=$(( $(date +%s) + 18000 ))
+          echo "TUNNEL_END_UTC=$(date -u -d @$END +%Y-%m-%dT%H:%M:%SZ)" >> /tmp/finstall.txt
+          publish
+          while [ "$(date +%s)" -lt "$END" ]; do
             sleep 120
             NEW=$(git ls-remote origin refs/heads/main | cut -f1)
             if [ "$NEW" != "$APPLIED" ]; then

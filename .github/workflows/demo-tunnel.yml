@@ -50,9 +50,10 @@ jobs:
           if [ -z "$FIELD" ]; then echo "EO_THEME_FIELD_MISSING"; exit 1; fi
 
       - name: فتح نفق عام + بيانات الدخول
+        env:
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
         run: |
           set +e
-          set -x
           BENCH=""
           for d in "$HOME/frappe/frappe-bench" "$HOME/frappe-bench"; do
             [ -d "$d/sites" ] && BENCH="$d" && break
@@ -65,16 +66,19 @@ jobs:
           fi
           cd "$BENCH"
           echo "BENCH=$BENCH"
-          PASS="Demo$(openssl rand -hex 5)!"
+          PASS="${ADMIN_PASSWORD:-$(openssl rand -hex 16)}"; echo "::add-mask::$PASS"
           timeout 150 bench --site site1.local set-admin-password "$PASS" </dev/null >/dev/null 2>&1
           RC=$?
           if [ "$RC" != "0" ]; then
             ( cd sites && timeout 180 ../env/bin/python -c "import frappe; frappe.init(site='site1.local', sites_path='.'); frappe.connect(); frappe.utils.password.update_password('Administrator', '$PASS'); frappe.db.commit()" ) >/dev/null 2>&1 || echo "WARN_PASS_FAILED"
           fi
+          bench --site site1.local execute frappe.db.set_single_value --args '["Website Settings","disable_signup",1]'
+          TPORT=8000; curl -s -o /dev/null --max-time 5 http://127.0.0.1:8080/api/method/ping && TPORT=8080
+          echo "TPORT=$TPORT" >> "$GITHUB_ENV"
           curl -fSL --retry 3 --max-time 180 -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 || echo "WARN_CF_DOWNLOAD"
           if [ -s /tmp/cloudflared ]; then
             chmod +x /tmp/cloudflared
-            nohup /tmp/cloudflared tunnel --url http://localhost:8000 --no-autoupdate > /tmp/cf.log 2>&1 &
+            nohup /tmp/cloudflared tunnel --url http://localhost:$TPORT --no-autoupdate > /tmp/cf.log 2>&1 &
             echo $! > /tmp/cf.pid
           fi
           URL=""
@@ -85,7 +89,7 @@ jobs:
           done
           if [ -z "$URL" ]; then
             echo "cloudflared مطلعش لينك — بجرّب bore"
-            npx -y bore-cli tunnel 8000 --to bore.pub > /tmp/bore.log 2>&1 &
+            npx -y bore-cli tunnel $TPORT --to bore.pub > /tmp/bore.log 2>&1 &
             echo $! > /tmp/cf.pid
             for i in $(seq 1 45); do
               P=$(grep -oE 'bore\.pub:[0-9]+' /tmp/bore.log 2>/dev/null | head -1)
@@ -99,7 +103,7 @@ jobs:
             echo "BENCH:      $BENCH"
             echo "URL:        ${URL:-FAILED}"
             echo "USER:       Administrator"
-            echo "PASS:       $PASS"
+            echo "PASS:       (repo secret ADMIN_PASSWORD)"
             echo "SITE:       site1.local"
             echo "ENDS_UTC:   $(date -u -d '+120 minutes' '+%Y-%m-%d %H:%M') UTC"
             echo "ENDS_CAIRO: $(TZ=Africa/Cairo date -d '+120 minutes' '+%Y-%m-%d %H:%M')"
@@ -135,7 +139,7 @@ jobs:
             if [ "$code" != "200" ]; then
               if ! kill -0 "$(cat /tmp/cf.pid 2>/dev/null)" 2>/dev/null; then
                 echo "النفق وقع — بحاول أشغله تاني"
-                nohup /tmp/cloudflared tunnel --url http://localhost:8000 --no-autoupdate > /tmp/cf2.log 2>&1 &
+                nohup /tmp/cloudflared tunnel --url http://localhost:$TPORT --no-autoupdate > /tmp/cf2.log 2>&1 &
                 echo $! > /tmp/cf.pid
                 sleep 15
                 NEW=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cf2.log | head -1)

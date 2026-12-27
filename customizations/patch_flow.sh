@@ -334,131 +334,6 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
   }
   setInterval(tick,2000);
 })();
-
-// ---- flow UI: error banner, approval notice, stop button (patch) ----
-(function(){
-  var p = location.pathname;
-  if (p.indexOf('/flow') !== 0) return;
-  var sess = '', lastSeq = -1, banner = null, stopBtn = null, lastState = '';
-
-  function csrf(){ try { return (window.frappe && frappe.csrf_token) || ''; } catch(e){ return ''; } }
-
-  function box(id, css){
-    var el = document.getElementById(id);
-    if (el) return el;
-    el = document.createElement('div');
-    el.id = id;
-    el.style.cssText = css;
-    document.body.appendChild(el);
-    return el;
-  }
-
-  function showBanner(text, kind, actionLabel, actionFn){
-    var color = kind === 'error' ? '#b42318' : '#8a5a00';
-    var bg = kind === 'error' ? '#fee4e2' : '#fff6e0';
-    var el = box('flowpatch-banner', 'position:fixed;z-index:99999;left:50%;transform:translateX(-50%);bottom:96px;max-width:720px;width:90%;background:' + bg + ';color:' + color + ';border:1px solid ' + color + ';border-radius:10px;padding:10px 14px;font-family:inherit;font-size:14px;line-height:1.6;box-shadow:0 6px 20px rgba(0,0,0,.12);display:flex;gap:10px;align-items:center;justify-content:space-between;direction:rtl');
-    el.innerHTML = '';
-    var s = document.createElement('span');
-    s.textContent = text;
-    el.appendChild(s);
-    if (actionLabel){
-      var b = document.createElement('button');
-      b.textContent = actionLabel;
-      b.style.cssText = 'background:' + color + ';color:#fff;border:0;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px;white-space:nowrap';
-      b.onclick = function(){ try { actionFn(); } catch(e){} };
-      el.appendChild(b);
-    }
-    el.style.display = 'flex';
-    banner = el;
-  }
-
-  function hideBanner(){ var el = document.getElementById('flowpatch-banner'); if (el) el.style.display = 'none'; }
-
-  function showStop(on){
-    var el = document.getElementById('flowpatch-stop');
-    if (!on){ if (el) el.style.display = 'none'; return; }
-    if (!el){
-      el = box('flowpatch-stop', 'position:fixed;z-index:99999;left:24px;bottom:96px;background:#1f2937;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-size:14px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.18)');
-      el.textContent = 'إيقاف الرد';
-      el.onclick = function(){
-        try {
-          fetch('/api/method/frappe.flow.api.api.abort', {method:'POST', headers:{'Content-Type':'application/json','X-Frappe-CSRF-Token':csrf()}, body: JSON.stringify({session: sess})});
-        } catch(e){}
-        showStop(false);
-        showBanner('تم إيقاف الرد.', 'warn', 'تحديث', function(){ location.replace('/flow/'); });
-      };
-    }
-    el.style.display = 'block';
-  }
-
-  function wrap(){
-    var of = window.fetch;
-    window.fetch = function(u, opts){
-      var s = '';
-      try {
-        s = String((u && u.url) || u);
-        var m = s.match(/session=([A-Za-z0-9]+)/);
-        if (m) sess = m[1];
-        if (s.indexOf('create_session') >= 0){
-          var pr = of.apply(this, arguments);
-          try {
-            pr.then(function(res){
-              try { res.clone().json().then(function(j){ var n = (j && j.message && j.message.name) || ''; if (n) sess = n; }).catch(function(){}); } catch(e){}
-            }).catch(function(){});
-          } catch(e){}
-          return pr;
-        }
-      } catch(e){}
-      return of.apply(this, arguments);
-    };
-  }
-
-  async function tick(){
-    try {
-      if (!sess){
-        var t = (document.body && document.body.innerText || '').match(/session\s*[·:]\s*([A-Za-z0-9]{6,})/i);
-        if (t) sess = t[1];
-      }
-      if (!sess) return;
-      var r = await fetch('/api/method/frappe.flow.api.api.entries?session=' + sess + '&since=0&path=all', {credentials:'same-origin', cache:'no-store'});
-      if (!r.ok) return;
-      var j = await r.json();
-      var msg = (j && j.message) || {};
-      var entries = msg.entries || [];
-      var st = msg.state || '';
-      var seq = msg.latest_seq || 0;
-      lastState = st;
-      showStop(st === 'running');
-      if (st === 'running') { hideBanner(); }
-      var err = null, lastErrSeq = -1;
-      for (var i = 0; i < entries.length; i++){
-        var e = entries[i];
-        if (e && e.type === 'run_error' && e.seq > lastErrSeq){ err = e; lastErrSeq = e.seq; }
-      }
-      if (err && st !== 'running'){
-        var text = String(err.message || '');
-        var short = text.length > 220 ? text.slice(0, 220) + '…' : text;
-        var hint = 'فشل الطلب: ' + short;
-        if (err.kind === 'rate_limit') hint = 'الطلب أكبر من حد الموديل (أو الموديل مشغول). جرّب رسالة أقصر أو استنى دقيقة. التفاصيل: ' + short;
-        showBanner(hint, 'error', 'إعادة المحاولة', function(){ location.replace('/flow/'); });
-        return;
-      }
-      if (st === 'paused'){
-        showBanner('الوكيل مستني موافقتك على العملية دي.', 'warn', 'إلغاء الطلب', function(){
-          try { fetch('/api/method/frappe.flow.api.api.cancel_pending', {method:'POST', headers:{'Content-Type':'application/json','X-Frappe-CSRF-Token':csrf()}, body: JSON.stringify({session: sess})}); } catch(e){}
-          showBanner('تم إلغاء الطلب.', 'warn', 'تحديث', function(){ location.replace('/flow/'); });
-        });
-        return;
-      }
-      if (st === 'idle' && lastSeq >= 0 && seq !== lastSeq){ hideBanner(); }
-      lastSeq = seq;
-    } catch(e){}
-  }
-
-  wrap();
-  setInterval(tick, 2000);
-})();
-
 JSPOLL
 python3 - <<'PYPOLL'
 import glob, re
@@ -876,6 +751,17 @@ bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
 FASTN=$(flow_q_retry "COUNT(*) FROM \`tabFlow Agent\` WHERE name='Flow Fast'")
 FASTT=$(flow_q_retry "COUNT(*) FROM \`tabFlow Agent Tool\` WHERE parent='Flow Fast'")
 echo "FLOW_FAST agent=${FASTN:-?} tools=${FASTT:-?}"
+
+echo "==> patch_flow: Flow Fast accuracy rules (exact name, search first, ask)"
+cat > /tmp/flow_rules.sql <<'SQLR'
+UPDATE `tabFlow Agent`
+SET instructions = CONCAT(COALESCE(instructions,''), '\n\nقواعد الدقة (إلزامية):\n1) اقرأ الاسم الحقيقي من رسالة المستخدم حرفيًا قبل أي قراءة أو كتابة. لو الاسم مش واضح أو فيه أكتر من احتمال، اسأل سؤال واحد قصير قبل أي إنشاء أو تعديل.\n2) قبل أي إنشاء: ابحث الأول بـ read_records على Item بـ filters=''{"item_name": "<الاسم>"}''. لو الصنف موجود، عدّله بـ update ومتعملش صنف جديد أبدًا.\n3) ممنوع تخترع بيانات: أي رقم أو سعر أو اسم مش موجود في رسالة المستخدم أو في نتيجة read_records، اسأل عنه بدل ما تخمّنه.\n4) بيانات الشركة (الاسم، العملة، السنة المالية) اقرأها من read_records على Company بدل ما تسأل المستخدم عنها.\n5) بعد أي إنشاء أو تعديل، اكتب في الرد اسم الصنف وكوده اللي رجع من الأداة، من غير إضافة أي حاجة من عندك.')
+WHERE name='Flow Fast' AND (instructions IS NULL OR instructions NOT LIKE '%قواعد الدقة%');
+SQLR
+bench --site "$SITE" mariadb < /tmp/flow_rules.sql >/tmp/flow_rules.log 2>&1 || true
+bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
+FRULE=$(flow_q_retry "LOCATE('قواعد الدقة', instructions) FROM \`tabFlow Agent\` WHERE name='Flow Fast'")
+echo "FLOW_FAST_RULES=${FRULE:-?}"
 
 echo "==> patch_flow: flow daemon log tail (read-only)"
 for FL in flow-server/*.log */flow-server/*.log; do

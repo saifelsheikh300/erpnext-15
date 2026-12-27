@@ -1311,6 +1311,7 @@ fi
 say "flow diagnostics -> .diag/flowdiag.txt"
 FD="$HERE/../.diag"
 mkdir -p "$FD"
+set +e
 {
   echo "== logs dir"
   ls -la logs 2>/dev/null | head -30
@@ -1332,6 +1333,9 @@ mkdir -p "$FD"
   echo "== flow providers"
   bench --site "$SITE" mariadb --execute 'select name, provider_name, model, enabled from `tabFlow Provider`' 2>&1 | tail -15
 } > "$FD/flowdiag.txt" 2>&1
+DIAG_RC=$?
+set -e
+echo "FLOWDIAG_RC=$DIAG_RC"
 echo "FLOWDIAG_BYTES=$(wc -c < "$FD/flowdiag.txt" 2>/dev/null)"
 
 say "لوج flow-server"

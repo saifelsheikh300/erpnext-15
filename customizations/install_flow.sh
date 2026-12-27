@@ -1188,25 +1188,31 @@ def ensure_panel():
 			frappe.db.commit()
 
 	ws = frappe.get_doc("Workspace", "Tools")
+	# الصفحة بتترسم من محتوى الـworkspace (content) مش من اللينكات لوحدها،
+	# فبندخل البندين جوه كارت «Data» بعد «Download Backups» بالظبط.
+	have = {(row.label, row.link_to) for row in ws.links if row.type == "Link"}
 	pos = None
 	for index, row in enumerate(ws.links):
-		if row.type == "Card Break" and (row.label or "").strip().lower() == "backup":
+		if row.type == "Card Break" and (row.label or "").strip().lower() in ("data", "البيانات"):
 			pos = index + 1
+			for j in range(index + 1, len(ws.links)):
+				if ws.links[j].type == "Card Break":
+					break
+				lab = (ws.links[j].label or "")
+				lnk = (ws.links[j].link_to or "")
+				if "backup" in lab.lower() or "backup" in lnk.lower() or "النسخ الاحتياط" in lab:
+					pos = j + 1
 			break
-	if pos is None:
-		ws.append("links", {"type": "Card Break", "label": "Backup", "link_count": len(PAGES),
-				    "hidden": 0, "onboard": 0, "is_query_report": 0})
-		pos = len(ws.links)
-	have = {(row.label, row.link_to) for row in ws.links if row.type == "Link"}
 	added = []
-	for offset, (page, title) in enumerate(PAGES):
-		if (title, page) in have:
-			continue
-		row = ws.append("links", {"type": "Link", "label": title, "link_to": page, "link_type": "Page",
-					  "is_query_report": 0, "dependencies": "", "hidden": 0, "onboard": 0})
-		ws.links.remove(row)
-		ws.links.insert(pos + offset, row)
-		added.append(title)
+	if pos is not None:
+		for offset, (page, title) in enumerate(PAGES):
+			if (title, page) in have:
+				continue
+			row = ws.append("links", {"type": "Link", "label": title, "link_to": page, "link_type": "Page",
+						  "is_query_report": 0, "dependencies": "", "hidden": 0, "onboard": 0})
+			ws.links.remove(row)
+			ws.links.insert(pos + offset, row)
+			added.append(title)
 	if added:
 		ws.flags.ignore_permissions = True
 		ws.save()

@@ -396,6 +396,9 @@ cat > /tmp/flow_ins.sql <<'SQLX'
 UPDATE `tabFlow Agent`
 SET instructions = CONCAT(COALESCE(instructions,''), '\n\nNEVER write raw SQL. read_records takes a DocType NAME, not a table name: read_records(doctype="UOM", fields=["name"], filters={}). Table names like tabUOM or tabItem Group fail. If a call fails with Invalid DocType, call find_doctypes first, then read_records with the DocType name.')
 WHERE name='frappe/Flow' AND (instructions IS NULL OR instructions NOT LIKE '%NEVER write raw SQL%');
+UPDATE `tabFlow Agent`
+SET instructions = CONCAT(COALESCE(instructions,''), '\n\nWhen you create an Item, set item_code to the exact name the user said (for example item_code="قبعة صوف") and item_name to the same text, and leave naming_series empty so the item code is the user\'s name, not a series number.')
+WHERE name='frappe/Flow' AND (instructions IS NULL OR instructions NOT LIKE '%set item_code to the exact name%');
 SQLX
 bench --site "$SITE" mariadb < /tmp/flow_ins.sql >/tmp/flow_ins.log 2>&1 || true
 bench --site "$SITE" clear-cache >/dev/null 2>&1 || true

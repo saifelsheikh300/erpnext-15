@@ -405,6 +405,9 @@ WHERE name='frappe/Flow' AND (instructions IS NULL OR instructions NOT LIKE '%NE
 UPDATE `tabFlow Agent`
 SET instructions = CONCAT(COALESCE(instructions,''), '\n\nWhen you create an Item, set item_code to the exact name the user said (for example item_code="قبعة صوف") and item_name to the same text, and leave naming_series empty so the item code is the user\'s name, not a series number.')
 WHERE name='frappe/Flow' AND (instructions IS NULL OR instructions NOT LIKE '%set item_code to the exact name%');
+UPDATE `tabFlow Agent`
+SET instructions = CONCAT(COALESCE(instructions,''), '\n\nTo find an item, call read_records ONCE with doctype="Item" and filters={"item_name": "<name>"}. Do not call find_doctypes first. If it returns a record, update it instead of creating a new one. When creating an Item, always send item_code equal to the item name in the same create call.')
+WHERE name='frappe/Flow' AND (instructions IS NULL OR instructions NOT LIKE '%call read_records ONCE%');
 SQLX
 bench --site "$SITE" mariadb < /tmp/flow_ins.sql >/tmp/flow_ins.log 2>&1 || true
 bench --site "$SITE" clear-cache >/dev/null 2>&1 || true

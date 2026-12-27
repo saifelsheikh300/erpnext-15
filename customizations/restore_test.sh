@@ -71,7 +71,10 @@ log "RT_RESTORE rc=$RRC secs=$((T3-T2))"
 bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
 AFTER="$(bench --site "$SITE" mariadb -N -e 'select count(*) from `tabItem`' 2>/dev/null | tr -d '[:space:]')"
 HAS_NEW="$(bench --site "$SITE" mariadb -N -e "select count(*) from \`tabItem\` where item_name='RESTORE TEST ITEM'" 2>/dev/null | tr -d '[:space:]')"
-log "RT_VERIFY items_after=${AFTER:-?} post_backup_item_present=${HAS_NEW:-?}"
+TOOLS="$(bench --site "$SITE" mariadb -N -e "select count(*) from \`tabFlow Agent Tool\` where parent='frappe/Flow'" 2>/dev/null | tr -d '[:space:]')"
+KEYOK="$(bench --site "$SITE" mariadb -N -e "select case when api_key is null or api_key='' then 0 else 1 end from \`tabFlow Provider\` where name='groq'" 2>/dev/null | tr -d '[:space:]')"
+FY="$(bench --site "$SITE" mariadb -N -e "select count(*) from \`tabFiscal Year\`" 2>/dev/null | tr -d '[:space:]')"
+log "RT_VERIFY items_after=${AFTER:-?} post_backup_item_present=${HAS_NEW:-?} agent_tools=${TOOLS:-?} groq_key=${KEYOK:-?} fiscal_years=${FY:-?}"
 if [ "${HAS_NEW:-1}" = "0" ] && [ "${AFTER:-0}" = "${BEFORE:-x}" ]; then
   log "RT_RESULT ok"
 else
@@ -79,5 +82,5 @@ else
 fi
 ( setsid nohup bench flow-server start >/tmp/rt_flow.log 2>&1 < /dev/null & )
 sleep 3
-log "RT_SUMMARY backup_secs=$((T1-T0)) db=$DBSIZE total=$TOTSIZE restore_secs=$((T3-T2)) items_before=${BEFORE:-?} items_after=${AFTER:-?} post_item=${HAS_NEW:-?} backup_rc=$BRC restore_rc=$RRC"
+log "RT_SUMMARY backup_secs=$((T1-T0)) db=$DBSIZE total=$TOTSIZE restore_secs=$((T3-T2)) items_before=${BEFORE:-?} items_after=${AFTER:-?} post_item=${HAS_NEW:-?} tools=${TOOLS:-?} key=${KEYOK:-?} fy=${FY:-?} backup_rc=$BRC restore_rc=$RRC"
 log "RT_END $(date -u +%H:%M:%SZ)"

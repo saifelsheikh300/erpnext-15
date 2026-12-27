@@ -79,6 +79,35 @@ if s != orig:
 else:
     print("PATCH: retry.py already patched")
 PY
+
+echo "==> patch_flow: model pacing (max 12 model calls/min)"
+if [ -f "$RETRY" ]; then
+python3 - "$RETRY" <<'PYPACE'
+import sys, re, py_compile, hashlib
+p = sys.argv[1]
+s = open(p, encoding='utf-8').read()
+orig = s
+helper = '\n\n\nasync def _pace(cancellation: asyncio.Event | None) -> None:\n\tglobal _pacing_last\n\twait = _PACING_MIN_INTERVAL - (time.monotonic() - _pacing_last)\n\tif wait > 0:\n\t\tawait await_with_cancellation(asyncio.sleep(wait), cancellation)\n\t_pacing_last = time.monotonic()\n'
+if '_PACING_MIN_INTERVAL' not in s:
+    s = s.replace('_MAX_TRANSIENT_RETRIES = 2', '_PACING_MIN_INTERVAL = 5.0\n_pacing_last = 0.0\n_MAX_TRANSIENT_RETRIES = 2', 1)
+    if not re.search(r'^import time$', s, re.M):
+        s = s.replace('import random', 'import random\nimport time', 1)
+    s = s.replace('\t\tattempt_events = start_attempt()', '\t\tawait _pace(cancellation)\n\t\tattempt_events = start_attempt()', 1)
+    s = s.rstrip() + helper
+if s != orig:
+    open(p, 'w', encoding='utf-8').write(s)
+    py_compile.compile(p, doraise=True)
+    print("PATCH: pacing added")
+else:
+    print("PATCH: pacing already present")
+now = open(p, encoding='utf-8').read()
+print("PATCH_VERIFY retry.py sha=%s pacing=%s rl_budget=%s hint=%s" % (
+    hashlib.sha256(now.encode()).hexdigest()[:12],
+    '_PACING_MIN_INTERVAL' in now,
+    '_RATE_LIMIT_MAX_RETRIES' in now,
+    '_parse_retry_hint' in now))
+PYPACE
+fi
 else
   echo "PATCH: retry.py missing"
 fi

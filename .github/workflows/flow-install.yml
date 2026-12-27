@@ -19,6 +19,12 @@ jobs:
           echo "INSTALL_RC=$?" > /tmp/finstall.txt
           grep -iE "flow" /tmp/inst.log | head -30 >> /tmp/finstall.txt
           tail -8 /tmp/inst.log >> /tmp/finstall.txt
+      - name: patch flow (429 retry, agent tools, panel text)
+        run: |
+          set +e
+          bash customizations/patch_flow.sh "$HOME/frappe/frappe-bench" site1.local >> /tmp/finstall.txt 2>&1
+          echo "PATCH_RC=$?" >> /tmp/finstall.txt
+          tail -8 /tmp/finstall.txt
       - name: prove flow came with the installer
         run: |
           set +e
@@ -101,6 +107,9 @@ jobs:
               bash customizations/install_flow.sh site1.local "$HOME/frappe/frappe-bench" > /tmp/reload.log 2>&1
               echo "RELOAD_RC=$?" >> /tmp/finstall.txt
               tail -6 /tmp/reload.log >> /tmp/finstall.txt
+              bash customizations/patch_flow.sh "$HOME/frappe/frappe-bench" site1.local > /tmp/patch_flow.log 2>&1
+              echo "PATCH_RC=$?" >> /tmp/finstall.txt
+              tail -4 /tmp/patch_flow.log >> /tmp/finstall.txt
               ( cd "$HOME/frappe/frappe-bench" && bench --site site1.local clear-cache > /dev/null 2>&1 )
               sudo systemctl restart erpnext > /dev/null 2>&1
               curl -s -o /dev/null --max-time 30 http://localhost:8000/api/method/ping

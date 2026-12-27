@@ -593,6 +593,31 @@ fi
 FA=$(bench --site "$SITE" mariadb -N -e "SELECT COUNT(*) FROM \`tabFlow Agent\`;" 2>/dev/null | tr -d '[:space:]')
 echo "FLOW_SEED tools=${FT:-?} agents=${FA:-?}"
 
+echo "==> patch_flow: default agent = Flow Fast (light) + seed it if missing"
+bench --site "$SITE" mariadb -e "INSERT INTO \`tabFlow Agent\` (name,title,enabled,is_system_generated,model,max_iterations,token_budget,session_retention_days,public,instructions,owner,modified_by,creation,modified,docstatus,idx) SELECT 'Flow Fast','Flow Fast',1,0,(SELECT name FROM \`tabFlow Model\` WHERE enabled=1 AND IFNULL(embedding,0)=0 ORDER BY creation ASC LIMIT 1),8,0,30,1,'أنت وكيل ERPNext. المستخدم بيكلمك بالعربي المصري. لما يطلب صنف: استخدم read_records مرة واحدة على Item للبحث بالاسم، ولو مش موجود استخدم create على Item بـ item_name وitem_group وstock_uom=Nos وstandard_rate. متكتبش SQL خام. بعد الإنشاء قول كود الصنف اللي رجع في name. ردودك قصيرة وبالعربي.','Administrator','Administrator',NOW(),NOW(),0,0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM \`tabFlow Agent\` WHERE name='Flow Fast');" >/dev/null 2>&1 || echo "WARN: flow fast agent insert"
+bench --site "$SITE" mariadb -e "INSERT INTO \`tabFlow Agent Tool\` (name,creation,modified,owner,modified_by,docstatus,idx,parent,parentfield,parenttype,tool) SELECT CONCAT('FAST-',t.slug),NOW(),NOW(),'Administrator','Administrator',0,t.i,'Flow Fast','tools','Flow Agent',t.slug FROM (SELECT 'frappe/find_doctypes' AS slug,1 AS i UNION ALL SELECT 'frappe/describe',2 UNION ALL SELECT 'frappe/read_records',3 UNION ALL SELECT 'frappe/run_report',4 UNION ALL SELECT 'frappe/create',5 UNION ALL SELECT 'frappe/update',6) t WHERE NOT EXISTS (SELECT 1 FROM \`tabFlow Agent Tool\` x WHERE x.parent='Flow Fast' AND x.tool=t.slug);" >/dev/null 2>&1 || echo "WARN: flow fast tools insert"
+APIF="$SP/frappe/flow/api/api.py"
+python3 - "$APIF" <<'PYDEF'
+import sys, io
+p = sys.argv[1]
+try:
+    s = io.open(p, encoding='utf-8').read()
+except Exception:
+    print('PATCH: api.py not found'); raise SystemExit(0)
+if 'FLOW_FAST_DEFAULT' in s:
+    print('PATCH: default agent already patched'); raise SystemExit(0)
+old = '"default_agent": next((a.name for a in agents if a.name == ASSISTANT_AGENT_NAME), None),'
+new = '"default_agent": ("Flow Fast" if any(a.name == "Flow Fast" for a in agents) else next((a.name for a in agents if a.name == ASSISTANT_AGENT_NAME), None)),  # FLOW_FAST_DEFAULT'
+if old not in s:
+    print('PATCH: default_agent line not found'); raise SystemExit(0)
+io.open(p, 'w', encoding='utf-8').write(s.replace(old, new, 1))
+print('PATCH: default agent = Flow Fast')
+PYDEF
+bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
+FASTN=$(bench --site "$SITE" mariadb -N -e "SELECT COUNT(*) FROM \`tabFlow Agent\` WHERE name='Flow Fast';" 2>/dev/null | tr -d '[:space:]')
+FASTT=$(bench --site "$SITE" mariadb -N -e "SELECT COUNT(*) FROM \`tabFlow Agent Tool\` WHERE parent='Flow Fast';" 2>/dev/null | tr -d '[:space:]')
+echo "FLOW_FAST agent=${FASTN:-?} tools=${FASTT:-?}"
+
 echo "==> patch_flow: flow daemon log tail (read-only)"
 for FL in flow-server/*.log */flow-server/*.log; do
   [ -f "$FL" ] && { echo "FLOWLOG_FILE=$FL"; tail -40 "$FL"; }
@@ -628,6 +653,12 @@ chk web_include_js "$WL" "1"
 chk flow_tools "$F1" "1"
 [ "${FA:-0}" -gt 0 ] 2>/dev/null && A1=1 || A1=0
 chk flow_agents "$A1" "1"
+[ "${FASTN:-0}" -gt 0 ] 2>/dev/null && F2=1 || F2=0
+chk flow_fast_agent "$F2" "1"
+[ "${FASTT:-0}" -ge 6 ] 2>/dev/null && F3=1 || F3=0
+chk flow_fast_tools "$F3" "1"
+grep -q 'FLOW_FAST_DEFAULT' "$SP/frappe/flow/api/api.py" 2>/dev/null && F4=1 || F4=0
+chk flow_fast_default "$F4" "1"
 echo "VERIFY_SUMMARY$SUM"
 if [ -n "$FAILS" ]; then echo "PATCH_VERIFY FAIL:$FAILS"; exit 1; fi
 echo "PATCH_VERIFY ok"

@@ -637,6 +637,21 @@ ok "flow_icon.png"
 bench --site "$SITE" migrate >/tmp/flow_migrate.log 2>&1 || { warn "migrate  ( /tmp/flow_migrate.log)"; exit 1; }
 ok "migrate"
 
+say "seed flow tools + default agent"
+FT=$(bench --site "$SITE" mariadb -N -e "SELECT COUNT(*) FROM \`tabFlow Tool\`;" 2>/dev/null | tr -d '[:space:]')
+if [ "${FT:-0}" = "0" ]; then
+  bench --site "$SITE" execute frappe.flow.v15_install.post_install >>/tmp/finstall.txt 2>&1 || true
+  bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
+  FT=$(bench --site "$SITE" mariadb -N -e "SELECT COUNT(*) FROM \`tabFlow Tool\`;" 2>/dev/null | tr -d '[:space:]')
+fi
+FA=$(bench --site "$SITE" mariadb -N -e "SELECT COUNT(*) FROM \`tabFlow Agent\`;" 2>/dev/null | tr -d '[:space:]')
+echo "FLOW_SEED tools=${FT:-?} agents=${FA:-?}" | tee -a /tmp/finstall.txt
+if [ "${FT:-0}" = "0" ] || [ "${FA:-0}" = "0" ]; then
+  echo "FAIL: flow seed empty (tools=${FT:-?} agents=${FA:-?}) - refusing to ship a site with no agent"
+  exit 1
+fi
+ok "flow seed tools=$FT agents=$FA"
+
 say " "
 bench --site "$SITE" execute frappe.flow.v15_install.post_install 2>&1 | tail -3 || warn "post_install  "
 ok "post_install"

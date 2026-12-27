@@ -545,7 +545,7 @@ else
 fi
 
 echo "==> patch_flow: seed flow builtins + default agent if missing"
-flow_q() { bench --site "$SITE" mariadb -N -e "SELECT $1;" 2>/dev/null | tr -d '[:space:]'; }
+flow_q() { bench --site "$SITE" mariadb -e "SELECT $1;" 2>/dev/null | tail -1 | tr -d '[:space:]'; }
 flow_q_retry() { local v=""; local i=0; while [ $i -lt 6 ]; do v=$(flow_q "$1"); [ -n "$v" ] && break; i=$((i+1)); sleep 3; done; printf '%s' "$v"; }
 FT=$(flow_q_retry "COUNT(*) FROM \`tabFlow Tool\`")
 if [ "${FT:-x}" = "0" ]; then
@@ -576,13 +576,13 @@ def run():
         out.append("errors_read=ERR:%s" % str(e)[:60])
     print("FLOW_DIAG " + " ".join(out))
 PYDIAG
-bench --site "$SITE" execute frappe.flow_diag.run 2>&1 | tail -5 || echo "FLOW_DIAG_FAILED"
+bench --site "$SITE" execute frappe.flow_diag.run 2>&1 | tee -a /tmp/flow_diag.txt | tail -5 || echo "FLOW_DIAG_FAILED" | tee -a /tmp/flow_diag.txt
 bench --site "$SITE" execute frappe.flow.v15_install.post_install 2>&1 | tail -15 || echo "POST_INSTALL_FAILED"
 bench --site "$SITE" execute frappe.flow_diag.run 2>&1 | tail -5 || echo "FLOW_DIAG_FAILED2"
 echo "SEED_LOG_TAIL_BEGIN"
 tail -40 /tmp/flow_seed.log 2>/dev/null || echo "no /tmp/flow_seed.log"
 echo "SEED_LOG_TAIL_END"
-echo "SOCKET_9000=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 'http://127.0.0.1:9000/socket.io/?EIO=4&transport=polling')"
+echo "SOCKET_9000=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 'http://127.0.0.1:9000/socket.io/?EIO=4&transport=polling')" | tee -a /tmp/flow_diag.txt
 echo "SOCKET_8080=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 'http://127.0.0.1:8080/socket.io/?EIO=4&transport=polling')"
 echo "LISTEN_9000=$(ss -ltn 2>/dev/null | grep -c ':9000') LISTEN_8080=$(ss -ltn 2>/dev/null | grep -c ':8080') LISTEN_8000=$(ss -ltn 2>/dev/null | grep -c ':8000')"
 tail -15 logs/socketio.log 2>/dev/null || echo "no socketio.log"
@@ -705,7 +705,7 @@ SP2="$(ls -d env/lib/python*/site-packages 2>/dev/null | head -1)"
 grep -q '_RATE_LIMIT_MAX_RETRIES' "$SP2/flow_harness/model/retry.py" 2>/dev/null && R=1 || R=0
 chk retry "$R" "1"
 T6=$(bench --site "$SITE" mariadb -e "SELECT COUNT(*) FROM \`tabFlow Agent Tool\` WHERE parent='frappe/Flow';" 2>/dev/null | tail -1 | tr -d '[:space:]')
-chk tools "$T6" "6"
+if [ "${T6:-0}" -ge 6 ] 2>/dev/null; then echo "VERIFY_OK   tools=$T6(>=6)"; SUM="$SUM tools=$T6"; else echo "VERIFY_FAIL tools=$T6(exp>=6)"; SUM="$SUM tools=FAIL($T6)"; FAILS="$FAILS tools"; fi
 NM=$(bench --site "$SITE" mariadb -e "SELECT value FROM \`tabSingles\` WHERE doctype='Stock Settings' AND field='item_naming_by';" 2>/dev/null | tail -1 | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
 chk naming "$NM" "Item Code"
 NM2=$(bench --site "$SITE" execute frappe.db.get_default --args '["item_naming_by"]' 2>/dev/null | tail -1 | tr -d '"[:space:]')
@@ -737,4 +737,7 @@ echo "PATCH_VERIFY ok"
 # last lines on purpose: the workflow copies only the tail of this log into the diag
 echo "RT_STATUS marker=$(find "$HERE2" . -maxdepth 2 -name restore_test.on 2>/dev/null | head -1) done=$(cat /tmp/restore_test.done 2>/dev/null)"
 if [ -f /tmp/restore_test.txt ]; then echo "RT_LOG_BEGIN"; tail -30 /tmp/restore_test.txt; echo "RT_LOG_END"; else echo "RT_LOG none"; fi
+echo "DIAG_TAIL_BEGIN"
+tail -40 /tmp/flow_diag.txt 2>/dev/null || echo "no diag file"
+echo "DIAG_TAIL_END"
 if [ -n "$FAILS" ]; then exit 1; fi

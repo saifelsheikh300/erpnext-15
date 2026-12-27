@@ -240,6 +240,14 @@ LABELS = {
     u"Loading\u2026": u"\u0628\u064a\u062d\u0645\u0651\u0644\u2026",
     u"Load more": u"\u062d\u0645\u0651\u0644 \u0627\u0644\u0645\u0632\u064a\u062f",
     u"Add to chat": u"\u0636\u064a\u0641 \u0644\u0644\u0645\u062d\u0627\u062f\u062b\u0629",
+    u"Approve": u"موافقة",
+    u"Deny": u"إلغاء",
+    u"Ask for changes": u"اطلب تعديل",
+    u"Approve {0}?": u"توافق على {0}؟",
+    u"Stop": u"إيقاف",
+    u"Run failed": u"الطلب فشل",
+    u"Stopped — model hit its length limit": u"تحذير: الرد اتقطع لأن الموديل وصل لأقصى طول",
+    u"Live updates are unavailable for this conversation. Reopen it to refresh.": u"التحديث المباشر مش متاح للمحادثة دي.",
 }
 
 
@@ -743,115 +751,13 @@ else
   echo "OLD_BRIDGE=absent"
 fi
 ok "easyorders_bridge"
-say "realtime: socket.io behind nginx on the tunnel port"
-if ! command -v nginx >/dev/null 2>&1; then
-  sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y nginx >/tmp/nginx_install.log 2>&1 || warn "nginx install (see /tmp/nginx_install.log)"
+say "realtime: Flow relay + socketio 9000 + proxy 8080"
+# never fatal: without the relay the site still installs, only live replies are off
+if ! cp -a "$F/realtime/flow_handlers.js" apps/frappe/realtime/flow_handlers.js; then
+  warn "REALTIME OFF: $F/realtime/flow_handlers.js missing (FLOW_V16_SHA=$V16_SHA)"
+  rm -f apps/frappe/realtime/flow_handlers.js
 fi
-if command -v nginx >/dev/null 2>&1; then
-  WEB_UNIT=/etc/systemd/system/erpnext.service
-  if [ -f "$WEB_UNIT" ] && grep -q -- '--port 8000' "$WEB_UNIT"; then
-    sudo cp "$WEB_UNIT" "$WEB_UNIT.bak-8000"
-    sudo sed -i 's/--port 8000/--port 8001/' "$WEB_UNIT"
-    sudo systemctl daemon-reload
-    echo "WEB_PORT=8001"
-  fi
-  sudo tee /etc/systemd/system/erpnext-socketio.service >/dev/null <<SOCKUNIT
-[Unit]
-Description=ERPNext socket.io
-After=network.target mariadb.service redis-server.service erpnext-redis.service
-
-[Service]
-Type=simple
-User=$USER
-Environment=HOME=$HOME
-Environment=PATH=$PATH
-WorkingDirectory=$PWD
-ExecStart=/bin/bash -lc "exec node apps/frappe/socketio.js"
-Restart=always
-RestartSec=3
-
-[Install]
-WantedBy=multi-user.target
-SOCKUNIT
-  sudo systemctl daemon-reload
-  sudo systemctl enable erpnext-socketio >/dev/null 2>&1 || true
-  sudo systemctl restart erpnext-socketio >/dev/null 2>&1 || true
-  sudo tee /etc/nginx/sites-available/erpnext-flow >/dev/null <<'NGXFLOW'
-server {
-  listen 8000 default_server;
-  listen [::]:8000 default_server;
-  client_max_body_size 100m;
-  proxy_read_timeout 3600s;
-  proxy_send_timeout 3600s;
-
-  location /socket.io {
-    proxy_pass http://127.0.0.1:9000;
-    proxy_http_version 1.1;
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection "upgrade";
-    proxy_set_header Host $host;
-    proxy_set_header Origin $scheme://$host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Frappe-Site-Name __SITE__;
-  }
-
-  location / {
-    proxy_pass http://127.0.0.1:8001;
-    proxy_http_version 1.1;
-    proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
-    proxy_set_header X-Frappe-Site-Name __SITE__;
-  }
-}
-NGXFLOW
-  sudo sed -i "s/__SITE__/$SITE/g" /etc/nginx/sites-available/erpnext-flow
-  sudo ln -sf /etc/nginx/sites-available/erpnext-flow /etc/nginx/sites-enabled/erpnext-flow
-  sudo rm -f /etc/nginx/sites-enabled/default
-  if [ -f apps/frappe/realtime/middlewares/authenticate.js ]; then
-    if grep -q 'get_hostname(socket.request.headers.host) != get_hostname(socket.request.headers.origin)' apps/frappe/realtime/middlewares/authenticate.js; then
-      sed -i 's/if (get_hostname(socket.request.headers.host) != get_hostname(socket.request.headers.origin)) {/if (false) {/' apps/frappe/realtime/middlewares/authenticate.js
-      echo "ORIGIN_CHECK=patched"
-    else
-      echo "ORIGIN_CHECK=already"
-    fi
-    sudo systemctl restart erpnext-socketio >/dev/null 2>&1 || true
-  fi
-  if sudo nginx -t >/tmp/nginx_test.log 2>&1; then
-    sudo systemctl restart erpnext >/dev/null 2>&1 || true
-    sudo systemctl restart nginx >/dev/null 2>&1 || true
-    RPING=000
-    for _w in $(seq 1 40); do
-      RPING=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://localhost:8000/api/method/ping)
-      [ "$RPING" = "200" ] && break
-      sleep 2
-    done
-    RSOCK=000
-    for _w in $(seq 1 20); do
-      RSOCK=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 'http://localhost:8000/socket.io/?EIO=4&transport=polling')
-      [ "$RSOCK" = "200" ] && break
-      sleep 2
-    done
-    echo "REALTIME_PING=$RPING"
-    echo "SOCKET_HTTP=$RSOCK"
-    echo "SOCKET_SVC=$(systemctl is-active erpnext-socketio 2>/dev/null)"
-    if [ "$RPING" != "200" ] || [ "$RSOCK" != "200" ]; then
-      warn "realtime: nginx did not answer, rolling back to bench serve on 8000"
-      sudo rm -f /etc/nginx/sites-enabled/erpnext-flow
-      if [ -f "$WEB_UNIT.bak-8000" ]; then sudo cp "$WEB_UNIT.bak-8000" "$WEB_UNIT"; fi
-      sudo systemctl daemon-reload
-      sudo systemctl stop erpnext-socketio >/dev/null 2>&1 || true
-      sudo systemctl restart erpnext >/dev/null 2>&1 || true
-      sudo systemctl reload nginx >/dev/null 2>&1 || sudo systemctl stop nginx >/dev/null 2>&1 || true
-      echo "REALTIME_ROLLED_BACK=1"
-    fi
-  else
-    warn "realtime: nginx config rejected (see /tmp/nginx_test.log)"
-    tail -5 /tmp/nginx_test.log
-  fi
-fi
-ok "realtime"
+bash "$HERE/realtime/start_realtime.sh" "$PWD" "$SITE" || warn "REALTIME OFF: see logs/socketio.log and logs/flow_proxy.log"
 echo "==> flow server state"
 bench flow-server status 2>&1 | tail -2
 tail -6 logs/flow-server.log 2>/dev/null
@@ -1260,18 +1166,7 @@ else
   fi
 fi
 
-say "socketio_port 0 (common config)"
-bench set-config -g socketio_port 0 >/tmp/sockcfg.log 2>&1 || true
 bench --site "$SITE" clear-cache >/tmp/sockcfg.log 2>&1 || true
-echo "SOCKETIO_PORT=$(grep -o '\"socketio_port\": *[0-9]*' sites/common_site_config.json 2>/dev/null)"
-
-say "realtime audit"
-echo "AUDIT_NGINX=$(systemctl is-active nginx 2>/dev/null) AUDIT_SOCKIO=$(systemctl is-active erpnext-socketio 2>/dev/null) AUDIT_WEB=$(systemctl is-active erpnext 2>/dev/null)"
-echo "AUDIT_LISTEN=$(ss -ltn 2>/dev/null | awk '{print $4}' | grep -oE ':(8000|8001|9000)$' | sort -u | tr '\n' ',')"
-echo "AUDIT_SOCK=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 'http://localhost:8000/socket.io/?EIO=4&transport=polling') AUDIT_SOCK9000=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 'http://127.0.0.1:9000/socket.io/?EIO=4&transport=polling') AUDIT_PING=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://localhost:8000/api/method/ping)"
-echo "AUDIT_ENABLED=$(ls /etc/nginx/sites-enabled 2>/dev/null | tr '\n' ',') AUDIT_UNIT=$(grep -o -- '--port [0-9]*' /etc/systemd/system/erpnext.service 2>/dev/null)"
-echo "AUDIT_ORIGIN=$(grep -c 'if (false)' apps/frappe/realtime/middlewares/authenticate.js 2>/dev/null) AUDIT_SVC=$(systemctl show -p ExecMainStartTimestamp --value erpnext-socketio 2>/dev/null)"
-
 bench flow-server restart >/tmp/flowrestart.log 2>&1 || true
 sleep 2
 # keep the daemon alive after this step exits: its own session, no controlling terminal

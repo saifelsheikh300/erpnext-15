@@ -222,25 +222,47 @@ echo "==> patch_flow: live polling fallback"
 mkdir -p apps/frappe/frappe/public/js
 cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
 (function(){
-  if(location.pathname.indexOf('/flow')!==0) return;
-  var last=-1, idle=0;
+  var p=location.pathname;
+  var isChat=p.indexOf('/flow')===0;
+  var isDesk=p.indexOf('/app')===0;
+  if(!isChat && !isDesk) return;
+  var last=-1, idle=0, sess='', seenRun=false;
+  async function newest(){
+    var r=await fetch('/api/method/frappe.flow.api.list_sessions',{credentials:'same-origin',cache:'no-store'});
+    if(!r.ok) return '';
+    var j=await r.json(); var arr=(j&&j.message)||[];
+    if(arr && arr.sessions) arr=arr.sessions;
+    if(!arr || !arr.length) return '';
+    arr.sort(function(a,b){ return String(b.modified||'').localeCompare(String(a.modified||'')); });
+    return arr[0].name||arr[0].id||'';
+  }
   async function tick(){
-    var m=location.pathname.match(/\/flow\/s\/([A-Za-z0-9]+)/);
     try{ sessionStorage.setItem('flowtick', String(Date.now())); }catch(e){}
-    if(!m) return;
-    var sess=m[1];
     try{
+      if(isChat){
+        if(!sess){
+          var m=p.match(/\/flow\/s\/([A-Za-z0-9]+)/);
+          if(!m) return;
+          sess=m[1];
+        }
+      } else {
+        var n=await newest();
+        if(!n) return;
+        if(n!==sess){ sess=n; last=-1; idle=0; }
+      }
       var r=await fetch('/api/method/frappe.flow.api.entries?session='+sess+'&since=0&path=all',{credentials:'same-origin',cache:'no-store'});
       if(!r.ok) return;
-      var j=await r.json(); var msg=(j&&j.message)||{}; var st=msg.state||''; var seq=msg.latest_seq||0;
-      var ents=msg.entries||[]; var lt=ents.length?ents[ents.length-1].type:'';
-      try{ sessionStorage.setItem('flowlast', st+'|'+seq+'|'+lt); }catch(e){}
-      if(st==='running'||st==='paused'){ idle=0; last=seq; return; }
-      var ended = (lt==='run_ended'||lt==='run_error');
-      if(seq!==last){ last=seq; idle=0; } else { idle++; }
-      if((ended && idle>=1) || idle>=2){
+      var j=await r.json(); var msg=(j&&j.message)||{};
+      var st=msg.state||'', seq=msg.latest_seq||0;
+      try{ sessionStorage.setItem('flowlast', st+'|'+seq+'|'+sess); }catch(e){}
+      if(st==='running'||st==='paused'){ seenRun=true; idle=0; last=seq; return; }
+      if(!seenRun) return;
+      if(seq!==last){ last=seq; idle=0; return; }
+      idle++;
+      if(idle>=2){
         var key='flowrl_'+sess+'_'+seq;
         try{ if(sessionStorage.getItem(key)) return; sessionStorage.setItem(key,'1'); }catch(e){}
+        if(isDesk){ location.reload(); return; }
         history.pushState({},'','/flow');
         window.dispatchEvent(new PopStateEvent('popstate'));
         setTimeout(function(){
@@ -255,7 +277,7 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
 JSPOLL
 python3 - <<'PYPOLL'
 import glob, re
-tag='<script src="/assets/frappe/js/flow_live_poll.js?v=23" defer></script>'
+tag='<script src="/assets/frappe/js/flow_live_poll.js?v=25" defer></script>'
 files=glob.glob('apps/frappe/frappe/www/flow/index.html')+glob.glob('apps/frappe/frappe/www/flow.html')
 if not files: print('POLL: no flow template found')
 for p in files:
@@ -281,8 +303,8 @@ else:
 
 
 # flow live poll fallback (added by customizations/patch_flow.sh)
-app_include_js = list(globals().get("app_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=23"]
-web_include_js = list(globals().get("web_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=23"]
+app_include_js = list(globals().get("app_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=25"]
+web_include_js = list(globals().get("web_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=25"]
 '''
     open(p, 'w', encoding='utf-8').write(s)
     py_compile.compile(p, doraise=True)

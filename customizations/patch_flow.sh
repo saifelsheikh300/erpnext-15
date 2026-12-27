@@ -244,16 +244,41 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
 })();
 JSPOLL
 python3 - <<'PYPOLL'
-import glob
-tag='<script src="/assets/frappe/js/flow_live_poll.js" defer></script>'
+import glob, re
+tag='<script src="/assets/frappe/js/flow_live_poll.js?v=15" defer></script>'
 files=glob.glob('apps/frappe/frappe/www/flow/index.html')+glob.glob('apps/frappe/frappe/www/flow.html')
 if not files: print('POLL: no flow template found')
 for p in files:
     s=open(p,encoding='utf-8').read()
-    if tag in s: print('POLL: already', p); continue
-    s = s.replace('</body>', tag+'\n</body>',1) if '</body>' in s else s+'\n'+tag+'\n'
-    open(p,'w',encoding='utf-8').write(s); print('POLL: patched', p)
+    s2=re.sub(r'\n?<script src="/assets/frappe/js/flow_live_poll\.js[^"]*" defer></script>','',s)
+    if tag in s2:
+        print('POLL: already', p); continue
+    s2 = s2.replace('</head>', tag+'\n</head>',1) if '</head>' in s2 else tag+'\n'+s2
+    open(p,'w',encoding='utf-8').write(s2); print('POLL: head patched', p)
 PYPOLL
+
+echo "==> patch_flow: register poll script via hooks (app_include_js + web_include_js)"
+HOOKS="apps/frappe/frappe/hooks.py"
+if [ -f "$HOOKS" ]; then
+python3 - "$HOOKS" <<'PYH'
+import sys, py_compile
+p = sys.argv[1]
+s = open(p, encoding='utf-8').read()
+if 'flow_live_poll' in s:
+    print("PATCH: hooks already registered")
+else:
+    s = s.rstrip() + '''
+
+
+# flow live poll fallback (added by customizations/patch_flow.sh)
+app_include_js = list(globals().get("app_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js"]
+web_include_js = list(globals().get("web_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js"]
+'''
+    open(p, 'w', encoding='utf-8').write(s)
+    py_compile.compile(p, doraise=True)
+    print("PATCH: hooks registered")
+PYH
+fi
 
 echo "==> patch_flow: poll fallback inside the island bundle"
 BUNDLE2="$(ls sites/assets/frappe/dist/flow/frappe.flow.chat.island.*.js 2>/dev/null | head -1)"

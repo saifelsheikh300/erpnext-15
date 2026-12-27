@@ -739,8 +739,11 @@ echo "==> patch_flow: site diag file (proves which bench/site the patch runs on)
   echo "DB=$(bench --site "$SITE" mariadb -N -e 'select database()' 2>/dev/null | tr -d '[:space:]')"
   echo "ITEMS_DB=$(bench --site "$SITE" execute frappe.restore_test_helper.count_items 2>/dev/null | tail -1 | tr -d '[:space:]')"
   echo "CODES_DB=$(bench --site "$SITE" mariadb -N -e 'select group_concat(name order by name) from \`tabItem\`' 2>/dev/null | head -c 300)"
-  echo "FLOWTOOLS=$(bench --site "$SITE" mariadb -N -e 'select count(*) from \`tabFlow Tool\`' 2>/dev/null | tr -d '[:space:]')"
-  echo "AGENTTOOLS=$(bench --site "$SITE" mariadb -N -e 'select count(*) from \`tabFlow Agent Tool\`' 2>/dev/null | tr -d '[:space:]')"
+  echo "FLOWTOOLS=$(bench --site "$SITE" execute frappe.client.get_count --args '["Flow Tool"]' 2>/dev/null | tail -1 | tr -d '[:space:]')"
+  echo "AGENTTOOLS=$(bench --site "$SITE" execute frappe.client.get_count --args '["Flow Agent Tool"]' 2>/dev/null | tail -1 | tr -d '[:space:]')"
+  echo "ITEMS_TOP=$(bench --site "$SITE" execute frappe.client.get_list --args '["Item", null, ["name","item_name"], 10]' 2>/dev/null | tail -1 | head -c 300)"
+  echo "TUNNEL_PROC=$(pgrep -f 'cloudflared tunnel' >/dev/null 2>&1 && echo up || echo down)"
+  echo "TUNNEL_URL_NEW=${NEWURL:-none}"
   echo "AT=$(date -u +%H:%M:%SZ)"
 } > apps/frappe/frappe/public/rt_diag.txt 2>&1
 cat apps/frappe/frappe/public/rt_diag.txt
@@ -748,6 +751,7 @@ cat apps/frappe/frappe/public/rt_diag.txt
 echo "==> patch_flow: keep the cloudflare tunnel alive"
 CFB="$(command -v cloudflared 2>/dev/null)"
 [ -n "$CFB" ] || CFB=/tmp/cloudflared
+NEWURL=""
 if pgrep -f 'cloudflared tunnel' >/dev/null 2>&1; then
   echo "TUNNEL_OK"
 elif [ -x "$CFB" ]; then

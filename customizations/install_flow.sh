@@ -753,8 +753,12 @@ fi
 ok "easyorders_bridge"
 say "realtime: Flow relay + socketio 9000 + proxy 8080"
 # never fatal: without the relay the site still installs, only live replies are off
-if ! cp -a "$F/realtime/flow_handlers.js" apps/frappe/realtime/flow_handlers.js; then
-  warn "REALTIME OFF: $F/realtime/flow_handlers.js missing (FLOW_V16_SHA=$V16_SHA)"
+RELAY_SRC="$HERE/realtime/flow_handlers.js"
+mkdir -p apps/frappe/realtime
+if [ -f "$RELAY_SRC" ] && cp -a "$RELAY_SRC" apps/frappe/realtime/flow_handlers.js 2>/tmp/relay_cp.err; then
+  echo "RELAY=ok bytes=$(wc -c < apps/frappe/realtime/flow_handlers.js)"
+else
+  warn "REALTIME OFF: relay copy failed: src=$RELAY_SRC exists=$([ -f "$RELAY_SRC" ] && echo yes || echo no) err=$(cat /tmp/relay_cp.err 2>/dev/null | head -2)"
   rm -f apps/frappe/realtime/flow_handlers.js
 fi
 bash "$HERE/realtime/start_realtime.sh" "$PWD" "$SITE" || warn "REALTIME OFF: see logs/socketio.log and logs/flow_proxy.log"

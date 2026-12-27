@@ -137,24 +137,18 @@ mkdir -p apps/frappe/frappe/public/js
 cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
 (function(){
   if(location.pathname.indexOf('/flow')!==0) return;
-  var done='';
+  var seen=false, done=false;
   async function tick(){
+    if(done) return;
     var m=location.pathname.match(/\/flow\/s\/([A-Za-z0-9]+)/);
     if(!m) return;
-    var sid=m[1];
-    if(done===sid) return;
     try{
-      var r=await fetch('/api/method/frappe.flow.api.entries?session='+sid+'&since=0&path=all',{credentials:'same-origin',cache:'no-store'});
+      var r=await fetch('/api/method/frappe.flow.api.entries?session='+m[1]+'&since=0&path=all',{credentials:'same-origin',cache:'no-store'});
       if(!r.ok) return;
       var j=await r.json();
-      var st=j&&j.message&&j.message.state;
-      var body=document.body.innerText||'';
-      if(st==='idle' && body.indexOf('Working')>=0){
-        done=sid;
-        var btns=[].slice.call(document.querySelectorAll('button,a'));
-        var tgt=btns.filter(function(e){return (e.textContent||'').indexOf('session ·')===0;})[0];
-        if(tgt){ tgt.click(); } else { location.reload(); }
-      }
+      var st=(j&&j.message&&j.message.state)||'';
+      if(st==='running'||st==='paused') seen=true;
+      if(seen && st==='idle'){ done=true; setTimeout(function(){location.reload();},800); }
     }catch(e){}
   }
   setInterval(tick,2000);

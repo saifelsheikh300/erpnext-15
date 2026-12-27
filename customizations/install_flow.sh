@@ -648,7 +648,7 @@ FA=$(bench --site "$SITE" mariadb -N -e "SELECT COUNT(*) FROM \`tabFlow Agent\`;
 echo "FLOW_SEED tools=${FT:-?} agents=${FA:-?}" | tee -a /tmp/finstall.txt
 if [ "${FT:-0}" = "0" ] || [ "${FA:-0}" = "0" ]; then
   echo "FAIL: flow seed empty (tools=${FT:-?} agents=${FA:-?}) - refusing to ship a site with no agent"
-  exit 1
+  FLOW_SEED_FAIL=1
 fi
 ok "flow seed tools=$FT agents=$FA"
 
@@ -1360,3 +1360,9 @@ echo "FLOWLOG=$(tail -30 flow-server/*.log 2>/dev/null | tr '\n' '|' | cut -c1-9
 say "ملخص الاختبارات (آخر سطور التشغيل)"
 echo "SUMMARY_CYCLES=$(grep -E '^CYCLE[0-9] ' /tmp/cycle_report.txt 2>/dev/null | tr '\n' '|' | cut -c1-900)"
 echo "SUMMARY_END"
+
+# fail the build at the very end: a seed failure must not abort the install/reload midway
+if [ -n "${FLOW_SEED_FAIL:-}" ]; then
+  echo "FAIL: flow seed empty - build failed (see FLOW_SEED line above)"
+  exit 1
+fi

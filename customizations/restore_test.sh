@@ -84,3 +84,5 @@ fi
 sleep 3
 log "RT_SUMMARY backup_secs=$((T1-T0)) db=$DBSIZE total=$TOTSIZE restore_secs=$((T3-T2)) items_before=${BEFORE:-?} items_after=${AFTER:-?} post_item=${HAS_NEW:-?} tools=${TOOLS:-?} key=${KEYOK:-?} fy=${FY:-?} backup_rc=$BRC restore_rc=$RRC"
 log "RT_END $(date -u +%H:%M:%SZ)"
+
+# trigger: run the restore test on the next reload

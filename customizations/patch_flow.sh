@@ -317,7 +317,7 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
         var key='flowrl_'+sess+'_'+seq;
         try{ if(sessionStorage.getItem(key)) return; sessionStorage.setItem(key,'1'); }catch(e){}
         if(isDesk){ location.reload(); return; }
-        if(isChat){ location.reload(); return; }
+        if(isChat){ try{ history.pushState({},'', '/flow/s/'+sess); window.dispatchEvent(new PopStateEvent('popstate',{state:{}})); }catch(e){ location.reload(); } return; }
         var attempt=0;
         function remount(){
           attempt++;
@@ -386,7 +386,7 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
           fetch('/api/method/frappe.flow.api.abort', {method:'POST', headers:{'Content-Type':'application/json','X-Frappe-CSRF-Token':csrf()}, body: JSON.stringify({session: sess})});
         } catch(e){}
         showStop(false);
-        showBanner('تم إيقاف الرد.', 'warn', 'تحديث', function(){ location.replace('/flow/'); });
+        showBanner('تم إيقاف الرد.', 'warn', 'تحديث', function(){ try{ history.pushState({},'', '/flow/s/'+sess); window.dispatchEvent(new PopStateEvent('popstate',{state:{}})); }catch(e){ location.replace('/flow/'); } });
       };
     }
     el.style.display = 'block';
@@ -441,13 +441,13 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
         var short = text.length > 220 ? text.slice(0, 220) + '…' : text;
         var hint = 'فشل الطلب: ' + short;
         if (err.kind === 'rate_limit') hint = 'الطلب أكبر من حد الموديل (أو الموديل مشغول). جرّب رسالة أقصر أو استنى دقيقة. التفاصيل: ' + short;
-        showBanner(hint, 'error', 'إعادة المحاولة', function(){ location.replace('/flow/'); });
+        showBanner(hint, 'error', 'إعادة المحاولة', function(){ try{ history.pushState({},'', '/flow/s/'+sess); window.dispatchEvent(new PopStateEvent('popstate',{state:{}})); }catch(e){ location.replace('/flow/'); } });
         return;
       }
       if (st === 'paused'){
         showBanner('الوكيل مستني موافقتك على العملية دي.', 'warn', 'إلغاء الطلب', function(){
           try { fetch('/api/method/frappe.flow.api.cancel_pending', {method:'POST', headers:{'Content-Type':'application/json','X-Frappe-CSRF-Token':csrf()}, body: JSON.stringify({session: sess})}); } catch(e){}
-          showBanner('تم إلغاء الطلب.', 'warn', 'تحديث', function(){ location.replace('/flow/'); });
+          showBanner('تم إلغاء الطلب.', 'warn', 'تحديث', function(){ try{ history.pushState({},'', '/flow/s/'+sess); window.dispatchEvent(new PopStateEvent('popstate',{state:{}})); }catch(e){ location.replace('/flow/'); } });
         });
         return;
       }

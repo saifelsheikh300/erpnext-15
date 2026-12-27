@@ -753,9 +753,10 @@ fi
 ok "easyorders_bridge"
 say "realtime: Flow relay + socketio 9000 + proxy 8080"
 # never fatal: without the relay the site still installs, only live replies are off
-# the relay is embedded here on purpose: no dependency on $HERE or the v16 zip
-mkdir -p apps/frappe/realtime
-cat > apps/frappe/realtime/flow_handlers.js <<'JSRELAY'
+# the relay is embedded here on purpose: no dependency on $HERE, the v16 zip, or the cwd
+echo "RELAY_PWD=$(pwd) BENCH_DIR=$BENCH_DIR"
+mkdir -p "$BENCH_DIR/apps/frappe/realtime"
+cat > "$BENCH_DIR/apps/frappe/realtime/flow_handlers.js" <<'JSRELAY'
 // Copyright (c) 2026, Frappe Technologies and contributors
 // License: MIT. See LICENSE
 
@@ -965,12 +966,12 @@ const channel_for = (socket, session) => `harness:${site_of(socket)}:${session}`
 
 module.exports = flow_handlers;
 JSRELAY
-if [ -s apps/frappe/realtime/flow_handlers.js ]; then
-  echo "RELAY=ok bytes=$(wc -c < apps/frappe/realtime/flow_handlers.js)"
+if [ -s "$BENCH_DIR/apps/frappe/realtime/flow_handlers.js" ]; then
+  echo "RELAY=ok bytes=$(wc -c < "$BENCH_DIR/apps/frappe/realtime/flow_handlers.js")"
 else
   warn "REALTIME OFF: embedded relay write failed"
 fi
-bash "$HERE/realtime/start_realtime.sh" "$PWD" "$SITE" || warn "REALTIME OFF: see logs/socketio.log and logs/flow_proxy.log"
+bash "$HERE/realtime/start_realtime.sh" "$BENCH_DIR" "$SITE" || warn "REALTIME OFF: see logs/socketio.log and logs/flow_proxy.log"
 echo "==> flow server state"
 bench flow-server status 2>&1 | tail -2
 tail -6 logs/flow-server.log 2>/dev/null

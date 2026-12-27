@@ -132,6 +132,19 @@ else
   echo "PATCH: bundle not found"
 fi
 
+echo "==> patch_flow: realtime diagnostics"
+python3 - <<'PYRT'
+import json
+for p in ('sites/site1.local/site_config.json','sites/common_site_config.json'):
+    try:
+        d=json.load(open(p))
+        print("RT_CFG %s socketio_port=%s redis_cache=%s redis_queue=%s" % (p, d.get('socketio_port'), d.get('redis_cache'), d.get('redis_queue')))
+    except Exception as e:
+        print("RT_CFG %s err=%s" % (p, e))
+PYRT
+sudo journalctl -u erpnext-socketio -n 40 --no-pager 2>/dev/null | grep -iE 'error|unauthor|403|denied' | tail -6
+tail -40 logs/socketio.log 2>/dev/null | grep -iE 'error|unauthor|403|denied' | tail -6
+
 echo "==> patch_flow: restart flow server + cache"
 bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
 bench flow-server restart >/tmp/patch_flowrestart.log 2>&1 || true

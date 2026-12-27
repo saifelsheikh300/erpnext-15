@@ -275,7 +275,8 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
       try{ sessionStorage.setItem('flowlast', st+'|'+seq+'|'+sess); }catch(e){}
       var busy=false;
       try{ busy=/Working|يعمل|جارٍ/.test((document.body&&document.body.innerText)||''); }catch(e){}
-      if(st==='running'||st==='paused'||busy){ seenRun=true; idle=0; last=seq; return; }
+      if(st==='running'||st==='paused'){ seenRun=true; idle=0; last=seq; return; }
+      if(busy){ seenRun=true; }
       if(!seenRun) return;
       if(seq!==last){ last=seq; idle=0; return; }
       idle++;

@@ -316,6 +316,20 @@ web_include_js = list(globals().get("web_include_js", [])) + ["/assets/frappe/js
 PYH
 fi
 
+
+echo "==> patch_flow: attach poll to the desk nav script (loads on every desk page)"
+NAVJS="apps/frappe/frappe/public/js/flow_nav_button.js"
+if [ -f "$NAVJS" ]; then
+  if grep -q 'flow-live-poll' "$NAVJS"; then
+    echo "PATCH: poll already in nav script"
+  else
+    printf '\n/*flow-live-poll*/\n' >> "$NAVJS"
+    cat apps/frappe/frappe/public/js/flow_live_poll.js >> "$NAVJS"
+    echo "PATCH: poll appended to nav script"
+  fi
+else
+  echo "PATCH: nav script not found"
+fi
 echo "==> patch_flow: poll fallback inside the island bundle"
 BUNDLE2="$(ls sites/assets/frappe/dist/flow/frappe.flow.chat.island.*.js 2>/dev/null | head -1)"
 if [ -n "$BUNDLE2" ] && [ -f apps/frappe/frappe/public/js/flow_live_poll.js ]; then

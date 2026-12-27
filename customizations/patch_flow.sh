@@ -309,19 +309,8 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
         var key='flowrl_'+sess+'_'+seq;
         try{ if(sessionStorage.getItem(key)) return; sessionStorage.setItem(key,'1'); }catch(e){}
         if(isDesk){ location.reload(); return; }
-        if(isChat){ location.reload(); return; }
-        var attempt=0;
-        function remount(){
-          attempt++;
-          history.pushState({},'','/flow');
-          window.dispatchEvent(new PopStateEvent('popstate'));
-          setTimeout(function(){
-            history.pushState({},'','/flow/s/'+sess);
-            window.dispatchEvent(new PopStateEvent('popstate'));
-            if(attempt<3){ setTimeout(remount, 4000); }
-          },600);
-        }
-        remount();
+        try{ location.replace('/flow/'); }catch(e){ location.href='/flow/'; }
+        return;
       }
     }catch(e){}
   }

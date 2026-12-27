@@ -745,6 +745,21 @@ echo "==> patch_flow: site diag file (proves which bench/site the patch runs on)
 } > apps/frappe/frappe/public/rt_diag.txt 2>&1
 cat apps/frappe/frappe/public/rt_diag.txt
 
+echo "==> patch_flow: keep the cloudflare tunnel alive"
+CFB="$(command -v cloudflared 2>/dev/null)"
+[ -n "$CFB" ] || CFB=/tmp/cloudflared
+if pgrep -f 'cloudflared tunnel' >/dev/null 2>&1; then
+  echo "TUNNEL_OK"
+elif [ -x "$CFB" ]; then
+  echo "TUNNEL_RESTART $CFB"
+  ( setsid nohup "$CFB" tunnel --url http://localhost:8000 --no-autoupdate > /tmp/cloudflared_new.log 2>&1 < /dev/null & )
+  sleep 15
+  NEWURL="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cloudflared_new.log | head -1)"
+  echo "TUNNEL_URL_NEW=$NEWURL"
+else
+  echo "TUNNEL_NO_BINARY"
+fi
+
 echo "==> patch_flow: verify every block (fail the run on any regression)"
 FAILS=""
 SUM=""

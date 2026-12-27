@@ -160,7 +160,12 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
         var key='flowrl_'+sess+'_'+seq;
         if(sessionStorage.getItem(key)) return;
         sessionStorage.setItem(key,'1');
-        location.reload();
+        history.pushState({},'','/flow');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+        setTimeout(function(){
+          history.pushState({},'','/flow/s/'+sess);
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        },600);
       }
     }catch(e){}
   }

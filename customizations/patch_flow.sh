@@ -148,6 +148,16 @@ for rel in ('flow_harness/model/retry.py', 'flow_harness/model/provider_apis/pro
 print('\n'.join(out))
 PYVER
 cat apps/frappe/frappe/public/patch_verify.txt
+echo "==> patch_flow: which flow_harness is imported"
+PYBIN="$(ls -d env/bin/python 2>/dev/null | head -1)"
+if [ -z "$PYBIN" ]; then PYBIN="$(ls -d ../env/bin/python 2>/dev/null | head -1)"; fi
+if [ -n "$PYBIN" ]; then
+  "$PYBIN" -c "import flow_harness.model.retry as r; print('IMPORTED_RETRY', r.__file__); print('IMPORTED_PACE', hasattr(r,'_pace'), getattr(r,'_PACING_MIN_INTERVAL',None))" 2>&1 | tail -3 >> apps/frappe/frappe/public/patch_verify.txt || true
+  echo "IMPORTED_SP=$SP" >> apps/frappe/frappe/public/patch_verify.txt
+else
+  echo "IMPORTED_PY=none" >> apps/frappe/frappe/public/patch_verify.txt
+fi
+tail -4 apps/frappe/frappe/public/patch_verify.txt
 else
   echo "PATCH: retry.py missing"
 fi

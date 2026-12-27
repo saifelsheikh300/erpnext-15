@@ -84,20 +84,8 @@ else
 fi
 
 echo "==> patch_flow: Flow Agent tools -> 6"
-bench --site "$SITE" console >/tmp/patch_tools.log 2>&1 <<'PYTOOLS' || true
-suffixes = ('find_doctypes', 'describe', 'read_records', 'run_report', 'create', 'update')
-rows = frappe.db.sql("select name, tool from `tabFlow Agent Tool` where parent='frappe/Flow'", as_dict=True)
-if not rows:
-    print("PATCH_TOOLS none-seeded")
-else:
-    drop = [r['name'] for r in rows if (r['tool'] or '').split('/')[-1] not in suffixes]
-    for name in drop:
-        frappe.db.sql("delete from `tabFlow Agent Tool` where name=%s", (name,))
-    frappe.db.commit()
-    left = frappe.db.sql("select tool from `tabFlow Agent Tool` where parent='frappe/Flow'", as_dict=True)
-    print("PATCH_TOOLS before=%d dropped=%d after=%d %s" % (len(rows), len(drop), len(left), [r['tool'] for r in left]))
-PYTOOLS
-grep -E 'PATCH_TOOLS' /tmp/patch_tools.log | tail -2 || tail -3 /tmp/patch_tools.log
+bench --site "$SITE" mariadb -e "DELETE FROM \`tabFlow Agent Tool\` WHERE parent='frappe/Flow' AND tool NOT IN ('frappe/find_doctypes','frappe/describe','frappe/read_records','frappe/run_report','frappe/create','frappe/update'); SELECT COUNT(*) AS tools_left FROM \`tabFlow Agent Tool\` WHERE parent='frappe/Flow';" >/tmp/patch_tools.log 2>&1 || true
+tail -4 /tmp/patch_tools.log
 
 echo "==> patch_flow: transcript text ($TRANSCRIPT)"
 if [ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ]; then

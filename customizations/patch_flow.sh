@@ -581,11 +581,11 @@ chk() {
 SP2="$(ls -d env/lib/python*/site-packages 2>/dev/null | head -1)"
 grep -q '_RATE_LIMIT_MAX_RETRIES' "$SP2/flow_harness/model/retry.py" 2>/dev/null && R=1 || R=0
 chk retry "$R" "1"
-T6=$(bench --site "$SITE" execute frappe.db.count --args '["Flow Agent Tool", {"parent": "frappe/Flow"}]' 2>/dev/null | tail -1 | tr -d '[:space:]')
+T6=$(bench --site "$SITE" mariadb -e "SELECT COUNT(*) FROM \`tabFlow Agent Tool\` WHERE parent='frappe/Flow';" 2>/dev/null | tail -1 | tr -d '[:space:]')
 chk tools "$T6" "6"
 NM=$(bench --site "$SITE" mariadb -e "SELECT value FROM \`tabSingles\` WHERE doctype='Stock Settings' AND field='item_naming_by';" 2>/dev/null | tail -1 | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
 chk naming "$NM" "Item Code"
-NM2=$(bench --site "$SITE" execute frappe.db.get_default --args '["item_naming_by"]' 2>/dev/null | tail -1 | tr -d '[:space:]')
+NM2=$(bench --site "$SITE" execute frappe.db.get_default --args '["item_naming_by"]' 2>/dev/null | tail -1 | tr -d '"[:space:]')
 chk naming_eff "$NM2" "ItemCode"
 grep -q '"socketio_port": 0' sites/common_site_config.json 2>/dev/null && S=1 || S=0
 chk socketio_off "$S" "1"

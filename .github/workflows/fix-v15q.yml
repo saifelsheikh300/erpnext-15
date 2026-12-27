@@ -232,7 +232,7 @@ jobs:
       - name: install v15 from the pinned commit
         run: |
           set +e
-          printf 'DBPASS=CiDbPass123\nADMINPASS=CiAdmin123\n' > $HOME/erpnext-passwords.txt
+          printf 'DBPASS=%s\nADMINPASS=%s\n' "$(openssl rand -hex 12)" "$(openssl rand -hex 16)" > $HOME/erpnext-passwords.txt
           bash install-bench-ubuntu.sh > /tmp/inst.log 2>&1
           echo "INSTALL_RC=$?" >> /tmp/fixq.txt
           tail -8 /tmp/inst.log >> /tmp/fixq.txt

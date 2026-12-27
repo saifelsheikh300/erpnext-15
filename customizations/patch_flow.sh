@@ -255,7 +255,7 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
 JSPOLL
 python3 - <<'PYPOLL'
 import glob, re
-tag='<script src="/assets/frappe/js/flow_live_poll.js?v=15" defer></script>'
+tag='<script src="/assets/frappe/js/flow_live_poll.js?v=23" defer></script>'
 files=glob.glob('apps/frappe/frappe/www/flow/index.html')+glob.glob('apps/frappe/frappe/www/flow.html')
 if not files: print('POLL: no flow template found')
 for p in files:
@@ -281,8 +281,8 @@ else:
 
 
 # flow live poll fallback (added by customizations/patch_flow.sh)
-app_include_js = list(globals().get("app_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js"]
-web_include_js = list(globals().get("web_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js"]
+app_include_js = list(globals().get("app_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=23"]
+web_include_js = list(globals().get("web_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=23"]
 '''
     open(p, 'w', encoding='utf-8').write(s)
     py_compile.compile(p, doraise=True)
@@ -309,8 +309,9 @@ else
 fi
 
 echo "==> patch_flow: socketio same-origin (quick tunnel exposes 8000 only)"
-bench --site "$SITE" set-config socketio_port 0 >/tmp/patch_sock.log 2>&1 || true
+bench set-config -g socketio_port 0 >/tmp/patch_sock.log 2>&1 || true
 tail -2 /tmp/patch_sock.log
+grep -o '"socketio_port": *[0-9]*' sites/common_site_config.json >> apps/frappe/frappe/public/patch_verify.txt 2>&1 || true
 
 echo "==> patch_flow: realtime diagnostics"
 python3 - <<'PYRT'
@@ -329,6 +330,15 @@ echo "==> patch_flow: flow server process probe"
 ps -eo pid,lstart,cmd 2>/dev/null | grep -E 'flow_harness|flow[-_ ]server' | grep -v grep | head -3 >> apps/frappe/frappe/public/patch_verify.txt || true
 date -u +'NOW_UTC=%Y-%m-%dT%H:%M:%SZ' >> apps/frappe/frappe/public/patch_verify.txt
 
+echo "==> patch_flow: agent instruction (no raw SQL)"
+cat > /tmp/flow_ins.sql <<'SQLX'
+UPDATE `tabFlow Agent`
+SET instructions = CONCAT(COALESCE(instructions,''), '\n\nNEVER write raw SQL. read_records takes a DocType NAME, not a table name: read_records(doctype="UOM", fields=["name"], filters={}). Table names like tabUOM or tabItem Group fail. If a call fails with Invalid DocType, call find_doctypes first, then read_records with the DocType name.')
+WHERE name='frappe/Flow' AND (instructions IS NULL OR instructions NOT LIKE '%NEVER write raw SQL%');
+SQLX
+bench --site "$SITE" mariadb < /tmp/flow_ins.sql >/tmp/flow_ins.log 2>&1 || true
+bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
+bench --site "$SITE" mariadb -e "SELECT LOCATE('NEVER write raw SQL', instructions) AS has_line FROM \`tabFlow Agent\` WHERE name='frappe/Flow';" >> apps/frappe/frappe/public/patch_verify.txt 2>&1 || true
 echo "==> patch_flow: kill stale flow server before restart"
 pkill -f 'flow_harness.cli.main' >/dev/null 2>&1 || true
 sleep 1

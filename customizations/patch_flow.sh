@@ -252,6 +252,16 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
   async function tick(){
     try{ sessionStorage.setItem('flowtick', String(Date.now())); }catch(e){}
     try{
+      if(isDesk){
+        try{
+          var rq=await fetch('/api/resource/Flow%20Session?fields='+encodeURIComponent('["name","modified"]')+'&order_by=modified%20desc&limit_page_length=1',{credentials:'same-origin',cache:'no-store'});
+          if(rq.ok){
+            var jq=await rq.json();
+            var arrq=(jq&&jq.data)||[];
+            if(arrq.length && arrq[0].name && arrq[0].name!==sess){ sess=arrq[0].name; last=-1; idle=0; }
+          }
+        }catch(e){}
+      }
       if(isChat && !sess){
         var m2=p.match(/\/flow\/s\/([A-Za-z0-9]+)/);
         if(!m2) return;
@@ -285,7 +295,7 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
 JSPOLL
 python3 - <<'PYPOLL'
 import glob, re
-tag='<script src="/assets/frappe/js/flow_live_poll.js?v=28" defer></script>'
+tag='<script src="/assets/frappe/js/flow_live_poll.js?v=29" defer></script>'
 files=glob.glob('apps/frappe/frappe/www/flow/index.html')+glob.glob('apps/frappe/frappe/www/flow.html')
 if not files: print('POLL: no flow template found')
 for p in files:
@@ -306,7 +316,7 @@ p = sys.argv[1]
 s = open(p, encoding='utf-8').read()
 if 'flow_live_poll' in s:
     import re as _re
-    s2 = _re.sub(r'flow_live_poll\.js(\?v=\d+)?', 'flow_live_poll.js?v=28', s)
+    s2 = _re.sub(r'flow_live_poll\.js(\?v=\d+)?', 'flow_live_poll.js?v=29', s)
     if s2 != s:
         open(p, 'w', encoding='utf-8').write(s2)
         py_compile.compile(p, doraise=True)
@@ -318,8 +328,8 @@ else:
 
 
 # flow live poll fallback (added by customizations/patch_flow.sh)
-app_include_js = list(globals().get("app_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=28"]
-web_include_js = list(globals().get("web_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=28"]
+app_include_js = list(globals().get("app_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=29"]
+web_include_js = list(globals().get("web_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=29"]
 '''
     open(p, 'w', encoding='utf-8').write(s)
     py_compile.compile(p, doraise=True)

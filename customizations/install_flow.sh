@@ -1245,10 +1245,10 @@ else
   fi
 fi
 
-say "socketio_port 0"
-bench --site "$SITE" set-config socketio_port 0 >/tmp/sockcfg.log 2>&1 || true
+say "socketio_port 0 (common config)"
+bench set-config -g socketio_port 0 >/tmp/sockcfg.log 2>&1 || true
 bench --site "$SITE" clear-cache >/tmp/sockcfg.log 2>&1 || true
-echo "SOCKETIO_PORT=$(bench --site "$SITE" get-config socketio_port 2>/dev/null)"
+echo "SOCKETIO_PORT=$(grep -o '\"socketio_port\": *[0-9]*' sites/common_site_config.json 2>/dev/null)"
 
 say "realtime audit"
 echo "AUDIT_NGINX=$(systemctl is-active nginx 2>/dev/null) AUDIT_SOCKIO=$(systemctl is-active erpnext-socketio 2>/dev/null) AUDIT_WEB=$(systemctl is-active erpnext 2>/dev/null)"

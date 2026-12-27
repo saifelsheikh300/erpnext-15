@@ -109,9 +109,11 @@ else
   echo "PATCH: transcript.js not found"
 fi
 
-echo "==> patch_flow: restart daemon + cache"
-pkill -f 'flow_harness.cli.main' >/dev/null 2>&1 || true
+echo "==> patch_flow: restart flow server + cache"
 bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
-bench --site "$SITE" execute frappe.flow.daemon.lifecycle.provision_site >/tmp/patch_daemon.log 2>&1 || true
-tail -2 /tmp/patch_daemon.log
+bench flow-server restart >/tmp/patch_flowrestart.log 2>&1 || true
+sleep 2
+( setsid nohup bench flow-server start >/tmp/patch_flowstart.log 2>&1 < /dev/null & )
+sleep 3
+bench flow-server status 2>&1 | head -3
 echo "PATCH_DONE"

@@ -930,24 +930,18 @@ fi
 
 say "الأوضاع الغامقة ملغية + لوحة النسخ جوه أدوات"
 cat > apps/frappe/frappe/public/js/desk_light.js <<'JSLIGHT'
-// الأوضاع الغامقة ملغية بالكامل: الواجهة فاتحة دايمًا، وخيار «تبديل المظهر» متشال
-// من قائمة المستخدم. البوت بيحمّل اللي المستخدم اختاره قبل كده، فبنعيد الفاتح كل شوية.
+// قائمة المستخدم: «تبديل المظهر» رجع زي ما كان (دارك/لايت)، وبند «التطبيقات» بس هو اللي متشال.
 (function () {
-  var HIDE = "تبديل المظهر";
+  var HIDE = ["التطبيقات", "Apps"];
   function tidy() {
-    var root = document.documentElement;
-    if (root.getAttribute("data-theme") !== "light") {
-      root.setAttribute("data-theme", "light");
-    }
     var nodes = document.querySelectorAll(".dropdown-menu .dropdown-item, .dropdown-menu a, .dropdown-menu button");
     for (var i = 0; i < nodes.length; i++) {
       var text = (nodes[i].textContent || "").replace(/\s+/g, " ").trim();
-      if (text === HIDE) nodes[i].style.display = "none";
+      if (HIDE.indexOf(text) !== -1) nodes[i].style.display = "none";
     }
   }
   function watch() {
     tidy();
-    new MutationObserver(tidy).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     new MutationObserver(tidy).observe(document.body, { childList: true, subtree: true });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch);

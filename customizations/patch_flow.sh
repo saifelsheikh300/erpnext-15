@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # patch_flow.sh — patches applied after customizations/install_flow.sh on every cycle.
-#   1) flow_harness retry: treat provider 429 / rate_limit as retryable, honour "retry in Xs"
-#   2) Flow Agent tools -> 6 (direct SQL; the app refuses the API path for system agents)
-#   3) Flow panel: rate-limit text instead of "Run failed"
+#   1) flow_harness retry: provider 429 / rate_limit is retryable and honours "retry in Xs"
+#   2) Flow Agent tools -> 6 (direct SQL; the API refuses: system-generated agent)
+#   3) Flow panel: rate-limit notice instead of "Run failed"
 set -uo pipefail
 
 BENCH_DIR="${1:-$HOME/frappe/frappe-bench}"
@@ -11,7 +11,7 @@ cd "$BENCH_DIR" 2>/dev/null || { echo "PATCH: no bench dir"; exit 0; }
 
 SP="$(ls -d env/lib/python*/site-packages 2>/dev/null | head -1)"
 RETRY="$SP/flow_harness/model/retry.py"
-TRANSCRIPT="$(ls apps/frappe/frappe/flow/ui/core/src/transcript.js 2>/dev/null || true)"
+TRANSCRIPT="$(find apps -name transcript.js -path '*flow*' 2>/dev/null | head -1)"
 
 echo "==> patch_flow: retry.py ($RETRY)"
 if [ -f "$RETRY" ]; then
@@ -85,19 +85,21 @@ fi
 
 echo "==> patch_flow: Flow Agent tools -> 6"
 bench --site "$SITE" console >/tmp/patch_tools.log 2>&1 <<'PYTOOLS' || true
-keep = ('frappe/find_doctypes','frappe/describe','frappe/read_records','frappe/run_report','frappe/create','frappe/update')
-rows = frappe.db.sql("select name from `tabFlow Agent` where name='frappe/Flow'", as_dict=True)
-if rows:
-    frappe.db.sql("delete from `tabFlow Agent Tool` where parent='frappe/Flow' and tool not in %(k)s", {'k': keep})
-    n = frappe.db.sql("select count(*) from `tabFlow Agent Tool` where parent='frappe/Flow'", as_dict=True)[0]
-    frappe.db.commit()
-    print("PATCH_TOOLS", n)
+suffixes = ('find_doctypes', 'describe', 'read_records', 'run_report', 'create', 'update')
+rows = frappe.db.sql("select name, tool from `tabFlow Agent Tool` where parent='frappe/Flow'", as_dict=True)
+if not rows:
+    print("PATCH_TOOLS none-seeded")
 else:
-    print("PATCH_TOOLS no agent")
+    drop = [r['name'] for r in rows if (r['tool'] or '').split('/')[-1] not in suffixes]
+    for name in drop:
+        frappe.db.sql("delete from `tabFlow Agent Tool` where name=%s", (name,))
+    frappe.db.commit()
+    left = frappe.db.sql("select tool from `tabFlow Agent Tool` where parent='frappe/Flow'", as_dict=True)
+    print("PATCH_TOOLS before=%d dropped=%d after=%d %s" % (len(rows), len(drop), len(left), [r['tool'] for r in left]))
 PYTOOLS
-tail -3 /tmp/patch_tools.log
+grep -E 'PATCH_TOOLS' /tmp/patch_tools.log | tail -2 || tail -3 /tmp/patch_tools.log
 
-echo "==> patch_flow: transcript text"
+echo "==> patch_flow: transcript text ($TRANSCRIPT)"
 if [ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ]; then
 python3 - "$TRANSCRIPT" <<'PYJS'
 import sys

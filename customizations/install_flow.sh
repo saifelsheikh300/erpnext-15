@@ -957,6 +957,14 @@ cat > apps/frappe/frappe/public/js/desk_light.js <<'JSLIGHT'
 JSLIGHT
 ok "desk_light.js"
 
+RAPP_SRC="$HERE/../restore-app"
+if [ ! -d apps/restore_app/restore_app ] && [ -d "$RAPP_SRC/restore_app" ]; then
+  say "restore_app: نسخ التطبيق من الريبو"
+  rm -rf apps/restore_app
+  cp -a "$RAPP_SRC" apps/restore_app || warn "نسخ restore_app فشل"
+fi
+echo "RESTORE_APP_SRC=$([ -d apps/restore_app/restore_app ] && echo present || echo missing)"
+
 if [ -d apps/restore_app/restore_app ]; then
   if ! bench --site "$SITE" list-apps 2>/dev/null | awk '{print $1}' | grep -qx restore_app; then
     say "restore_app: تركيب التطبيق على السايت"

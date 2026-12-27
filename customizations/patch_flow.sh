@@ -409,6 +409,47 @@ SQLX
 bench --site "$SITE" mariadb < /tmp/flow_ins.sql >/tmp/flow_ins.log 2>&1 || true
 bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
 bench --site "$SITE" mariadb -e "SELECT LOCATE('NEVER write raw SQL', instructions) AS has_line FROM \`tabFlow Agent\` WHERE name='frappe/Flow';" >> apps/frappe/frappe/public/patch_verify.txt 2>&1 || true
+
+echo "==> patch_flow: server-side item guard (no duplicates, code = name)"
+cat > apps/frappe/frappe/flow_guard.py <<'PYGUARD'
+import frappe
+from frappe import _
+
+
+def item_guard(doc, method=None):
+	"""Stop duplicate items and use the user's name as the item code."""
+	name = (doc.get('item_name') or '').strip()
+	code = (doc.get('item_code') or '').strip()
+	target = name or code
+	if target and (not code or code.startswith('STO-ITEM-') or (doc.name and code == doc.name)):
+		doc.item_code = target
+	check = (doc.get('item_name') or doc.get('item_code') or '').strip()
+	if check:
+		dup = frappe.db.get_value('Item', {'item_name': check}, 'name')
+		if dup and dup != doc.name:
+			frappe.throw(_('يوجد صنف بنفس الاسم بالفعل: {0} — عدّل الموجود بدل إنشاء صنف جديد.').format(dup))
+PYGUARD
+python3 - <<'PYGUARDHOOK'
+p = 'apps/frappe/frappe/hooks.py'
+s = open(p, encoding='utf-8').read()
+if 'flow_guard' not in s:
+    s = s.rstrip() + '''
+
+
+# item guard: no duplicates, item code = the name the user said
+doc_events = dict(globals().get("doc_events", {}))
+_item_events = dict(doc_events.get("Item", {}))
+_item_events["validate"] = "frappe.flow_guard.item_guard"
+doc_events["Item"] = _item_events
+'''
+    open(p, 'w', encoding='utf-8').write(s)
+    import py_compile
+    py_compile.compile(p, doraise=True)
+    py_compile.compile('apps/frappe/frappe/flow_guard.py', doraise=True)
+    print("PATCH: item guard registered")
+else:
+    print("PATCH: item guard already registered")
+PYGUARDHOOK
 echo "==> patch_flow: kill stale flow server before restart"
 pkill -f 'flow_harness.cli.main' >/dev/null 2>&1 || true
 sleep 1

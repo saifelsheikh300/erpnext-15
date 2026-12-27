@@ -132,6 +132,46 @@ else
   echo "PATCH: bundle not found"
 fi
 
+echo "==> patch_flow: live polling fallback"
+mkdir -p apps/frappe/frappe/public/js
+cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
+(function(){
+  if(location.pathname.indexOf('/flow')!==0) return;
+  var done='';
+  async function tick(){
+    var m=location.pathname.match(/\/flow\/s\/([A-Za-z0-9]+)/);
+    if(!m) return;
+    var sid=m[1];
+    if(done===sid) return;
+    try{
+      var r=await fetch('/api/method/frappe.flow.api.entries?session='+sid+'&since=0&path=all',{credentials:'same-origin',cache:'no-store'});
+      if(!r.ok) return;
+      var j=await r.json();
+      var st=j&&j.message&&j.message.state;
+      var body=document.body.innerText||'';
+      if(st==='idle' && body.indexOf('Working')>=0){
+        done=sid;
+        var btns=[].slice.call(document.querySelectorAll('button,a'));
+        var tgt=btns.filter(function(e){return (e.textContent||'').indexOf('session ·')===0;})[0];
+        if(tgt){ tgt.click(); } else { location.reload(); }
+      }
+    }catch(e){}
+  }
+  setInterval(tick,2000);
+})();
+JSPOLL
+python3 - <<'PYPOLL'
+import glob
+tag='<script src="/assets/frappe/js/flow_live_poll.js" defer></script>'
+files=glob.glob('apps/frappe/frappe/www/flow/index.html')+glob.glob('apps/frappe/frappe/www/flow.html')
+if not files: print('POLL: no flow template found')
+for p in files:
+    s=open(p,encoding='utf-8').read()
+    if tag in s: print('POLL: already', p); continue
+    s = s.replace('</body>', tag+'\n</body>',1) if '</body>' in s else s+'\n'+tag+'\n'
+    open(p,'w',encoding='utf-8').write(s); print('POLL: patched', p)
+PYPOLL
+
 echo "==> patch_flow: socketio same-origin (quick tunnel exposes 8000 only)"
 bench --site "$SITE" set-config socketio_port 0 >/tmp/patch_sock.log 2>&1 || true
 tail -2 /tmp/patch_sock.log

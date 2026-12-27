@@ -416,14 +416,18 @@ import frappe
 from frappe import _
 
 
-def item_guard(doc, method=None):
-	"""Stop duplicate items and use the user's name as the item code."""
+def item_naming(doc, method=None):
+	"""Use the name the user said as the item code, before autoname runs."""
 	name = (doc.get('item_name') or '').strip()
 	code = (doc.get('item_code') or '').strip()
 	target = name or code
 	if target and (not code or code.startswith('STO-ITEM-') or (doc.name and code == doc.name)):
 		doc.item_code = target
 		doc.set('naming_series', '')
+
+
+def item_guard(doc, method=None):
+	"""Stop duplicate items."""
 	check = (doc.get('item_name') or doc.get('item_code') or '').strip()
 	if check:
 		dup = frappe.db.get_value('Item', {'item_name': check}, 'name')
@@ -441,6 +445,7 @@ if 'flow_guard' not in s:
 doc_events = dict(globals().get("doc_events", {}))
 _item_events = dict(doc_events.get("Item", {}))
 _item_events["validate"] = "frappe.flow_guard.item_guard"
+_item_events["before_naming"] = "frappe.flow_guard.item_naming"
 doc_events["Item"] = _item_events
 '''
     open(p, 'w', encoding='utf-8').write(s)

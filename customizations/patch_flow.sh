@@ -574,8 +574,8 @@ echo "PATCH_DONE_NAMING"
 
 echo "==> patch_flow: restore test (only when restore_test.on exists, once per job)"
 HERE2="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [ -f "$HERE2/restore_test.on" ] && [ ! -f /tmp/restore_test.done ]; then
-  touch /tmp/restore_test.done
+if [ -f "$HERE2/restore_test.on" ] && [ "$(cat "$HERE2/restore_test.on" 2>/dev/null)" != "$(cat /tmp/restore_test.done 2>/dev/null)" ]; then
+  cp "$HERE2/restore_test.on" /tmp/restore_test.done 2>/dev/null || touch /tmp/restore_test.done
   bash "$HERE2/restore_test.sh" "$BENCH_DIR" "$SITE" 2>&1 | tail -14
 else
   echo "RESTORE_TEST skipped"

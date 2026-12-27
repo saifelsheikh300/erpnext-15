@@ -20,7 +20,7 @@ jobs:
           echo "=== APPS ==="
           cd "$HOME/frappe/frappe-bench" && bench --site site1.local list-apps 2>&1 | tail -15
           echo "=== PASSWORD FILE ==="
-          cat "$HOME/erpnext-passwords.txt" 2>/dev/null || echo "no password file"
+          sed 's/=.*/=***/' "$HOME/erpnext-passwords.txt" 2>/dev/null || echo "no password file"
       - name: tunnel
         run: |
           set -x
@@ -34,7 +34,7 @@ jobs:
             echo "## demo"
             echo '```'
             echo "TUNNEL_URL=$URL"
-            cat "$HOME/erpnext-passwords.txt" 2>/dev/null | head -20
+            sed 's/=.*/=***/' "$HOME/erpnext-passwords.txt" 2>/dev/null | head -20
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           sleep 2400

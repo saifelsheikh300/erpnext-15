@@ -7,6 +7,7 @@ set -uo pipefail
 
 BENCH_DIR="${1:-$HOME/frappe/frappe-bench}"
 SITE="${2:-site1.local}"
+PATCH_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$BENCH_DIR" 2>/dev/null || { echo "PATCH: no bench dir"; exit 0; }
 
 SP="$(ls -d env/lib/python*/site-packages 2>/dev/null | head -1)"
@@ -218,329 +219,47 @@ bench --site "$SITE" mariadb -e "INSERT INTO \`tabSingles\` (doctype, field, val
 bench --site "$SITE" mariadb -e "SELECT name, year_start_date, year_end_date FROM \`tabFiscal Year\` ORDER BY name DESC LIMIT 2;" >>/tmp/patch_fy.log 2>&1 || true
 tail -4 /tmp/patch_fy.log
 
-echo "==> patch_flow: live polling fallback"
-mkdir -p apps/frappe/frappe/public/js
-cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
-(function(){
-  var p=location.pathname;
-  var isChat=p.indexOf('/flow')===0;
-  var isDesk=p.indexOf('/app')===0;
-  if(!isChat && !isDesk) return;
-  var last=-1, idle=0, sess='', seenRun=false, seq0=-1;
-  try{
-    try{
-      var oo=XMLHttpRequest.prototype.open;
-      XMLHttpRequest.prototype.open=function(m,u){
-        try{
-          var sx=String(u);
-          var mx=sx.match(/session=([A-Za-z0-9]+)/);
-          if(mx && mx[1]!==sess){ sess=mx[1]; last=-1; idle=0; }
-        }catch(e){}
-        return oo.apply(this, arguments);
-      };
-    }catch(e){}
-    var of=window.fetch;
-    window.fetch=function(u,opts){
-      var s='';
-      try{
-        s=String((u&&u.url)||u);
-        var m=s.match(/session=([A-Za-z0-9]+)/);
-        if(m && m[1]!==sess){ sess=m[1]; last=-1; idle=0; }
-        if(s.indexOf('create_session')>=0 || s.indexOf('api.run')>=0){
-          var b=opts&&opts.body;
-          if(typeof b==='string'){
-            var mm=b.match(/"session"\s*:\s*"([A-Za-z0-9]+)"/);
-            if(mm && mm[1]!==sess){ sess=mm[1]; last=-1; idle=0; }
-          }
-        }
-      }catch(e){}
-      var p=of.apply(this, arguments);
-      try{
-        if(s.indexOf('create_session')>=0){
-          p.then(function(res){
-            try{
-              res.clone().json().then(function(j){
-                var n=(j&&j.message&&j.message.name)||'';
-                if(n && n!==sess){ sess=n; last=-1; idle=0; }
-              }).catch(function(){});
-            }catch(e){}
-          }).catch(function(){});
-        }
-      }catch(e){}
-      return p;
-    };
-  }catch(e){}
-  async function tick(){
-    try{ sessionStorage.setItem('flowtick', String(Date.now())); }catch(e){}
-    try{
-      if(isDesk){
-        try{
-          var rq=await fetch('/api/resource/Flow%20Session?fields='+encodeURIComponent('["name","modified"]')+'&order_by=modified%20desc&limit_page_length=1',{credentials:'same-origin',cache:'no-store'});
-          if(rq.ok){
-            var jq=await rq.json();
-            var arrq=(jq&&jq.data)||[];
-            if(arrq.length && arrq[0].name && arrq[0].name!==sess){ sess=arrq[0].name; last=-1; idle=0; }
-          }
-        }catch(e){}
-      }
-      if(isChat && !sess){
-        var m2=location.pathname.match(/\/flow\/s\/([A-Za-z0-9]+)/);
-        if(!m2){
-          try{
-            var t=document.body.innerText.match(/session\s*[·:]\s*([A-Za-z0-9]{6,})/i);
-            if(t){ sess=t[1]; last=-1; idle=0; } else { return; }
-          }catch(e){ return; }
-        } else { sess=m2[1]; }
-      }
-      if(!sess) return;
-      var r=await fetch('/api/method/frappe.flow.api.entries?session='+sess+'&since=0&path=all',{credentials:'same-origin',cache:'no-store'});
-      if(!r.ok) return;
-      var j=await r.json(); var msg=(j&&j.message)||{};
-      var st=msg.state||'', seq=msg.latest_seq||0;
-      try{ sessionStorage.setItem('flowlast', st+'|'+seq+'|'+sess); }catch(e){}
-      var busy=false;
-      try{ busy=/Working|يعمل|جارٍ/.test((document.body&&document.body.innerText)||''); }catch(e){}
-      if(seq0<0){ seq0=seq; }
-      var busy=(document.body.innerText||'').indexOf('بيشتغل')>=0;
-      if(st==='idle' && (seq>seq0 || busy)){
-        var key0='flowrl_'+sess+'_'+seq;
-        try{ if(sessionStorage.getItem(key0)) return; sessionStorage.setItem(key0,'1'); }catch(e){}
-        try{ location.replace('/flow/'); }catch(e){ location.href='/flow/'; }
-        return;
-      }
-      if(st==='running'||st==='paused'){ seenRun=true; idle=0; last=seq; return; }
-      if(busy){ seenRun=true; }
-      if(!seenRun) return;
-      if(seq!==last){ last=seq; idle=0; return; }
-      idle++;
-      if(idle>=2){
-        var key='flowrl_'+sess+'_'+seq;
-        try{ if(sessionStorage.getItem(key)) return; sessionStorage.setItem(key,'1'); }catch(e){}
-        if(isDesk){ location.reload(); return; }
-        if(isChat){ try{ history.pushState({},'', '/flow/s/'+sess); window.dispatchEvent(new PopStateEvent('popstate',{state:{}})); }catch(e){ location.reload(); } return; }
-        var attempt=0;
-        function remount(){
-          attempt++;
-          history.pushState({},'','/flow');
-          window.dispatchEvent(new PopStateEvent('popstate'));
-          setTimeout(function(){
-            history.pushState({},'','/flow/s/'+sess);
-            window.dispatchEvent(new PopStateEvent('popstate'));
-            if(attempt<3){ setTimeout(remount, 4000); }
-          },600);
-        }
-        remount();
-      }
-    }catch(e){}
-  }
-  setInterval(tick,2000);
-})();
+echo "==> patch_flow: remove the old reload-based poll script"
+rm -f apps/frappe/frappe/public/js/flow_live_poll.js
+python3 - <<'PYCLEAN'
+import glob, io, re
+def edit(p, fn):
+    try:
+        s = io.open(p, encoding='utf-8').read()
+    except OSError:
+        return
+    n = fn(s)
+    if n != s:
+        io.open(p, 'w', encoding='utf-8').write(n)
+        print('CLEANED', p)
+edit('apps/frappe/frappe/hooks.py', lambda s: re.sub(
+    r'\n+# (flow live poll fallback|FLOW_POLL_WEBJS_V1)[^\n]*(\n[^#\n][^\n]*)+', '', s))
+for p in glob.glob('apps/frappe/frappe/www/flow/index.html'):
+    edit(p, lambda s: re.sub(r'<script src="/assets/frappe/js/flow_live_poll\.js[^"]*" defer></script>\n?', '', s))
+for p in glob.glob('sites/assets/frappe/dist/flow/frappe.flow.chat.island.*.js') + ['apps/frappe/frappe/public/js/flow_nav_button.js']:
+    edit(p, lambda s: s.split('\n/*flow-live-poll*/')[0])
+PYCLEAN
 
-// ---- flow UI: error banner, approval notice, stop button (patch) ----
-(function(){
-  var p = location.pathname;
-  if (p.indexOf('/flow') !== 0) return;
-  var sess = '', lastSeq = -1, banner = null, stopBtn = null, lastState = '';
-
-  function csrf(){ try { return (window.frappe && frappe.csrf_token) || ''; } catch(e){ return ''; } }
-
-  function box(id, css){
-    var el = document.getElementById(id);
-    if (el) return el;
-    el = document.createElement('div');
-    el.id = id;
-    el.style.cssText = css;
-    document.body.appendChild(el);
-    return el;
-  }
-
-  function showBanner(text, kind, actionLabel, actionFn){
-    var color = kind === 'error' ? '#b42318' : '#8a5a00';
-    var bg = kind === 'error' ? '#fee4e2' : '#fff6e0';
-    var el = box('flowpatch-banner', 'position:fixed;z-index:99999;left:50%;transform:translateX(-50%);bottom:96px;max-width:720px;width:90%;background:' + bg + ';color:' + color + ';border:1px solid ' + color + ';border-radius:10px;padding:10px 14px;font-family:inherit;font-size:14px;line-height:1.6;box-shadow:0 6px 20px rgba(0,0,0,.12);display:flex;gap:10px;align-items:center;justify-content:space-between;direction:rtl');
-    el.innerHTML = '';
-    var s = document.createElement('span');
-    s.textContent = text;
-    el.appendChild(s);
-    if (actionLabel){
-      var b = document.createElement('button');
-      b.textContent = actionLabel;
-      b.style.cssText = 'background:' + color + ';color:#fff;border:0;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px;white-space:nowrap';
-      b.onclick = function(){ try { actionFn(); } catch(e){} };
-      el.appendChild(b);
-    }
-    el.style.display = 'flex';
-    banner = el;
-  }
-
-  function hideBanner(){ var el = document.getElementById('flowpatch-banner'); if (el) el.style.display = 'none'; }
-
-  function showStop(on){
-    var el = document.getElementById('flowpatch-stop');
-    if (!on){ if (el) el.style.display = 'none'; return; }
-    if (!el){
-      el = box('flowpatch-stop', 'position:fixed;z-index:99999;left:24px;bottom:96px;background:#1f2937;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-size:14px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.18)');
-      el.textContent = 'إيقاف الرد';
-      el.onclick = function(){
-        try {
-          fetch('/api/method/frappe.flow.api.abort', {method:'POST', headers:{'Content-Type':'application/json','X-Frappe-CSRF-Token':csrf()}, body: JSON.stringify({session: sess})});
-        } catch(e){}
-        showStop(false);
-        showBanner('تم إيقاف الرد.', 'warn', 'تحديث', function(){ try{ history.pushState({},'', '/flow/s/'+sess); window.dispatchEvent(new PopStateEvent('popstate',{state:{}})); }catch(e){ location.replace('/flow/'); } });
-      };
-    }
-    el.style.display = 'block';
-  }
-
-  function wrap(){
-    var of = window.fetch;
-    window.fetch = function(u, opts){
-      var s = '';
-      try {
-        s = String((u && u.url) || u);
-        var m = s.match(/session=([A-Za-z0-9]+)/);
-        if (m) sess = m[1];
-        if (s.indexOf('create_session') >= 0){
-          var pr = of.apply(this, arguments);
-          try {
-            pr.then(function(res){
-              try { res.clone().json().then(function(j){ var n = (j && j.message && j.message.name) || ''; if (n) sess = n; }).catch(function(){}); } catch(e){}
-            }).catch(function(){});
-          } catch(e){}
-          return pr;
-        }
-      } catch(e){}
-      return of.apply(this, arguments);
-    };
-  }
-
-  async function tick(){
-    try {
-      if (!sess){
-        var t = (document.body && document.body.innerText || '').match(/session\s*[·:]\s*([A-Za-z0-9]{6,})/i);
-        if (t) sess = t[1];
-      }
-      if (!sess) return;
-      var r = await fetch('/api/method/frappe.flow.api.entries?session=' + sess + '&since=0&path=all', {credentials:'same-origin', cache:'no-store'});
-      if (!r.ok) return;
-      var j = await r.json();
-      var msg = (j && j.message) || {};
-      var entries = msg.entries || [];
-      var st = msg.state || '';
-      var seq = msg.latest_seq || 0;
-      lastState = st;
-      showStop(st === 'running');
-      if (st === 'running') { hideBanner(); }
-      var err = null, lastErrSeq = -1;
-      for (var i = 0; i < entries.length; i++){
-        var e = entries[i];
-        if (e && e.type === 'run_error' && e.seq > lastErrSeq){ err = e; lastErrSeq = e.seq; }
-      }
-      if (err && st !== 'running'){
-        var text = String(err.message || '');
-        var short = text.length > 220 ? text.slice(0, 220) + '…' : text;
-        var hint = 'فشل الطلب: ' + short;
-        if (err.kind === 'rate_limit') hint = 'الطلب أكبر من حد الموديل (أو الموديل مشغول). جرّب رسالة أقصر أو استنى دقيقة. التفاصيل: ' + short;
-        showBanner(hint, 'error', 'إعادة المحاولة', function(){ try{ history.pushState({},'', '/flow/s/'+sess); window.dispatchEvent(new PopStateEvent('popstate',{state:{}})); }catch(e){ location.replace('/flow/'); } });
-        return;
-      }
-      if (st === 'paused'){
-        showBanner('الوكيل مستني موافقتك على العملية دي.', 'warn', 'إلغاء الطلب', function(){
-          try { fetch('/api/method/frappe.flow.api.cancel_pending', {method:'POST', headers:{'Content-Type':'application/json','X-Frappe-CSRF-Token':csrf()}, body: JSON.stringify({session: sess})}); } catch(e){}
-          showBanner('تم إلغاء الطلب.', 'warn', 'تحديث', function(){ try{ history.pushState({},'', '/flow/s/'+sess); window.dispatchEvent(new PopStateEvent('popstate',{state:{}})); }catch(e){ location.replace('/flow/'); } });
-        });
-        return;
-      }
-      if (st === 'idle' && lastSeq >= 0 && seq !== lastSeq){ hideBanner(); }
-      lastSeq = seq;
-    } catch(e){}
-  }
-
-  wrap();
-  setInterval(tick, 2000);
-})();
-
-JSPOLL
-python3 - <<'PYPOLL'
-import glob, re
-tag='<script src="/assets/frappe/js/flow_live_poll.js?v=32" defer></script>'
-files=glob.glob('apps/frappe/frappe/www/flow/index.html')+glob.glob('apps/frappe/frappe/www/flow.html')
-if not files: print('POLL: no flow template found')
-for p in files:
-    s=open(p,encoding='utf-8').read()
-    s2=re.sub(r'\n?<script src="/assets/frappe/js/flow_live_poll\.js[^"]*" defer></script>','',s)
-    if tag in s2:
-        print('POLL: already', p); continue
-    s2 = s2.replace('</head>', tag+'\n</head>',1) if '</head>' in s2 else tag+'\n'+s2
-    open(p,'w',encoding='utf-8').write(s2); print('POLL: head patched', p)
-PYPOLL
-
-echo "==> patch_flow: register poll script via hooks (app_include_js + web_include_js)"
-HOOKS="apps/frappe/frappe/hooks.py"
-if [ -f "$HOOKS" ]; then
-python3 - "$HOOKS" <<'PYH'
-import sys, py_compile
-p = sys.argv[1]
-s = open(p, encoding='utf-8').read()
-if 'flow_live_poll' in s:
-    import re as _re
-    s2 = _re.sub(r'flow_live_poll\.js(\?v=\d+)?', 'flow_live_poll.js?v=32', s)
-    if s2 != s:
-        open(p, 'w', encoding='utf-8').write(s2)
-        py_compile.compile(p, doraise=True)
-        print("PATCH: hooks version bumped")
+echo "==> patch_flow: live run errors in Arabic"
+python3 - <<'PYERR'
+import glob, io
+old = 'V(i(a.error.message),1)'
+new = ('V(i(a.error.kind===`rate_limit`?`الموديل مشغول أو الطلب أكبر من حده. استنى دقيقة وجرّب تاني.`'
+       ':a.error.kind===`auth`?`مزوّد الموديل رفض المفتاح. راجع إعدادات المزوّد.`'
+       ':`الطلب فشل: `+(a.error.message||``)),1)')
+for p in glob.glob('sites/assets/frappe/dist/flow/frappe.flow.chat.island.*.js'):
+    s = io.open(p, encoding='utf-8').read()
+    if old in s:
+        io.open(p, 'w', encoding='utf-8').write(s.replace(old, new, 1))
+        print('PATCH: error text patched')
+    elif new in s:
+        print('PATCH: error text already patched')
     else:
-        print("PATCH: hooks already registered")
-else:
-    s = s.rstrip() + '''
+        print('PATCH: error text pattern not found')
+PYERR
 
-
-# flow live poll fallback (added by customizations/patch_flow.sh)
-app_include_js = list(globals().get("app_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=32"]
-web_include_js = list(globals().get("web_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=32"]
-'''
-    open(p, 'w', encoding='utf-8').write(s)
-    py_compile.compile(p, doraise=True)
-    print("PATCH: hooks registered")
-PYH
-fi
-
-
-echo "==> patch_flow: attach poll to the desk nav script (loads on every desk page)"
-NAVJS="apps/frappe/frappe/public/js/flow_nav_button.js"
-if [ -f "$NAVJS" ]; then
-  if grep -q 'flow-live-poll' "$NAVJS"; then
-    echo "PATCH: poll already in nav script"
-  else
-    printf '\n/*flow-live-poll*/\n' >> "$NAVJS"
-    cat apps/frappe/frappe/public/js/flow_live_poll.js >> "$NAVJS"
-    echo "PATCH: poll appended to nav script"
-  fi
-else
-  echo "PATCH: nav script not found"
-fi
-echo "==> patch_flow: poll fallback inside the island bundle"
-BUNDLE2="$(ls sites/assets/frappe/dist/flow/frappe.flow.chat.island.*.js 2>/dev/null | head -1)"
-if [ -n "$BUNDLE2" ] && [ -f apps/frappe/frappe/public/js/flow_live_poll.js ]; then
-python3 - "$BUNDLE2" apps/frappe/frappe/public/js/flow_live_poll.js <<'PYB2'
-import sys
-p, js = sys.argv[1], sys.argv[2]
-s = open(p, encoding='utf-8').read()
-if 'flow-live-poll' in s:
-    print("PATCH: poll already in bundle")
-else:
-    body = open(js, encoding='utf-8').read()
-    open(p, 'w', encoding='utf-8').write(s + '\n/*flow-live-poll*/\n' + body)
-    print("PATCH: poll appended to bundle", p)
-PYB2
-else
-  echo "PATCH: bundle for poll not found"
-fi
-
-echo "==> patch_flow: socketio same-origin (quick tunnel exposes 8000 only)"
-bench set-config -g socketio_port 0 >/tmp/patch_sock.log 2>&1 || true
-tail -2 /tmp/patch_sock.log
-grep -o '"socketio_port": *[0-9]*' sites/common_site_config.json >> apps/frappe/frappe/public/patch_verify.txt 2>&1 || true
+echo "==> patch_flow: realtime (socketio 9000 + proxy 8080)"
+bash "$PATCH_HERE/realtime/start_realtime.sh" "$PWD" "$SITE" || echo "PATCH: REALTIME OFF"
 
 echo "==> patch_flow: realtime diagnostics"
 python3 - <<'PYRT'
@@ -691,20 +410,6 @@ doc_events["Item"] = _item_events
     print("PATCH: item guard registered v2")
 else:
     print("PATCH: item guard already registered v2")
-if 'FLOW_POLL_WEBJS_V1' not in s:
-    s = open(p, encoding='utf-8').read().rstrip() + """
-
-# FLOW_POLL_WEBJS_V1: the /flow SPA drops injected <script> tags, so load the poll from hooks
-web_include_js = list(globals().get("web_include_js", []) or [])
-if "/assets/frappe/js/flow_live_poll.js" not in web_include_js:
-    web_include_js.append("/assets/frappe/js/flow_live_poll.js")
-"""
-    open(p, 'w', encoding='utf-8').write(s)
-    import py_compile
-    py_compile.compile(p, doraise=True)
-    print("PATCH: web_include_js registered")
-else:
-    print("PATCH: web_include_js already registered")
 PYGUARDHOOK
 echo "==> patch_flow: kill stale flow server before restart"
 pkill -f 'flow_harness.cli.main' >/dev/null 2>&1 || true
@@ -911,7 +616,6 @@ echo "==> patch_flow: site diag file (proves which bench/site the patch runs on)
   echo "AGENTTOOLS=$(bench --site "$SITE" execute frappe.client.get_count --args '["Flow Agent Tool"]' 2>/dev/null | tail -1 | tr -d '[:space:]')"
   echo "ITEMS_TOP=$(bench --site "$SITE" execute frappe.client.get_list --args '["Item", null, ["name","item_name"], 10]' 2>/dev/null | tail -1 | head -c 300)"
   echo "TUNNEL_PROC=$(pgrep -f 'cloudflared tunnel' >/dev/null 2>&1 && echo up || echo down)"
-  echo "TUNNEL_URL_NEW=${NEWURL:-none}"
   echo "AT=$(date -u +%H:%M:%SZ)"
 } > apps/frappe/frappe/public/rt_diag.txt 2>&1
 cat apps/frappe/frappe/public/rt_diag.txt
@@ -924,10 +628,10 @@ if pgrep -f 'cloudflared tunnel' >/dev/null 2>&1; then
   echo "TUNNEL_OK"
 elif [ -x "$CFB" ]; then
   echo "TUNNEL_RESTART $CFB"
-  ( setsid nohup "$CFB" tunnel --url http://localhost:8000 --no-autoupdate > /tmp/cloudflared_new.log 2>&1 < /dev/null & )
+  ( setsid nohup "$CFB" tunnel --url "http://localhost:$(curl -sf -o /dev/null --max-time 5 http://127.0.0.1:8080/api/method/ping && echo 8080 || echo 8000)" --no-autoupdate > /tmp/cloudflared_new.log 2>&1 < /dev/null & )
   sleep 15
   NEWURL="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cloudflared_new.log | head -1)"
-  echo "TUNNEL_URL_NEW=$NEWURL"
+  [ -n "$NEWURL" ] && echo "TUNNEL_RESTARTED"
 else
   echo "TUNNEL_NO_BINARY"
 fi
@@ -947,8 +651,8 @@ NM=$(bench --site "$SITE" mariadb -e "SELECT value FROM \`tabSingles\` WHERE doc
 chk naming "$NM" "Item Code"
 NM2=$(bench --site "$SITE" execute frappe.db.get_default --args '["item_naming_by"]' 2>/dev/null | tail -1 | tr -d '"[:space:]')
 chk naming_eff "$NM2" "ItemCode"
-grep -q '"socketio_port": 0' sites/common_site_config.json 2>/dev/null && S=1 || S=0
-chk socketio_off "$S" "1"
+SV=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 'http://127.0.0.1:8080/socket.io/?EIO=4&transport=polling')
+[ "$SV" = 200 ] && echo "VERIFY_OK   socket_via_proxy=200" || echo "VERIFY_WARN socket_via_proxy=$SV (live replies off)"
 bench flow-server status 2>&1 | grep -q running && FS=1 || FS=0
 chk flow_server "$FS" "1"
 grep -q 'flow_guard' apps/frappe/frappe/hooks.py 2>/dev/null && G=1 || G=0
@@ -956,7 +660,7 @@ chk item_guard "$G" "1"
 grep -q 'flow_guard.item_naming' apps/frappe/frappe/hooks.py 2>/dev/null && BN=1 || BN=0
 chk before_naming "$BN" "1"
 grep -q 'flow_live_poll' apps/frappe/frappe/hooks.py 2>/dev/null && WL=1 || WL=0
-chk web_include_js "$WL" "1"
+chk no_reload_poll "$WL" "0"
 [ "${FT:-0}" -gt 0 ] 2>/dev/null && F1=1 || F1=0
 chk flow_tools "$F1" "1"
 [ "${FA:-0}" -gt 0 ] 2>/dev/null && A1=1 || A1=0

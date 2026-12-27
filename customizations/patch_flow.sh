@@ -334,6 +334,131 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
   }
   setInterval(tick,2000);
 })();
+
+// ---- flow UI: error banner, approval notice, stop button (patch) ----
+(function(){
+  var p = location.pathname;
+  if (p.indexOf('/flow') !== 0) return;
+  var sess = '', lastSeq = -1, banner = null, stopBtn = null, lastState = '';
+
+  function csrf(){ try { return (window.frappe && frappe.csrf_token) || ''; } catch(e){ return ''; } }
+
+  function box(id, css){
+    var el = document.getElementById(id);
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = id;
+    el.style.cssText = css;
+    document.body.appendChild(el);
+    return el;
+  }
+
+  function showBanner(text, kind, actionLabel, actionFn){
+    var color = kind === 'error' ? '#b42318' : '#8a5a00';
+    var bg = kind === 'error' ? '#fee4e2' : '#fff6e0';
+    var el = box('flowpatch-banner', 'position:fixed;z-index:99999;left:50%;transform:translateX(-50%);bottom:96px;max-width:720px;width:90%;background:' + bg + ';color:' + color + ';border:1px solid ' + color + ';border-radius:10px;padding:10px 14px;font-family:inherit;font-size:14px;line-height:1.6;box-shadow:0 6px 20px rgba(0,0,0,.12);display:flex;gap:10px;align-items:center;justify-content:space-between;direction:rtl');
+    el.innerHTML = '';
+    var s = document.createElement('span');
+    s.textContent = text;
+    el.appendChild(s);
+    if (actionLabel){
+      var b = document.createElement('button');
+      b.textContent = actionLabel;
+      b.style.cssText = 'background:' + color + ';color:#fff;border:0;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px;white-space:nowrap';
+      b.onclick = function(){ try { actionFn(); } catch(e){} };
+      el.appendChild(b);
+    }
+    el.style.display = 'flex';
+    banner = el;
+  }
+
+  function hideBanner(){ var el = document.getElementById('flowpatch-banner'); if (el) el.style.display = 'none'; }
+
+  function showStop(on){
+    var el = document.getElementById('flowpatch-stop');
+    if (!on){ if (el) el.style.display = 'none'; return; }
+    if (!el){
+      el = box('flowpatch-stop', 'position:fixed;z-index:99999;left:24px;bottom:96px;background:#1f2937;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-size:14px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.18)');
+      el.textContent = 'إيقاف الرد';
+      el.onclick = function(){
+        try {
+          fetch('/api/method/frappe.flow.api.api.abort', {method:'POST', headers:{'Content-Type':'application/json','X-Frappe-CSRF-Token':csrf()}, body: JSON.stringify({session: sess})});
+        } catch(e){}
+        showStop(false);
+        showBanner('تم إيقاف الرد.', 'warn', 'تحديث', function(){ location.replace('/flow/'); });
+      };
+    }
+    el.style.display = 'block';
+  }
+
+  function wrap(){
+    var of = window.fetch;
+    window.fetch = function(u, opts){
+      var s = '';
+      try {
+        s = String((u && u.url) || u);
+        var m = s.match(/session=([A-Za-z0-9]+)/);
+        if (m) sess = m[1];
+        if (s.indexOf('create_session') >= 0){
+          var pr = of.apply(this, arguments);
+          try {
+            pr.then(function(res){
+              try { res.clone().json().then(function(j){ var n = (j && j.message && j.message.name) || ''; if (n) sess = n; }).catch(function(){}); } catch(e){}
+            }).catch(function(){});
+          } catch(e){}
+          return pr;
+        }
+      } catch(e){}
+      return of.apply(this, arguments);
+    };
+  }
+
+  async function tick(){
+    try {
+      if (!sess){
+        var t = (document.body && document.body.innerText || '').match(/session\s*[·:]\s*([A-Za-z0-9]{6,})/i);
+        if (t) sess = t[1];
+      }
+      if (!sess) return;
+      var r = await fetch('/api/method/frappe.flow.api.api.entries?session=' + sess + '&since=0&path=all', {credentials:'same-origin', cache:'no-store'});
+      if (!r.ok) return;
+      var j = await r.json();
+      var msg = (j && j.message) || {};
+      var entries = msg.entries || [];
+      var st = msg.state || '';
+      var seq = msg.latest_seq || 0;
+      lastState = st;
+      showStop(st === 'running');
+      if (st === 'running') { hideBanner(); }
+      var err = null, lastErrSeq = -1;
+      for (var i = 0; i < entries.length; i++){
+        var e = entries[i];
+        if (e && e.type === 'run_error' && e.seq > lastErrSeq){ err = e; lastErrSeq = e.seq; }
+      }
+      if (err && st !== 'running'){
+        var text = String(err.message || '');
+        var short = text.length > 220 ? text.slice(0, 220) + '…' : text;
+        var hint = 'فشل الطلب: ' + short;
+        if (err.kind === 'rate_limit') hint = 'الطلب أكبر من حد الموديل (أو الموديل مشغول). جرّب رسالة أقصر أو استنى دقيقة. التفاصيل: ' + short;
+        showBanner(hint, 'error', 'إعادة المحاولة', function(){ location.replace('/flow/'); });
+        return;
+      }
+      if (st === 'paused'){
+        showBanner('الوكيل مستني موافقتك على العملية دي.', 'warn', 'إلغاء الطلب', function(){
+          try { fetch('/api/method/frappe.flow.api.api.cancel_pending', {method:'POST', headers:{'Content-Type':'application/json','X-Frappe-CSRF-Token':csrf()}, body: JSON.stringify({session: sess})}); } catch(e){}
+          showBanner('تم إلغاء الطلب.', 'warn', 'تحديث', function(){ location.replace('/flow/'); });
+        });
+        return;
+      }
+      if (st === 'idle' && lastSeq >= 0 && seq !== lastSeq){ hideBanner(); }
+      lastSeq = seq;
+    } catch(e){}
+  }
+
+  wrap();
+  setInterval(tick, 2000);
+})();
+
 JSPOLL
 python3 - <<'PYPOLL'
 import glob, re

@@ -11,7 +11,7 @@ cd "$BENCH_DIR" 2>/dev/null || { echo "RESTORE_TEST no_bench_dir"; exit 0; }
 
 DBPASS="$(grep -m1 '^DBPASS=' "$HOME/erpnext-passwords.txt" 2>/dev/null | cut -d= -f2)"
 DBPASS="${DBPASS:-CiDbPass123}"
-log(){ echo "$*" >> "$OUT"; echo "$*"; }
+log(){ echo "$*" >> "$OUT"; echo "$*"; echo "$*" >> /tmp/finstall.txt 2>/dev/null; }
 
 cat > apps/frappe/frappe/restore_test_helper.py <<'PY'
 import frappe

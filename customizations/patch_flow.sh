@@ -325,6 +325,10 @@ PYRT
 sudo journalctl -u erpnext-socketio -n 40 --no-pager 2>/dev/null | grep -iE 'error|unauthor|403|denied' | tail -6
 tail -40 logs/socketio.log 2>/dev/null | grep -iE 'error|unauthor|403|denied' | tail -6
 
+echo "==> patch_flow: flow server process probe"
+ps -eo pid,lstart,cmd 2>/dev/null | grep -E 'flow_harness|flow[-_ ]server' | grep -v grep | head -3 >> apps/frappe/frappe/public/patch_verify.txt || true
+date -u +'NOW_UTC=%Y-%m-%dT%H:%M:%SZ' >> apps/frappe/frappe/public/patch_verify.txt
+
 echo "==> patch_flow: restart flow server + cache"
 bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
 bench flow-server restart >/tmp/patch_flowrestart.log 2>&1 || true

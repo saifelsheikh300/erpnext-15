@@ -418,15 +418,82 @@ cat > apps/frappe/frappe/flow_guard.py <<'PYGUARD'
 import frappe
 from frappe import _
 
+PF = 'custom_code_prefix'
+
+
+def _ensure_field():
+	if not frappe.db.exists('Custom Field', 'Item Group-' + PF):
+		from frappe.custom.doctype.custom_field.custom_field import create_custom_field
+		create_custom_field('Item Group', {'fieldname': PF, 'label': 'Code Prefix (2 digits)',
+						   'fieldtype': 'Data', 'insert_after': 'parent_item_group'})
+
+
+def _siblings(parent):
+	return frappe.get_all('Item Group', filters={'parent_item_group': parent or ''},
+			      fields=['name', PF], order_by='creation asc', limit=200)
+
+
+def _next_prefix(name, parent):
+	used = set()
+	for g in _siblings(parent):
+		v = (g.get(PF) or '').strip()
+		if v.isdigit():
+			used.add(int(v))
+	n = 1
+	while n in used:
+		n += 1
+	pref = '%02d' % n
+	frappe.db.set_value('Item Group', name, PF, pref, update_modified=False)
+	return pref
+
+
+def _prefix_of(group):
+	row = frappe.db.get_value('Item Group', group, ['name', 'parent_item_group', PF], as_dict=True)
+	if not row:
+		return None
+	v = (row.get(PF) or '').strip()
+	if v.isdigit() and len(v) == 2:
+		return v
+	return _next_prefix(row['name'], row.get('parent_item_group'))
+
+
+def _chain(group):
+	out, cur, guard = [], group, 0
+	while cur and guard < 10:
+		out.append(cur)
+		cur = frappe.db.get_value('Item Group', cur, 'parent_item_group')
+		guard += 1
+	out.reverse()
+	return out
+
 
 def item_naming(doc, method=None):
-	"""Use the name the user said as the item code, before autoname runs."""
-	name = (doc.get('item_name') or '').strip()
+	"""8-digit hierarchical item code: main(2) + sub(2) + item(4)."""
 	code = (doc.get('item_code') or '').strip()
-	target = name or code
-	if target and (not code or code.startswith('STO-ITEM-') or (doc.name and code == doc.name)):
-		doc.item_code = target
-		doc.set('naming_series', '')
+	name = (doc.get('item_name') or '').strip()
+	user_code = bool(code) and code != name and not code.startswith('STO-ITEM-')
+	if user_code:
+		return
+	group = (doc.get('item_group') or '').strip()
+	if not group:
+		frappe.throw(_('حدد الفئة (Item Group) قبل الحفظ عشان نولّد كود الصنف.'))
+	_ensure_field()
+	chain = _chain(group)
+	if len(chain) < 2:
+		frappe.throw(_('«{0}» فئة رئيسية. اختار فئة فرعية جواها عشان الكود يطلع 8 خانات.').format(group))
+	p1 = _prefix_of(chain[0])
+	p2 = _prefix_of(chain[-1])
+	if not (p1 and p2):
+		frappe.throw(_('مش قادر أحدد بادئة رقمية للفئة «{0}».').format(group))
+	base = p1 + p2
+	rows = frappe.get_all('Item', filters={'item_code': ['like', base + '%']}, pluck='item_code', limit=20000)
+	mx = 0
+	for c in rows:
+		c = str(c or '')
+		if len(c) == 8 and c.isdigit() and c.startswith(base):
+			mx = max(mx, int(c[4:]))
+	doc.item_code = '%s%04d' % (base, mx + 1)
+	doc.set('naming_series', '')
 
 
 def item_guard(doc, method=None):

@@ -423,6 +423,7 @@ def item_guard(doc, method=None):
 	target = name or code
 	if target and (not code or code.startswith('STO-ITEM-') or (doc.name and code == doc.name)):
 		doc.item_code = target
+		doc.set('naming_series', '')
 	check = (doc.get('item_name') or doc.get('item_code') or '').strip()
 	if check:
 		dup = frappe.db.get_value('Item', {'item_name': check}, 'name')

@@ -132,6 +132,13 @@ else
   echo "PATCH: bundle not found"
 fi
 
+echo "==> patch_flow: fiscal year + default"
+FY=$(date +%Y)
+bench --site "$SITE" mariadb -e "INSERT IGNORE INTO \`tabFiscal Year\` (name, year, year_start_date, year_end_date, creation, modified, owner, modified_by) VALUES ('$FY','$FY','$FY-01-01','$FY-12-31',NOW(),NOW(),'Administrator','Administrator');" >/tmp/patch_fy.log 2>&1 || true
+bench --site "$SITE" mariadb -e "INSERT INTO \`tabSingles\` (doctype, field, value) VALUES ('Global Defaults','default_fiscal_year','$FY') ON DUPLICATE KEY UPDATE value='$FY';" >>/tmp/patch_fy.log 2>&1 || true
+bench --site "$SITE" mariadb -e "SELECT name, year_start_date, year_end_date FROM \`tabFiscal Year\` ORDER BY name DESC LIMIT 2;" >>/tmp/patch_fy.log 2>&1 || true
+tail -4 /tmp/patch_fy.log
+
 echo "==> patch_flow: live polling fallback"
 mkdir -p apps/frappe/frappe/public/js
 cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'

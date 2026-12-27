@@ -573,7 +573,7 @@ bench flow-server status 2>&1 | head -3
 echo "PATCH_DONE_NAMING"
 
 echo "==> patch_flow: restore test (embedded; runs when RESTORE_RUN changes)"
-RESTORE_RUN="run6"
+RESTORE_RUN="run7"
 if [ "$RESTORE_RUN" != "$(cat /tmp/restore_test.done 2>/dev/null)" ]; then
   echo "$RESTORE_RUN" > /tmp/restore_test.done
   cat > /tmp/restore_test_local.sh <<'RTSHEOF'
@@ -595,7 +595,8 @@ log "RT_BOOT start=$(date -u +%H:%M:%SZ) bench=$BENCH_DIR site=$SITE"
 cat > apps/frappe/frappe/restore_test_helper.py <<'PY'
 import frappe
 
-NAME = "RESTORE TEST ITEM"
+import os
+NAME = os.environ.get("RT_ITEM") or "RESTORE TEST ITEM"
 
 
 def make_item():
@@ -616,6 +617,7 @@ def count_items():
     return frappe.db.count("Item")
 PY
 
+RT_ITEM="RT-$(date +%Y%m%d-%H%M%S)"; export RT_ITEM
 BEFORE="$(bench --site "$SITE" mariadb -N -e 'select count(*) from `tabItem`' 2>/dev/null | tr -d '[:space:]')"
 log "RT_START items_before=${BEFORE:-?}"
 
@@ -635,6 +637,7 @@ TOTSIZE="$(du -ch "$BASE"-database.sql.gz "$BASE"-files.tar "$BASE"-private-file
 log "RT_BACKUP rc=$BRC secs=$((T1-T0)) db=$DBSIZE total=$TOTSIZE file=$(basename "$BK")"
 
 NEWITEM="$(bench --site "$SITE" execute frappe.restore_test_helper.make_item 2>&1 | tail -1)"
+log "RT_ITEM_NAME $RT_ITEM created=$NEWITEM"
 log "RT_AFTER_ITEM created=$NEWITEM"
 
 T2=$(date +%s)
@@ -647,9 +650,10 @@ T3=$(date +%s)
 log "RT_RESTORE rc=$RRC secs=$((T3-T2))"
 [ "$RRC" != "0" ] && head -12 /tmp/rt_restore.log >> "$OUT"
 
+sleep 5
 bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
 AFTER="$(bench --site "$SITE" mariadb -N -e 'select count(*) from `tabItem`' 2>/dev/null | tr -d '[:space:]')"
-HAS_NEW="$(bench --site "$SITE" mariadb -N -e "select count(*) from \`tabItem\` where item_name='RESTORE TEST ITEM'" 2>/dev/null | tr -d '[:space:]')"
+HAS_NEW="$(bench --site "$SITE" mariadb -N -e "select count(*) from \`tabItem\` where item_name='$RT_ITEM'" 2>/dev/null | tr -d '[:space:]')"
 TOOLS="$(bench --site "$SITE" mariadb -N -e "select count(*) from \`tabFlow Agent Tool\` where parent='frappe/Flow'" 2>/dev/null | tr -d '[:space:]')"
 KEYOK="$(bench --site "$SITE" mariadb -N -e "select case when api_key is null or api_key='' then 0 else 1 end from \`tabFlow Provider\` where name='groq'" 2>/dev/null | tr -d '[:space:]')"
 FY="$(bench --site "$SITE" mariadb -N -e "select count(*) from \`tabFiscal Year\`" 2>/dev/null | tr -d '[:space:]')"

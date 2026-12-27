@@ -731,6 +731,20 @@ echo "FLOWLOG_END"
 echo "RT_STATUS marker=$(find "$HERE2" . -maxdepth 2 -name restore_test.on 2>/dev/null | head -1) done=$(cat /tmp/restore_test.done 2>/dev/null)"
 if [ -f /tmp/restore_test.txt ]; then echo "RT_LOG_BEGIN"; tail -25 /tmp/restore_test.txt; echo "RT_LOG_END"; else echo "RT_LOG none"; fi
 
+echo "==> patch_flow: site diag file (proves which bench/site the patch runs on)"
+{
+  echo "SITE=$SITE"
+  echo "BENCH=$BENCH_DIR"
+  echo "HOST=$(hostname 2>/dev/null)"
+  echo "DB=$(bench --site "$SITE" mariadb -N -e 'select database()' 2>/dev/null | tr -d '[:space:]')"
+  echo "ITEMS_DB=$(bench --site "$SITE" execute frappe.restore_test_helper.count_items 2>/dev/null | tail -1 | tr -d '[:space:]')"
+  echo "CODES_DB=$(bench --site "$SITE" mariadb -N -e 'select group_concat(name order by name) from \`tabItem\`' 2>/dev/null | head -c 300)"
+  echo "FLOWTOOLS=$(bench --site "$SITE" mariadb -N -e 'select count(*) from \`tabFlow Tool\`' 2>/dev/null | tr -d '[:space:]')"
+  echo "AGENTTOOLS=$(bench --site "$SITE" mariadb -N -e 'select count(*) from \`tabFlow Agent Tool\`' 2>/dev/null | tr -d '[:space:]')"
+  echo "AT=$(date -u +%H:%M:%SZ)"
+} > apps/frappe/frappe/public/rt_diag.txt 2>&1
+cat apps/frappe/frappe/public/rt_diag.txt
+
 echo "==> patch_flow: verify every block (fail the run on any regression)"
 FAILS=""
 SUM=""

@@ -487,9 +487,9 @@ echo "==> patch_flow: verify every block (fail the run on any regression)"
 FAILS=""
 SP2="$(ls -d env/lib/python*/site-packages 2>/dev/null | head -1)"
 grep -q '_RATE_LIMIT_MAX_RETRIES' "$SP2/flow_harness/model/retry.py" 2>/dev/null && echo "VERIFY_OK   retry_rate_limit" || { echo "VERIFY_FAIL retry_rate_limit"; FAILS="$FAILS retry_rate_limit"; }
-T6=$(bench --site "$SITE" mariadb -N -e "SELECT COUNT(*) FROM \`tabFlow Agent Tool\` WHERE parent='frappe/Flow';" 2>/dev/null | tr -d ' ')
+T6=$(bench --site "$SITE" execute frappe.db.count --args '["Flow Agent Tool", {"parent": "frappe/Flow"}]' 2>/dev/null | tail -1 | tr -d '[:space:]')
 [ "$T6" = "6" ] && echo "VERIFY_OK   tools_six" || { echo "VERIFY_FAIL tools_six=$T6"; FAILS="$FAILS tools_six"; }
-NM=$(bench --site "$SITE" mariadb -N -e "SELECT value FROM \`tabSingles\` WHERE doctype='Stock Settings' AND field='item_naming_by';" 2>/dev/null | tr -d ' ')
+NM=$(bench --site "$SITE" mariadb -e "SELECT value FROM \`tabSingles\` WHERE doctype='Stock Settings' AND field='item_naming_by';" 2>/dev/null | tail -1 | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
 [ "$NM" = "Item Code" ] && echo "VERIFY_OK   item_naming=$NM" || { echo "VERIFY_FAIL item_naming=$NM"; FAILS="$FAILS item_naming"; }
 grep -q '"socketio_port": 0' sites/common_site_config.json 2>/dev/null && echo "VERIFY_OK   socketio_off" || { echo "VERIFY_FAIL socketio_off"; FAILS="$FAILS socketio_off"; }
 bench flow-server status 2>&1 | grep -q running && echo "VERIFY_OK   flow_server" || { echo "VERIFY_FAIL flow_server"; FAILS="$FAILS flow_server"; }

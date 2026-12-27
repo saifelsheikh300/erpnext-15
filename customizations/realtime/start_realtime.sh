@@ -32,7 +32,11 @@ sleep 1
 mkdir -p logs
 command -v node >/dev/null 2>&1 || { RT=off; loud "node not found"; }
 [ -f apps/frappe/realtime/flow_handlers.js ] || { RT=off; loud "relay file missing"; }
-[ "$RT" = on ] && { python3 "$HERE/wire_handlers.py" || { RT=off; loud "could not wire the relay"; }; }
+WIRE="skip"
+if [ "$RT" = on ]; then
+  WIRE="$(python3 "$HERE/wire_handlers.py" 2>&1 | tail -2 | tr '\n' ' ')"
+  case "$WIRE" in *REALTIME_WIRED*) WIRE="ok" ;; *) RT=off; loud "could not wire the relay: $WIRE" ;; esac
+fi
 
 if [ "$RT" = on ]; then
   bench set-config -g socketio_port 9000 >/dev/null
@@ -58,6 +62,7 @@ if [ "$RT" = on ] && [ "$PROXY" = on ]; then
     sleep 1
   done
 fi
-echo "REALTIME=$RT PROXY=$PROXY SOCKET_VIA_PROXY=$S"
+echo "REALTIME=$RT PROXY=$PROXY SOCKET_VIA_PROXY=$S RELAY_FILE=$([ -f apps/frappe/realtime/flow_handlers.js ] && echo yes || echo no) NODE=$(command -v node || echo none) WIRE=$WIRE SOCKET_9000=$(curl -s -o /dev/null -w '%{http_code}' --max-time 4 'http://127.0.0.1:9000/socket.io/?EIO=4&transport=polling')"
+echo "::notice::REALTIME=$RT RELAY_FILE=$([ -f apps/frappe/realtime/flow_handlers.js ] && echo yes || echo no) NODE=$(command -v node || echo none) WIRE=$WIRE SOCKET_9000=$(curl -s -o /dev/null -w '%{http_code}' --max-time 4 'http://127.0.0.1:9000/socket.io/?EIO=4&transport=polling')"
 [ "$PROXY" = on ] || loud "proxy is down, serve the site on 8000"
 [ "$S" = 200 ] || { loud "live replies are OFF"; tail -20 logs/socketio.log logs/flow_proxy.log 2>/dev/null; exit 1; }

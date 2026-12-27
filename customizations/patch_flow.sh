@@ -469,6 +469,11 @@ def _chain(group):
 
 def item_naming(doc, method=None):
 	"""8-digit hierarchical item code: main(2) + sub(2) + item(4)."""
+	try:
+		if frappe.db.get_default('item_naming_by') != 'Item Code':
+			frappe.db.set_default('item_naming_by', 'Item Code')
+	except Exception:
+		pass
 	code = (doc.get('item_code') or '').strip()
 	name = (doc.get('item_name') or '').strip()
 	user_code = bool(code) and code != name and not code.startswith('STO-ITEM-')
@@ -539,7 +544,7 @@ bench flow-server status 2>&1 | head -3
 echo "PATCH_DONE"
 
 echo "==> patch_flow: item naming = item_code (docname is the user's name)"
-bench --site "$SITE" mariadb -e "UPDATE \`tabSingles\` SET value='Item Code' WHERE doctype='Stock Settings' AND field='item_naming_by'; DELETE FROM \`tabDefaultValue\` WHERE defkey='item_naming_by'; INSERT INTO \`tabDefaultValue\` (name,parent,parenttype,parentfield,defkey,defvalue) VALUES ('item_naming_by','__default','__default','defaults','item_naming_by','Item Code');" >/tmp/patch_naming.log 2>&1 || true
+bench --site "$SITE" mariadb -e "UPDATE \`tabSingles\` SET value='Item Code' WHERE doctype='Stock Settings' AND field='item_naming_by'; UPDATE \`tabDefaultValue\` SET defvalue='Item Code' WHERE defkey='item_naming_by'; DELETE FROM \`tabDefaultValue\` WHERE defkey='item_naming_by'; INSERT INTO \`tabDefaultValue\` (name,creation,modified,modified_by,owner,docstatus,idx,parent,parentfield,parenttype,defkey,defvalue) VALUES ('item_naming_by',NOW(),NOW(),'Administrator','Administrator',0,0,'__default','defaults','__default','item_naming_by','Item Code');" >/tmp/patch_naming.log 2>&1 || true
 bench --site "$SITE" mariadb -e "SELECT field, value FROM \`tabSingles\` WHERE doctype='Stock Settings' AND field='item_naming_by'; SELECT defkey, defvalue FROM \`tabDefaultValue\` WHERE defkey='item_naming_by';" >>/tmp/patch_naming.log 2>&1 || true
 tail -5 /tmp/patch_naming.log
 bench --site "$SITE" clear-cache >/dev/null 2>&1 || true

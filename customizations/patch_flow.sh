@@ -263,7 +263,7 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
         }catch(e){}
       }
       if(isChat && !sess){
-        var m2=p.match(/\/flow\/s\/([A-Za-z0-9]+)/);
+        var m2=location.pathname.match(/\/flow\/s\/([A-Za-z0-9]+)/);
         if(!m2) return;
         sess=m2[1];
       }
@@ -305,7 +305,7 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
 JSPOLL
 python3 - <<'PYPOLL'
 import glob, re
-tag='<script src="/assets/frappe/js/flow_live_poll.js?v=31" defer></script>'
+tag='<script src="/assets/frappe/js/flow_live_poll.js?v=32" defer></script>'
 files=glob.glob('apps/frappe/frappe/www/flow/index.html')+glob.glob('apps/frappe/frappe/www/flow.html')
 if not files: print('POLL: no flow template found')
 for p in files:
@@ -326,7 +326,7 @@ p = sys.argv[1]
 s = open(p, encoding='utf-8').read()
 if 'flow_live_poll' in s:
     import re as _re
-    s2 = _re.sub(r'flow_live_poll\.js(\?v=\d+)?', 'flow_live_poll.js?v=31', s)
+    s2 = _re.sub(r'flow_live_poll\.js(\?v=\d+)?', 'flow_live_poll.js?v=32', s)
     if s2 != s:
         open(p, 'w', encoding='utf-8').write(s2)
         py_compile.compile(p, doraise=True)
@@ -338,8 +338,8 @@ else:
 
 
 # flow live poll fallback (added by customizations/patch_flow.sh)
-app_include_js = list(globals().get("app_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=31"]
-web_include_js = list(globals().get("web_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=31"]
+app_include_js = list(globals().get("app_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=32"]
+web_include_js = list(globals().get("web_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=32"]
 '''
     open(p, 'w', encoding='utf-8').write(s)
     py_compile.compile(p, doraise=True)

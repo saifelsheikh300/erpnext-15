@@ -1179,7 +1179,21 @@ def ensure_panel():
 	if frappe.db.exists("Workspace", "النسخ الاحتياطية"):
 		frappe.db.set_value("Workspace", "النسخ الاحتياطية", {"is_hidden": 1, "public": 0}, update_modified=False)
 
-	ws = frappe.get_doc("Workspace", "Integrations")
+	# البندان مكانهم «أدوات» (Tools). لو كانوا اتحطوا في التكاملات قبل كده، نشيلهم منها.
+	if frappe.db.exists("Workspace", "Integrations"):
+		other = frappe.get_doc("Workspace", "Integrations")
+		wanted = {(title, page) for page, title in PAGES}
+		removed = False
+		for row in list(other.links):
+			if row.type == "Link" and (row.label, row.link_to) in wanted:
+				other.links.remove(row)
+				removed = True
+		if removed:
+			other.flags.ignore_permissions = True
+			other.save()
+			frappe.db.commit()
+
+	ws = frappe.get_doc("Workspace", "Tools")
 	pos = None
 	for index, row in enumerate(ws.links):
 		if row.type == "Card Break" and (row.label or "").strip().lower() == "backup":

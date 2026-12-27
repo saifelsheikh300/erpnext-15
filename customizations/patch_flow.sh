@@ -533,6 +533,20 @@ doc_events["Item"] = _item_events
     print("PATCH: item guard registered v2")
 else:
     print("PATCH: item guard already registered v2")
+if 'FLOW_POLL_WEBJS_V1' not in s:
+    s = open(p, encoding='utf-8').read().rstrip() + """
+
+# FLOW_POLL_WEBJS_V1: the /flow SPA drops injected <script> tags, so load the poll from hooks
+web_include_js = list(globals().get("web_include_js", []) or [])
+if "/assets/frappe/js/flow_live_poll.js" not in web_include_js:
+    web_include_js.append("/assets/frappe/js/flow_live_poll.js")
+"""
+    open(p, 'w', encoding='utf-8').write(s)
+    import py_compile
+    py_compile.compile(p, doraise=True)
+    print("PATCH: web_include_js registered")
+else:
+    print("PATCH: web_include_js already registered")
 PYGUARDHOOK
 echo "==> patch_flow: kill stale flow server before restart"
 pkill -f 'flow_harness.cli.main' >/dev/null 2>&1 || true
@@ -560,17 +574,29 @@ echo "PATCH_DONE_NAMING"
 
 echo "==> patch_flow: verify every block (fail the run on any regression)"
 FAILS=""
+SUM=""
+chk() {
+  if [ "$2" = "$3" ]; then echo "VERIFY_OK   $1=$2"; SUM="$SUM $1=$2"; else echo "VERIFY_FAIL $1=$2(exp=$3)"; SUM="$SUM $1=FAIL($2)"; FAILS="$FAILS $1"; fi
+}
 SP2="$(ls -d env/lib/python*/site-packages 2>/dev/null | head -1)"
-grep -q '_RATE_LIMIT_MAX_RETRIES' "$SP2/flow_harness/model/retry.py" 2>/dev/null && echo "VERIFY_OK   retry_rate_limit" || { echo "VERIFY_FAIL retry_rate_limit"; FAILS="$FAILS retry_rate_limit"; }
+grep -q '_RATE_LIMIT_MAX_RETRIES' "$SP2/flow_harness/model/retry.py" 2>/dev/null && R=1 || R=0
+chk retry "$R" "1"
 T6=$(bench --site "$SITE" execute frappe.db.count --args '["Flow Agent Tool", {"parent": "frappe/Flow"}]' 2>/dev/null | tail -1 | tr -d '[:space:]')
-[ "$T6" = "6" ] && echo "VERIFY_OK   tools_six" || { echo "VERIFY_FAIL tools_six=$T6"; FAILS="$FAILS tools_six"; }
+chk tools "$T6" "6"
 NM=$(bench --site "$SITE" mariadb -e "SELECT value FROM \`tabSingles\` WHERE doctype='Stock Settings' AND field='item_naming_by';" 2>/dev/null | tail -1 | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
-[ "$NM" = "Item Code" ] && echo "VERIFY_OK   item_naming=$NM" || { echo "VERIFY_FAIL item_naming=$NM"; FAILS="$FAILS item_naming"; }
-grep -q '"socketio_port": 0' sites/common_site_config.json 2>/dev/null && echo "VERIFY_OK   socketio_off" || { echo "VERIFY_FAIL socketio_off"; FAILS="$FAILS socketio_off"; }
-bench flow-server status 2>&1 | grep -q running && echo "VERIFY_OK   flow_server" || { echo "VERIFY_FAIL flow_server"; FAILS="$FAILS flow_server"; }
-grep -q 'flow_guard' apps/frappe/frappe/hooks.py 2>/dev/null && echo "VERIFY_OK   item_guard" || { echo "VERIFY_FAIL item_guard"; FAILS="$FAILS item_guard"; }
+chk naming "$NM" "Item Code"
 NM2=$(bench --site "$SITE" execute frappe.db.get_default --args '["item_naming_by"]' 2>/dev/null | tail -1 | tr -d '[:space:]')
-echo "VERIFY_INFO effective_default=${NM2:-?} before_naming=$(grep -c 'flow_guard.item_naming' apps/frappe/frappe/hooks.py 2>/dev/null)"
-echo "VERIFY_SUMMARY tools=${T6:-?} naming=${NM:-?} eff=${NM2:-?} fails=${FAILS:-none}"
+chk naming_eff "$NM2" "ItemCode"
+grep -q '"socketio_port": 0' sites/common_site_config.json 2>/dev/null && S=1 || S=0
+chk socketio_off "$S" "1"
+bench flow-server status 2>&1 | grep -q running && FS=1 || FS=0
+chk flow_server "$FS" "1"
+grep -q 'flow_guard' apps/frappe/frappe/hooks.py 2>/dev/null && G=1 || G=0
+chk item_guard "$G" "1"
+grep -q 'flow_guard.item_naming' apps/frappe/frappe/hooks.py 2>/dev/null && BN=1 || BN=0
+chk before_naming "$BN" "1"
+grep -q 'flow_live_poll' apps/frappe/frappe/hooks.py 2>/dev/null && WL=1 || WL=0
+chk web_include_js "$WL" "1"
+echo "VERIFY_SUMMARY$SUM"
 if [ -n "$FAILS" ]; then echo "PATCH_VERIFY FAIL:$FAILS"; exit 1; fi
 echo "PATCH_VERIFY ok"

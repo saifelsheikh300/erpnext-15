@@ -583,14 +583,16 @@ else
 fi
 
 echo "==> patch_flow: seed flow builtins + default agent if missing"
-FT=$(bench --site "$SITE" mariadb -N -e "SELECT COUNT(*) FROM \`tabFlow Tool\`;" 2>/dev/null | tr -d '[:space:]')
-if [ "${FT:-0}" = "0" ]; then
+flow_q() { bench --site "$SITE" mariadb -N -e "SELECT $1;" 2>/dev/null | tr -d '[:space:]'; }
+flow_q_retry() { local v=""; local i=0; while [ $i -lt 4 ]; do v=$(flow_q "$1"); [ -n "$v" ] && break; i=$((i+1)); sleep 2; done; printf '%s' "$v"; }
+FT=$(flow_q_retry "COUNT(*) FROM \`tabFlow Tool\`")
+if [ "${FT:-x}" = "0" ]; then
   bench --site "$SITE" execute frappe.flow.v15_install.post_install >/tmp/flow_seed.log 2>&1 || true
   tail -3 /tmp/flow_seed.log
   bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
-  FT=$(bench --site "$SITE" mariadb -N -e "SELECT COUNT(*) FROM \`tabFlow Tool\`;" 2>/dev/null | tr -d '[:space:]')
+  FT=$(flow_q_retry "COUNT(*) FROM \`tabFlow Tool\`")
 fi
-FA=$(bench --site "$SITE" mariadb -N -e "SELECT COUNT(*) FROM \`tabFlow Agent\`;" 2>/dev/null | tr -d '[:space:]')
+FA=$(flow_q_retry "COUNT(*) FROM \`tabFlow Agent\`")
 echo "FLOW_SEED tools=${FT:-?} agents=${FA:-?}"
 
 echo "==> patch_flow: default agent = Flow Fast (light) + seed it if missing"
@@ -615,8 +617,8 @@ print('PATCH: default agent = Flow Fast in ' + p)
 PYDEF
 done
 bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
-FASTN=$(bench --site "$SITE" mariadb -N -e "SELECT COUNT(*) FROM \`tabFlow Agent\` WHERE name='Flow Fast';" 2>/dev/null | tr -d '[:space:]')
-FASTT=$(bench --site "$SITE" mariadb -N -e "SELECT COUNT(*) FROM \`tabFlow Agent Tool\` WHERE parent='Flow Fast';" 2>/dev/null | tr -d '[:space:]')
+FASTN=$(flow_q_retry "COUNT(*) FROM \`tabFlow Agent\` WHERE name='Flow Fast'")
+FASTT=$(flow_q_retry "COUNT(*) FROM \`tabFlow Agent Tool\` WHERE parent='Flow Fast'")
 echo "FLOW_FAST agent=${FASTN:-?} tools=${FASTT:-?}"
 
 echo "==> patch_flow: flow daemon log tail (read-only)"

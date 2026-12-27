@@ -216,19 +216,21 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
   var last=-1, idle=0;
   async function tick(){
     var m=location.pathname.match(/\/flow\/s\/([A-Za-z0-9]+)/);
+    try{ sessionStorage.setItem('flowtick', String(Date.now())); }catch(e){}
     if(!m) return;
     var sess=m[1];
     try{
       var r=await fetch('/api/method/frappe.flow.api.entries?session='+sess+'&since=0&path=all',{credentials:'same-origin',cache:'no-store'});
       if(!r.ok) return;
       var j=await r.json(); var msg=(j&&j.message)||{}; var st=msg.state||''; var seq=msg.latest_seq||0;
+      var ents=msg.entries||[]; var lt=ents.length?ents[ents.length-1].type:'';
+      try{ sessionStorage.setItem('flowlast', st+'|'+seq+'|'+lt); }catch(e){}
       if(st==='running'||st==='paused'){ idle=0; last=seq; return; }
-      if(seq!==last){ last=seq; idle=0; return; }
-      idle++;
-      if(idle>=2 && seq>0){
+      var ended = (lt==='run_ended'||lt==='run_error');
+      if(seq!==last){ last=seq; idle=0; } else { idle++; }
+      if((ended && idle>=1) || idle>=2){
         var key='flowrl_'+sess+'_'+seq;
-        if(sessionStorage.getItem(key)) return;
-        sessionStorage.setItem(key,'1');
+        try{ if(sessionStorage.getItem(key)) return; sessionStorage.setItem(key,'1'); }catch(e){}
         history.pushState({},'','/flow');
         window.dispatchEvent(new PopStateEvent('popstate'));
         setTimeout(function(){

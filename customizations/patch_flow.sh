@@ -329,6 +329,9 @@ echo "==> patch_flow: flow server process probe"
 ps -eo pid,lstart,cmd 2>/dev/null | grep -E 'flow_harness|flow[-_ ]server' | grep -v grep | head -3 >> apps/frappe/frappe/public/patch_verify.txt || true
 date -u +'NOW_UTC=%Y-%m-%dT%H:%M:%SZ' >> apps/frappe/frappe/public/patch_verify.txt
 
+echo "==> patch_flow: kill stale flow server before restart"
+pkill -f 'flow_harness.cli.main' >/dev/null 2>&1 || true
+sleep 1
 echo "==> patch_flow: restart flow server + cache"
 bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
 bench flow-server restart >/tmp/patch_flowrestart.log 2>&1 || true

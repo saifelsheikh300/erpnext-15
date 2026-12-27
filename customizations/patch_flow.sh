@@ -227,29 +227,26 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
   var isDesk=p.indexOf('/app')===0;
   if(!isChat && !isDesk) return;
   var last=-1, idle=0, sess='', seenRun=false;
-  async function newest(){
-    var r=await fetch('/api/method/frappe.flow.api.list_sessions',{credentials:'same-origin',cache:'no-store'});
-    if(!r.ok) return '';
-    var j=await r.json(); var arr=(j&&j.message)||[];
-    if(arr && arr.sessions) arr=arr.sessions;
-    if(!arr || !arr.length) return '';
-    arr.sort(function(a,b){ return String(b.modified||'').localeCompare(String(a.modified||'')); });
-    return arr[0].name||arr[0].id||'';
-  }
+  try{
+    var of=window.fetch;
+    window.fetch=function(u){
+      try{
+        var s=String((u&&u.url)||u);
+        var m=s.match(/session=([A-Za-z0-9]+)/);
+        if(m && m[1]!==sess){ sess=m[1]; last=-1; idle=0; }
+      }catch(e){}
+      return of.apply(this, arguments);
+    };
+  }catch(e){}
   async function tick(){
     try{ sessionStorage.setItem('flowtick', String(Date.now())); }catch(e){}
     try{
-      if(isChat){
-        if(!sess){
-          var m=p.match(/\/flow\/s\/([A-Za-z0-9]+)/);
-          if(!m) return;
-          sess=m[1];
-        }
-      } else {
-        var n=await newest();
-        if(!n) return;
-        if(n!==sess){ sess=n; last=-1; idle=0; }
+      if(isChat && !sess){
+        var m2=p.match(/\/flow\/s\/([A-Za-z0-9]+)/);
+        if(!m2) return;
+        sess=m2[1];
       }
+      if(!sess) return;
       var r=await fetch('/api/method/frappe.flow.api.entries?session='+sess+'&since=0&path=all',{credentials:'same-origin',cache:'no-store'});
       if(!r.ok) return;
       var j=await r.json(); var msg=(j&&j.message)||{};
@@ -277,7 +274,7 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
 JSPOLL
 python3 - <<'PYPOLL'
 import glob, re
-tag='<script src="/assets/frappe/js/flow_live_poll.js?v=25" defer></script>'
+tag='<script src="/assets/frappe/js/flow_live_poll.js?v=26" defer></script>'
 files=glob.glob('apps/frappe/frappe/www/flow/index.html')+glob.glob('apps/frappe/frappe/www/flow.html')
 if not files: print('POLL: no flow template found')
 for p in files:
@@ -303,8 +300,8 @@ else:
 
 
 # flow live poll fallback (added by customizations/patch_flow.sh)
-app_include_js = list(globals().get("app_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=25"]
-web_include_js = list(globals().get("web_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=25"]
+app_include_js = list(globals().get("app_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=26"]
+web_include_js = list(globals().get("web_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=26"]
 '''
     open(p, 'w', encoding='utf-8').write(s)
     py_compile.compile(p, doraise=True)

@@ -108,6 +108,46 @@ print("PATCH_VERIFY retry.py sha=%s pacing=%s rl_budget=%s hint=%s" % (
     '_parse_retry_hint' in now))
 PYPACE
 fi
+
+echo "==> patch_flow: provider_api pacing + verify file"
+PAPI="$SP/flow_harness/model/provider_apis/provider_api.py"
+if [ -f "$PAPI" ]; then
+python3 - "$PAPI" <<'PYPACE2'
+import sys, re, py_compile
+p = sys.argv[1]
+s = open(p, encoding='utf-8').read()
+orig = s
+helper = '\n\n_pace_last = 0.0\n\n\nasync def _pace() -> None:\n\tglobal _pace_last\n\timport asyncio as _a, time as _t\n\twait = 5.0 - (_t.monotonic() - _pace_last)\n\tif wait > 0:\n\t\tawait _a.sleep(wait)\n\t_pace_last = _t.monotonic()\n'
+if '_pace_last' not in s:
+    s = s.replace('\tasync def run(self, request: ModelRequest) -> AsyncIterator[AnyEvent]:\n',
+                  '\tasync def run(self, request: ModelRequest) -> AsyncIterator[AnyEvent]:\n\t\tawait _pace()\n', 1)
+    s = s.rstrip() + helper
+if s != orig:
+    open(p, 'w', encoding='utf-8').write(s)
+    py_compile.compile(p, doraise=True)
+    print("PATCH: provider_api pacing added")
+else:
+    print("PATCH: provider_api pacing already present")
+PYPACE2
+fi
+mkdir -p apps/frappe/frappe/public
+python3 - "$SP" > apps/frappe/frappe/public/patch_verify.txt <<'PYVER'
+import sys, os, hashlib
+sp = sys.argv[1]
+out = []
+for rel in ('flow_harness/model/retry.py', 'flow_harness/model/provider_apis/provider_api.py'):
+    p = os.path.join(sp, rel)
+    if not os.path.exists(p):
+        out.append('%s MISSING' % rel); continue
+    b = open(p, 'rb').read()
+    out.append('%s sha=%s pacing=%s rl_budget=%s hint=%s' % (
+        rel, hashlib.sha256(b).hexdigest()[:12],
+        b'_PACING_MIN_INTERVAL' in b or b'_pace_last' in b,
+        b'_RATE_LIMIT_MAX_RETRIES' in b,
+        b'_parse_retry_hint' in b))
+print('\n'.join(out))
+PYVER
+cat apps/frappe/frappe/public/patch_verify.txt
 else
   echo "PATCH: retry.py missing"
 fi

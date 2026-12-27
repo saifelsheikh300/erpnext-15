@@ -255,6 +255,24 @@ for p in files:
     open(p,'w',encoding='utf-8').write(s); print('POLL: patched', p)
 PYPOLL
 
+echo "==> patch_flow: poll fallback inside the island bundle"
+BUNDLE2="$(ls sites/assets/frappe/dist/flow/frappe.flow.chat.island.*.js 2>/dev/null | head -1)"
+if [ -n "$BUNDLE2" ] && [ -f apps/frappe/frappe/public/js/flow_live_poll.js ]; then
+python3 - "$BUNDLE2" apps/frappe/frappe/public/js/flow_live_poll.js <<'PYB2'
+import sys
+p, js = sys.argv[1], sys.argv[2]
+s = open(p, encoding='utf-8').read()
+if 'flow-live-poll' in s:
+    print("PATCH: poll already in bundle")
+else:
+    body = open(js, encoding='utf-8').read()
+    open(p, 'w', encoding='utf-8').write(s + '\n/*flow-live-poll*/\n' + body)
+    print("PATCH: poll appended to bundle", p)
+PYB2
+else
+  echo "PATCH: bundle for poll not found"
+fi
+
 echo "==> patch_flow: socketio same-origin (quick tunnel exposes 8000 only)"
 bench --site "$SITE" set-config socketio_port 0 >/tmp/patch_sock.log 2>&1 || true
 tail -2 /tmp/patch_sock.log

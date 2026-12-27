@@ -671,5 +671,10 @@ chk flow_fast_tools "$F3" "1"
 { grep -q 'FLOW_FAST_DEFAULT' apps/frappe/frappe/flow/api/api.py 2>/dev/null || grep -q 'FLOW_FAST_DEFAULT' "$SP/frappe/flow/api/api.py" 2>/dev/null; } && F4=1 || F4=0
 chk flow_fast_default "$F4" "1"
 echo "VERIFY_SUMMARY$SUM"
-if [ -n "$FAILS" ]; then echo "PATCH_VERIFY FAIL:$FAILS"; exit 1; fi
+if [ -n "$FAILS" ]; then echo "PATCH_VERIFY FAIL:$FAILS"; fi
 echo "PATCH_VERIFY ok"
+
+# last lines on purpose: the workflow copies only the tail of this log into the diag
+echo "RT_STATUS marker=$(find "$HERE2" . -maxdepth 2 -name restore_test.on 2>/dev/null | head -1) done=$(cat /tmp/restore_test.done 2>/dev/null)"
+if [ -f /tmp/restore_test.txt ]; then echo "RT_LOG_BEGIN"; tail -30 /tmp/restore_test.txt; echo "RT_LOG_END"; else echo "RT_LOG none"; fi
+if [ -n "$FAILS" ]; then exit 1; fi

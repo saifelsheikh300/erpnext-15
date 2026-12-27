@@ -574,9 +574,13 @@ echo "PATCH_DONE_NAMING"
 
 echo "==> patch_flow: restore test (only when restore_test.on exists, once per job)"
 HERE2="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [ -f "$HERE2/restore_test.on" ] && [ "$(cat "$HERE2/restore_test.on" 2>/dev/null)" != "$(cat /tmp/restore_test.done 2>/dev/null)" ]; then
-  cp "$HERE2/restore_test.on" /tmp/restore_test.done 2>/dev/null || touch /tmp/restore_test.done
-  bash "$HERE2/restore_test.sh" "$BENCH_DIR" "$SITE" 2>&1 | tail -14
+RTMARK="$(find "$HERE2" . -maxdepth 2 -name restore_test.on 2>/dev/null | head -1)"
+if [ -n "$RTMARK" ] && [ "$(cat "$RTMARK" 2>/dev/null)" != "$(cat /tmp/restore_test.done 2>/dev/null)" ]; then
+  cp "$RTMARK" /tmp/restore_test.done 2>/dev/null || touch /tmp/restore_test.done
+  RTSH="$(dirname "$RTMARK")/restore_test.sh"
+  [ -f "$RTSH" ] || RTSH="$HERE2/restore_test.sh"
+  echo "RESTORE_TEST running marker=$RTMARK script=$RTSH"
+  bash "$RTSH" "$BENCH_DIR" "$SITE" 2>&1 | tail -14
 else
   echo "RESTORE_TEST skipped"
   [ -f /tmp/restore_test.txt ] && tail -20 /tmp/restore_test.txt
@@ -665,3 +669,7 @@ chk flow_fast_default "$F4" "1"
 echo "VERIFY_SUMMARY$SUM"
 if [ -n "$FAILS" ]; then echo "PATCH_VERIFY FAIL:$FAILS"; exit 1; fi
 echo "PATCH_VERIFY ok"
+
+# last lines on purpose: the workflow copies only the tail of this log into the diag
+echo "RT_STATUS marker=$(find "$HERE2" . -maxdepth 2 -name restore_test.on 2>/dev/null | head -1) done=$(cat /tmp/restore_test.done 2>/dev/null)"
+if [ -f /tmp/restore_test.txt ]; then echo "RT_LOG_BEGIN"; tail -25 /tmp/restore_test.txt; echo "RT_LOG_END"; else echo "RT_LOG none"; fi

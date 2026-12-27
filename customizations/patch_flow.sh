@@ -494,5 +494,6 @@ NM=$(bench --site "$SITE" mariadb -e "SELECT value FROM \`tabSingles\` WHERE doc
 grep -q '"socketio_port": 0' sites/common_site_config.json 2>/dev/null && echo "VERIFY_OK   socketio_off" || { echo "VERIFY_FAIL socketio_off"; FAILS="$FAILS socketio_off"; }
 bench flow-server status 2>&1 | grep -q running && echo "VERIFY_OK   flow_server" || { echo "VERIFY_FAIL flow_server"; FAILS="$FAILS flow_server"; }
 grep -q 'flow_guard' apps/frappe/frappe/hooks.py 2>/dev/null && echo "VERIFY_OK   item_guard" || { echo "VERIFY_FAIL item_guard"; FAILS="$FAILS item_guard"; }
+echo "VERIFY_SUMMARY tools=${T6:-?} naming=${NM:-?} fails=${FAILS:-none}"
 if [ -n "$FAILS" ]; then echo "PATCH_VERIFY FAIL:$FAILS"; exit 1; fi
 echo "PATCH_VERIFY ok"

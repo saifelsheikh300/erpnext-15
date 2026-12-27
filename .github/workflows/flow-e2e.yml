@@ -28,6 +28,12 @@ jobs:
           cp ci/flow-e2e/setup.py "$HOME/frappe/frappe-bench/apps/frappe/frappe/flow_e2e_setup.py"
           cd $HOME/frappe/frappe-bench
           bench --site site1.local execute frappe.flow_e2e_setup.run
+      - name: ensure cloudflared
+        run: |
+          if ! command -v cloudflared >/dev/null 2>&1 && [ ! -x /tmp/cloudflared ]; then
+            curl -fsSL --retry 3 --max-time 180 -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 && chmod +x /tmp/cloudflared || echo "::warning::cloudflared download failed"
+          fi
+          echo "CF_BIN=$(command -v cloudflared || echo /tmp/cloudflared)"
       - name: tunnel
         run: |
           curl -fsSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64

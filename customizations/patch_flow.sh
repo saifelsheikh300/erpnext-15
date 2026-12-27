@@ -226,7 +226,7 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
   var isChat=p.indexOf('/flow')===0;
   var isDesk=p.indexOf('/app')===0;
   if(!isChat && !isDesk) return;
-  var last=-1, idle=0, sess='', seenRun=false;
+  var last=-1, idle=0, sess='', seenRun=false, seq0=-1;
   try{
     try{
       var oo=XMLHttpRequest.prototype.open;
@@ -300,6 +300,13 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
       try{ sessionStorage.setItem('flowlast', st+'|'+seq+'|'+sess); }catch(e){}
       var busy=false;
       try{ busy=/Working|يعمل|جارٍ/.test((document.body&&document.body.innerText)||''); }catch(e){}
+      if(seq0<0){ seq0=seq; last=seq; return; }
+      if(st==='idle' && seq>seq0){
+        var key0='flowrl_'+sess+'_'+seq;
+        try{ if(sessionStorage.getItem(key0)) return; sessionStorage.setItem(key0,'1'); }catch(e){}
+        try{ location.replace('/flow/'); }catch(e){ location.href='/flow/'; }
+        return;
+      }
       if(st==='running'||st==='paused'){ seenRun=true; idle=0; last=seq; return; }
       if(busy){ seenRun=true; }
       if(!seenRun) return;
@@ -309,8 +316,19 @@ cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
         var key='flowrl_'+sess+'_'+seq;
         try{ if(sessionStorage.getItem(key)) return; sessionStorage.setItem(key,'1'); }catch(e){}
         if(isDesk){ location.reload(); return; }
-        try{ location.replace('/flow/'); }catch(e){ location.href='/flow/'; }
-        return;
+        if(isChat){ location.reload(); return; }
+        var attempt=0;
+        function remount(){
+          attempt++;
+          history.pushState({},'','/flow');
+          window.dispatchEvent(new PopStateEvent('popstate'));
+          setTimeout(function(){
+            history.pushState({},'','/flow/s/'+sess);
+            window.dispatchEvent(new PopStateEvent('popstate'));
+            if(attempt<3){ setTimeout(remount, 4000); }
+          },600);
+        }
+        remount();
       }
     }catch(e){}
   }

@@ -717,70 +717,7 @@ if false; then
   [ -f /tmp/restore_test.txt ] && tail -20 /tmp/restore_test.txt
 fi
 
-echo "==> patch_flow: setup complete (v15 reads the flag on Installed Application, not System Settings)"
-bench --site "$SITE" execute frappe.db.set_single_value --args '["System Settings","setup_complete",1]' > /tmp/patch_setup.log 2>&1 || true
-cat > apps/frappe/frappe/flow_company.py <<'PYCO'
-import os, re, frappe
-
-
-def _flags():
-    fixed = []
-    for row in frappe.get_all("Installed Application", fields=["name", "app_name"]):
-        frappe.db.set_value("Installed Application", row.name, "is_setup_complete", 1,
-                            update_modified=False)
-        fixed.append(row.app_name)
-    frappe.db.set_single_value("System Settings", "setup_complete", 1)
-    try:
-        frappe.db.set_default("desktop:home_page", "workspace")
-    except Exception:
-        pass
-    frappe.db.commit()
-    return ",".join(sorted(x for x in fixed if x))
-
-
-def run():
-    if frappe.db.count("Company"):
-        _flags()
-        return "COMPANY_EXISTS=%s" % frappe.db.count("Company")
-    pw = ""
-    try:
-        txt = open(os.path.expanduser("~/erpnext-passwords.txt")).read()
-        m = re.search(r"^ADMINPASS=(.*)$", txt, re.M)
-        pw = m.group(1).strip() if m else ""
-    except Exception:
-        pass
-    import datetime
-    yr = datetime.date.today().year
-    lang = frappe.db.get_value("Language", "ar", "language_name") or "Arabic"
-    args = {
-        "language": lang, "email": "admin@example.com", "full_name": "Administrator",
-        "password": pw, "country": "Egypt", "timezone": "Africa/Cairo",
-        "currency": "EGP", "chart_of_accounts": "Standard", "domain": "Distribution",
-        "fy_start_date": "%d-01-01" % yr, "fy_end_date": "%d-12-31" % yr,
-        "company_name": "\u0627\u0644\u0634\u0631\u0642\u0627\u0648\u064a",
-        "company_abbr": "\u0627",
-    }
-    # لو الأعلام مضبوطة والشركة ناقصة، صفّرها عشان setup_complete ما ترجع فورًا
-    for row in frappe.get_all("Installed Application", fields=["name"]):
-        frappe.db.set_value("Installed Application", row.name, "is_setup_complete", 0,
-                            update_modified=False)
-    frappe.db.commit()
-    from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
-    try:
-        setup_complete(args)
-    except Exception as e:
-        return "COMPANY_FAIL=%s" % str(e)[:200]
-    frappe.db.commit()
-    _flags()
-    return "COMPANY_OK count=%s" % frappe.db.count("Company")
-
-
-PYCO
-bench --site "$SITE" execute frappe.flow_company.run 2>&1 | tail -3
-bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
-echo "SETUP_COMPLETE=$(bench --site "$SITE" execute frappe.db.get_single_value --args '["System Settings","setup_complete"]' 2>/dev/null | tail -1 | tr -d '[:space:]')"
-echo "SETUP_APPS=$(bench --site "$SITE" execute frappe.get_all --args '["Installed Application",{"fields":["app_name","is_setup_complete"]}]' 2>/dev/null | tail -1)"
-tail -2 /tmp/patch_setup.log
+echo "==> patch_flow: setup wizard is left to the user (no automatic company, no setup flags touched)"
 
 echo "==> patch_flow: default approval mode = Auto-approve (agent acts, no gate)"
 SESSION_PY="$(ls apps/frappe/frappe/flow/lib/session.py 2>/dev/null | head -1)"

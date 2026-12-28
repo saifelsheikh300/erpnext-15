@@ -254,7 +254,17 @@ fi
 
 if [ "$RT" = on ]; then
   bench set-config -g socketio_port 9000 >/dev/null
+  # an older socketio process keeps the port and serves without the relay: replace it
+  pkill -f "apps/frappe/socketio.js" >/dev/null 2>&1 || true
+  for _ in $(seq 1 10); do
+    pgrep -f "apps/frappe/socketio.js" >/dev/null 2>&1 || break
+    sleep 1
+  done
+  (command -v fuser >/dev/null 2>&1 && fuser -k 9000/tcp >/dev/null 2>&1) || true
+  sleep 1
   setsid nohup node apps/frappe/socketio.js >logs/socketio.log 2>&1 </dev/null &
+  sleep 2
+  echo "SOCKETIO_LOG $(tail -2 logs/socketio.log 2>/dev/null | tr '\n' ' ')"
 else
   bench set-config -g socketio_port 0 >/dev/null
 fi

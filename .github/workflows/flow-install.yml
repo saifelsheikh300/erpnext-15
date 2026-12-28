@@ -15,6 +15,9 @@ on:
       restore_src_file:
         description: "Optional: backup file name to restore (e.g. 20261228_105534-site1_local-database.sql.gz)"
         default: ""
+      skip_setup_complete:
+        description: "1 = leave the site un-set-up so the setup wizard shows (no setup_complete default written)"
+        default: "0"
 permissions:
   contents: write
   issues: write
@@ -41,11 +44,16 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           RESTORE_RUN: "1"
           SEED_DEMO_ITEMS: ${{ inputs.seed_items }}
+          SKIP_SETUP: ${{ inputs.skip_setup_complete }}
         run: |
           set +e
           bash customizations/patch_flow.sh "$HOME/frappe/frappe-bench" site1.local >> /tmp/finstall.txt 2>&1
           echo "PATCH_RC=$?" >> /tmp/finstall.txt
           tail -8 /tmp/finstall.txt
+          if [ "${SKIP_SETUP:-0}" = "1" ]; then
+            echo "SETUP_DEFAULT=skipped (input skip_setup_complete=1: site stays un-set-up so the wizard shows)" >> /tmp/finstall.txt
+            exit 0
+          fi
           ( cd "$HOME/frappe/frappe-bench" \
             && bench --site site1.local execute frappe.db.set_default --args '["setup_complete","1"]' \
             && bench --site site1.local execute frappe.db.commit \

@@ -41,24 +41,48 @@ import os
 
 import frappe
 
+MODELS = {
+    "groq": ("openai/gpt-oss-120b", "Groq gpt-oss-120b", 131072),
+    "gemini": ("gemini-3.5-flash-lite", "Gemini 3.5 Flash Lite", 1048576),
+}
+
+
+def _seed(provider, key):
+    if frappe.db.exists("Flow Provider", provider):
+        frappe.db.set_value("Flow Provider", provider, {"enabled": 1, "api_key": key},
+                            update_modified=False)
+    else:
+        frappe.get_doc({"doctype": "Flow Provider", "provider": provider, "enabled": 1,
+                        "api_key": key}).insert(ignore_permissions=True)
+    model_id, title, window = MODELS[provider]
+    name = frappe.db.get_value("Flow Model", {"provider": provider, "model_id": model_id}, "name")
+    if name:
+        frappe.db.set_value("Flow Model", name, "enabled", 1, update_modified=False)
+    else:
+        name = frappe.get_doc({"doctype": "Flow Model", "title": title, "enabled": 1,
+                               "provider": provider, "model_id": model_id,
+                               "context_window": window}).insert(ignore_permissions=True).name
+    return name
+
 
 def run():
-    key = (os.environ.get("GROQ_API_KEY") or "").strip()
-    if not key:
-        print("GROQ_SEED=no key in env")
+    groq = (os.environ.get("GROQ_API_KEY") or "").strip()
+    gemini = (os.environ.get("GEMINI_API_KEY") or "").strip()
+    if not gemini:
+        gemini = (frappe.conf.get("gemini_api_key") or "").strip()
+    seeded = {}
+    if groq:
+        seeded["groq"] = _seed("groq", groq)
+    if gemini:
+        seeded["gemini"] = _seed("gemini", gemini)
+    if not seeded:
+        print("SEED=no key in env")
         return
-    if frappe.db.exists("Flow Provider", "groq"):
-        frappe.db.set_value("Flow Provider", "groq", {"enabled": 1, "api_key": key}, update_modified=False)
-    else:
-        frappe.get_doc({"doctype": "Flow Provider", "provider": "groq", "enabled": 1,
-                        "api_key": key}).insert(ignore_permissions=True)
-    name = frappe.db.get_value("Flow Model", {"provider": "groq", "enabled": 1}, "name")
-    if not name:
-        name = frappe.get_doc({"doctype": "Flow Model", "title": "Groq gpt-oss-120b", "enabled": 1,
-                               "provider": "groq", "model_id": "openai/gpt-oss-120b",
-                               "context_window": 131072}).insert(ignore_permissions=True).name
+    # Gemini first when it has a key: Groq's free tier runs out of requests per day.
+    chosen = seeded.get("gemini") or seeded.get("groq")
+    frappe.db.set_value("Flow Agent", "Flow Fast", "model", chosen, update_modified=False)
     frappe.db.commit()
-    print("GROQ_SEED=ok model=" + str(name))
+    print("SEED=ok " + " ".join("%s=%s" % (k, v) for k, v in seeded.items()) + " chosen=" + str(chosen))
 PYGROQ
 echo "GROQ_SEED_RUN_BEGIN"
 bench --site "$SITE" execute frappe.flow_seed_groq.run 2>&1 | tee -a /tmp/flow_diag.txt | tail -3 || echo "GROQ_SEED=failed"
@@ -228,11 +252,11 @@ s = open(p, encoding='utf-8').read()
 old = 'items.push({ kind: "notice", key: `n:${entry.seq}`, turnKey: currentTurnKey, text: __("Run failed") })'
 new = ('items.push({ kind: "notice", key: `n:${entry.seq}`, turnKey: currentTurnKey, '
        'text: (entry.kind === "rate_limit" || /(^|[^0-9])429([^0-9]|$)/.test(entry.message || "")) '
-       '? __("الموديل مشغول، بيحاول تاني…") : __("Run failed") })')
+       '? __("الرد ماوصلش: الموديل مش متاح دلوقتي (429). جرّب تاني بعد شوية.") : __("Run failed") })')
 if old in s:
     open(p, 'w', encoding='utf-8').write(s.replace(old, new, 1))
     print("PATCH: transcript.js patched")
-elif 'الموديل مشغول' in s:
+elif 'الرد ماوصلش' in s:
     print("PATCH: transcript.js already patched")
 else:
     print("PATCH: transcript.js pattern not found")
@@ -250,8 +274,7 @@ p = sys.argv[1]
 s = open(p, encoding='utf-8').read()
 old = 'text:Z(`Run failed`)})'
 new = ('text:(t.kind===`rate_limit`||/429/.test(t.message||``))'
-       '?Z(`\u0627\u0644\u0645\u0648\u062f\u064a\u0644 \u0645\u0634\u063a\u0648\u0644\u060c '
-       '\u0628\u064a\u062d\u0627\u0648\u0644 \u062a\u0627\u0646\u064a\u2026`):Z(`Run failed`)})')
+       '?Z(`\u0627\u0644\u0631\u062f \u0645\u0627\u0648\u0635\u0644\u0634: \u0627\u0644\u0645\u0648\u062f\u064a\u0644 \u0645\u0634 \u0645\u062a\u0627\u062d \u062f\u0644\u0648\u0642\u062a\u064a (429). \u062c\u0631\u0651\u0628 \u062a\u0627\u0646\u064a \u0628\u0639\u062f \u0634\u0648\u064a\u0629.`):Z(`Run failed`)})')
 if 'rate_limit`||/429/' in s:
     print("PATCH: bundle already patched")
 elif old in s:
@@ -709,7 +732,7 @@ FA=$(flow_q_retry "COUNT(*) FROM \`tabFlow Agent\`")
 echo "FLOW_SEED tools=${FT:-?} agents=${FA:-?}"
 
 echo "==> patch_flow: default agent = Flow Fast (light) + seed it if missing"
-bench --site "$SITE" mariadb -e "INSERT INTO \`tabFlow Agent\` (name,title,enabled,is_system_generated,model,max_iterations,token_budget,session_retention_days,public,instructions,owner,modified_by,creation,modified,docstatus,idx) SELECT 'Flow Fast','Flow Fast',1,0,(SELECT name FROM \`tabFlow Model\` WHERE enabled=1 AND IFNULL(embedding,0)=0 ORDER BY creation ASC LIMIT 1),8,0,30,1,'أنت وكيل ERPNext. المستخدم بيكلمك بالعربي المصري. لما يطلب صنف: استخدم read_records مرة واحدة على Item للبحث بالاسم، ولو مش موجود استخدم create على Item بـ item_name وitem_group وstock_uom=Nos وstandard_rate. متكتبش SQL خام. بعد الإنشاء قول كود الصنف اللي رجع في name. ردودك قصيرة وبالعربي.','Administrator','Administrator',NOW(),NOW(),0,0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM \`tabFlow Agent\` WHERE name='Flow Fast');" >/dev/null 2>&1 || echo "WARN: flow fast agent insert"
+bench --site "$SITE" mariadb -e "INSERT INTO \`tabFlow Agent\` (name,title,enabled,is_system_generated,model,max_iterations,token_budget,session_retention_days,public,instructions,owner,modified_by,creation,modified,docstatus,idx) SELECT 'Flow Fast','Flow Fast',1,0,(SELECT name FROM \`tabFlow Model\` WHERE enabled=1 AND IFNULL(embedding,0)=0 ORDER BY (provider='gemini') DESC, creation ASC LIMIT 1),8,0,30,1,'أنت وكيل ERPNext. المستخدم بيكلمك بالعربي المصري. لما يطلب صنف: استخدم read_records مرة واحدة على Item للبحث بالاسم، ولو مش موجود استخدم create على Item بـ item_name وitem_group وstock_uom=Nos وstandard_rate. متكتبش SQL خام. بعد الإنشاء قول كود الصنف اللي رجع في name. ردودك قصيرة وبالعربي.','Administrator','Administrator',NOW(),NOW(),0,0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM \`tabFlow Agent\` WHERE name='Flow Fast');" >/dev/null 2>&1 || echo "WARN: flow fast agent insert"
 bench --site "$SITE" mariadb -e "INSERT INTO \`tabFlow Agent Tool\` (name,creation,modified,owner,modified_by,docstatus,idx,parent,parentfield,parenttype,tool) SELECT CONCAT('FAST-',t.slug),NOW(),NOW(),'Administrator','Administrator',0,t.i,'Flow Fast','tools','Flow Agent',t.slug FROM (SELECT 'frappe/find_doctypes' AS slug,1 AS i UNION ALL SELECT 'frappe/describe',2 UNION ALL SELECT 'frappe/read_records',3 UNION ALL SELECT 'frappe/run_report',4 UNION ALL SELECT 'frappe/create',5 UNION ALL SELECT 'frappe/update',6) t WHERE NOT EXISTS (SELECT 1 FROM \`tabFlow Agent Tool\` x WHERE x.parent='Flow Fast' AND x.tool=t.slug);" >/dev/null 2>&1 || echo "WARN: flow fast tools insert"
 for APIF in apps/frappe/frappe/flow/api/api.py "$SP/frappe/flow/api/api.py"; do
 python3 - "$APIF" <<'PYDEF'

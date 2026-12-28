@@ -21,6 +21,10 @@ on:
       restore_proof:
         description: "1 = run the backup -> change -> restore proof and print the numbers"
         default: "0"
+      run_demo_data:
+        description: "1 = run demo-data.sh (Arabic demo company + items + invoices)"
+        required: false
+        default: "0"
       run_update_apps:
         description: "1 = run update-apps.sh after the install (tests the update path)"
         required: false
@@ -61,6 +65,14 @@ jobs:
           echo "UPDATE_RC=$?" >> /tmp/finstall.txt
           grep -E "HTTP=|UPDATE|migrate|build|الكاش|شغالة|رجوع|نسخة" /tmp/upd.log | tail -25 >> /tmp/finstall.txt
           tail -15 /tmp/upd.log >> /tmp/finstall.txt
+      - name: demo data (demo-data.sh)
+        if: ${{ inputs.run_demo_data == '1' }}
+        run: |
+          set +e
+          curl -fsSL https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/flow-realtime-v2/demo-data.sh -o /tmp/demo-data.sh
+          bash /tmp/demo-data.sh > /tmp/demo.log 2>&1
+          echo "DEMO_RC=$?" >> /tmp/finstall.txt
+          tail -40 /tmp/demo.log >> /tmp/finstall.txt
       - name: patch flow (429 retry, agent tools, panel text)
         if: ${{ inputs.skip_patch != '1' }}
         env:

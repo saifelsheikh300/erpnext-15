@@ -14,25 +14,36 @@ mkdir -p "$BENCH_DIR/sites/$SITE/private/backups" 2>/dev/null || true
 echo "BACKUPS_DIR=$([ -d "$BENCH_DIR/sites/$SITE/private/backups" ] && echo ok || echo missing)"
 
 echo "==> patch_flow: plex_theme ai_bridge guard (desk boot)"
-AIB="apps/plex_theme/plex_theme/public/js/ai_bridge.js"
-if [ -f "$AIB" ]; then
-python3 - "$AIB" <<'PYAIB'
-import sys
-p = sys.argv[1]
-s = open(p, encoding="utf-8").read()
-old = 'frappe.pages["ai"].on_page_load'
+python3 - <<'PYAIB'
+import os, glob
+
 guard = 'frappe.pages["ai"] = frappe.pages["ai"] || {};'
-if guard in s:
-    print("AIB_GUARD=present")
-elif old in s:
-    open(p, "w", encoding="utf-8").write(s.replace(old, guard + "\n" + old, 1))
-    print("AIB_GUARD=added")
-else:
-    print("AIB_GUARD=no-match")
+needle = 'frappe.pages["ai"].on_page_load'
+cands = [
+    "apps/plex_theme/plex_theme/public/js/ai_bridge.js",
+    "sites/assets/plex_theme/js/ai_bridge.js",
+]
+cands += glob.glob("sites/assets/plex_theme/**/ai_bridge.js", recursive=True)
+seen = set()
+for p in cands:
+    if p in seen or not os.path.isfile(p):
+        continue
+    seen.add(p)
+    try:
+        s = open(p, encoding="utf-8").read()
+    except Exception as e:
+        print("AIB_GUARD=read-fail:%s" % p)
+        continue
+    if guard in s:
+        print("AIB_GUARD=present:%s" % p)
+    elif needle in s:
+        open(p, "w", encoding="utf-8").write(s.replace(needle, guard + "\n" + needle, 1))
+        print("AIB_GUARD=added:%s" % p)
+    else:
+        print("AIB_GUARD=no-match:%s" % p)
+if not seen:
+    print("AIB_GUARD=no-file")
 PYAIB
-else
-  echo "AIB_GUARD=no-file"
-fi
 
 SP="$(ls -d env/lib/python*/site-packages 2>/dev/null | head -1)"
 RETRY="$SP/flow_harness/model/retry.py"

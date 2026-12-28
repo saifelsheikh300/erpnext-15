@@ -1323,9 +1323,14 @@ def ensure_panel():
 			frappe.db.commit()
 
 	ws = frappe.get_doc("Workspace", "Tools")
-	# الصفحة بتترسم من محتوى الـworkspace (content) مش من اللينكات لوحدها،
-	# فبندخل البندين جوه كارت «Data» بعد «Download Backups» بالظبط.
-	have = {(row.label, row.link_to) for row in ws.links if row.type == "Link"}
+	wanted = {(title, page) for page, title in PAGES}
+	# ١) شيل أي نسخة قديمة من البندين من أي مكان (اتحطوا بالغلط في «التنبيهات والإشعارات»)
+	removed = []
+	for row in list(ws.links):
+		if row.type == "Link" and (row.label, row.link_to) in wanted:
+			removed.append(row.label)
+			ws.links.remove(row)
+	# ٢) آخر بند نسخ احتياطي جوه كارت «Data» — البندين يتحطوا بعده مباشرة
 	pos = None
 	for index, row in enumerate(ws.links):
 		if row.type == "Card Break" and (row.label or "").strip().lower() in ("data", "البيانات"):
@@ -1341,16 +1346,20 @@ def ensure_panel():
 	added = []
 	if pos is not None:
 		for offset, (page, title) in enumerate(PAGES):
-			if (title, page) in have:
-				continue
 			row = ws.append("links", {"type": "Link", "label": title, "link_to": page, "link_type": "Page",
 						  "is_query_report": 0, "dependencies": "", "hidden": 0, "onboard": 0})
 			ws.links.remove(row)
 			ws.links.insert(pos + offset, row)
 			added.append(title)
-	if added:
-		ws.flags.ignore_permissions = True
-		ws.save()
+	ws.flags.ignore_permissions = True
+	ws.save()
+	frappe.db.commit()
+	print("PANEL_MOVED=" + ",".join(removed))
+	print("PANEL_ADDED=" + ",".join(added))
+
+	# ٣) «التكاملات» تبقى تحت «أدوات» في القايمة الجانبية
+	if frappe.db.exists("Workspace", "Integrations"):
+		frappe.db.set_value("Workspace", "Integrations", {"parent_page": "Tools", "is_hidden": 0, "public": 1}, update_modified=False)
 	frappe.db.commit()
 
 	rows = frappe.get_doc("Workspace", "Integrations").links

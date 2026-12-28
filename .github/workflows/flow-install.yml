@@ -128,6 +128,8 @@ jobs:
           echo "## Tunnel: $URL" >> "$GITHUB_STEP_SUMMARY"
           echo "TUNNEL=$URL" >> /tmp/finstall.txt
           printf '%s\n' "$URL" > /tmp/tunnel.txt
+          HOSTONLY=$(echo "$URL" | sed -E 's#^https?://##')
+          echo "TUNNEL_HOST=$HOSTONLY" >> /tmp/finstall.txt
           if [ -n "$URL" ]; then echo "::notice::TUNNEL=$URL"; else echo "::error::no tunnel url (see /tmp/tun.log)"; tail -20 /tmp/tun.log; fi
           mkdir -p "$GITHUB_WORKSPACE/.diag"
           redact
@@ -153,9 +155,16 @@ jobs:
               print("ISSUE_FAIL", type(e).__name__, str(e)[:200])
           PYISSUE
           cat /tmp/finstall.txt
+      - name: publish tunnel url artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tunnel-url
+          path: /tmp/tunnel.txt
+          retention-days: 1
       - name: hot reload from main
         env:
           KEEP_ALIVE_HOURS: ${{ inputs.keep_alive_hours }}
+          SEED_DEMO_ITEMS: ${{ inputs.seed_items }}
         run: |
           set +e
           cd "$GITHUB_WORKSPACE"

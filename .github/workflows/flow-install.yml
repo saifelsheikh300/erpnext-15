@@ -177,16 +177,16 @@ jobs:
             git commit -q -m "ci: diag" || true
             git push -q origin HEAD:refs/heads/flow-install-diag --force
           }
-          APPLIED=$(git ls-remote origin refs/heads/main | cut -f1)
+          APPLIED=$(git ls-remote origin refs/heads/flow-realtime-v2 | cut -f1)
           END=$(( $(date +%s) + 3600 * ${KEEP_ALIVE_HOURS:-5} ))
           echo "TUNNEL_END_UTC=$(date -u -d @$END +%Y-%m-%dT%H:%M:%SZ)" >> /tmp/finstall.txt
           publish
           while [ "$(date +%s)" -lt "$END" ]; do
             sleep 120
-            NEW=$(git ls-remote origin refs/heads/main | cut -f1)
+            NEW=$(git ls-remote origin refs/heads/flow-realtime-v2 | cut -f1)
             if [ "$NEW" != "$APPLIED" ]; then
               echo "=== RELOAD $(date -u +%H:%M) $NEW" >> /tmp/finstall.txt
-              git fetch -q --depth 1 origin main
+              git fetch -q --depth 1 origin flow-realtime-v2
               git reset -q --hard FETCH_HEAD
               bash customizations/install_flow.sh site1.local "$HOME/frappe/frappe-bench" > /tmp/reload.log 2>&1
               echo "RELOAD_RC=$?" >> /tmp/finstall.txt

@@ -119,7 +119,7 @@ def _file_path(file_url):
         return None
     name = os.path.basename(file_url)
     site_path = os.path.abspath(frappe.utils.get_site_path())
-    for sub in ("private/files", "public/files"):
+    for sub in ("private/backups", "private/files", "public/files"):
         candidate = os.path.join(site_path, sub, name)
         if os.path.exists(candidate):
             return candidate

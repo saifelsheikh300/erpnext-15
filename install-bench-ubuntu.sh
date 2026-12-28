@@ -19072,15 +19072,32 @@ apps_txt_ensure_all
 say "11/$TOTAL  eo_bridge"
 
 APP_SRC="$SRC/$REPO_NAME-main/eo_bridge"
-if [ ! -d "$APP_SRC" ]; then
-  # الـpayload المضمّن فيه customizations/ بس؛ eo_bridge على جذر الريبو،
-  # فبنجيبه من ZIP الريبو لو مش موجود.
-  info "بننزّل الريبو عشان نجيب eo_bridge..."
+REPO_BRANCH="${REPO_BRANCH:-flow-realtime-v2}"
+# الـpayload المضمّن فيه customizations/ بس؛ eo_bridge وrestore-app وeo_theme على جذر الريبو.
+# مهم: بنفك الـZIP في مجلد مؤقت وننقل التلات مجلدات بس — عشان ما نطمسش customizations
+# المضمّنة بنسخة أقدم من الفرع.
+if [ ! -d "$APP_SRC" ] || [ ! -d "$APP_REPO_DIR/restore-app" ] || [ ! -d "$APP_REPO_DIR/eo_theme" ]; then
+  info "بننزّل تطبيقات الريبو (eo_bridge وrestore-app وeo_theme) من فرع $REPO_BRANCH..."
   mkdir -p "$ZIPDIR"
-  RZIP="$ZIPDIR/$REPO_NAME-main.zip"
-  if download_zip "https://codeload.github.com/$REPO_OWNER/$REPO_NAME/zip/refs/heads/main" "$RZIP"; then
-    python3 -m zipfile -e "$RZIP" "$SRC" >/dev/null 2>&1 || true
-    ok "ريبو $REPO_NAME اتفك في $SRC"
+  RZIP="$ZIPDIR/$REPO_NAME-$REPO_BRANCH.zip"
+  if download_zip "https://codeload.github.com/$REPO_OWNER/$REPO_NAME/zip/refs/heads/$REPO_BRANCH" "$RZIP"; then
+    RTMP="$(mktemp -d "$SRC/repo-apps.XXXXXX")"
+    if python3 -m zipfile -e "$RZIP" "$RTMP" >/dev/null 2>&1; then
+      REXTR="$(ls -d "$RTMP"/*/ 2>/dev/null | head -n1)"
+      REXTR="${REXTR%/}"
+      for _rd in eo_bridge restore-app eo_theme; do
+        if [ -d "$REXTR/$_rd" ]; then
+          rm -rf "$APP_REPO_DIR/$_rd"
+          mv "$REXTR/$_rd" "$APP_REPO_DIR/$_rd"
+          ok "اتنسخ $_rd من فرع $REPO_BRANCH"
+        fi
+      done
+    else
+      warn "فك ZIP الريبو فشل؛ هنكمّل ولو eo_bridge ناقص هنوقف."
+    fi
+    rm -rf "$RTMP"
+  else
+    warn "تنزيل ZIP الريبو فشل."
   fi
 fi
 if [ ! -d "$APP_SRC" ]; then

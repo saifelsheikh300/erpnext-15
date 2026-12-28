@@ -146,6 +146,12 @@ if ! bench --site "$SITE" migrate > /tmp/update-apps-migrate.log 2>&1; then
 fi
 ok "migrate خلص"
 bench build > /tmp/update-apps-build.log 2>&1 && ok "build خلص" || warn "build رجّع تحذير (/tmp/update-apps-build.log)"
+# الـdesk في وضع الإنتاج بيكلم /socket.io/ على نفس الأصل، وإحنا مفيش عندنا proxy،
+# فالرد المباشر مش بيوصل. dev_server=1 بيخلي العميل يتصل بـ<host>:9000 مباشرة.
+# ده مقبول على سايت localhost. ممنوع على سايت مكشوف على النت (بيفتح tracebacks).
+bench --site "$SITE" set-config dev_server 1 >/dev/null 2>&1 \
+  && ok "dev_server=1 (الـrealtime بيوصل على 9000)" \
+  || warn "مقدرتش أضبط dev_server — الرد المباشر ممكن يفضل مش شغال"
 bench --site "$SITE" clear-cache >/dev/null 2>&1 && ok "الكاش اتصفّر" || warn "clear-cache رجّع تحذير"
 
 say "4) خدمتين دائميتين: التحديث المباشر (socketio) و AI (flow-server)"

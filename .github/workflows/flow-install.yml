@@ -9,6 +9,12 @@ on:
       keep_alive_hours:
         description: "How many hours the tunnel stays up"
         default: "5"
+      restore_src_host:
+        description: "Optional: host to pull a backup from for the restore proof (empty = skip)"
+        default: ""
+      restore_src_file:
+        description: "Optional: backup file name to restore (e.g. 20261228_105534-site1_local-database.sql.gz)"
+        default: ""
 permissions:
   contents: write
   issues: write
@@ -65,6 +71,33 @@ jobs:
           echo "HTTP_LAUNCHER=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/assets/frappe/dist/js/$LAUNCHER)" >> /tmp/finstall.txt
           bench --site site1.local execute frappe.client.set_value --args '["Website Settings", "Website Settings", "disable_signup", 1]' >> /tmp/finstall.txt 2>&1
           echo "SIGNUP_DISABLED" >> /tmp/finstall.txt
+      - name: restore proof from another site
+        if: inputs.restore_src_host != ''
+        env:
+          SRC_HOST: ${{ inputs.restore_src_host }}
+          SRC_FILE: ${{ inputs.restore_src_file }}
+          SRC_USER: ${{ secrets.RESTORE_SRC_USER }}
+          SRC_PASS: ${{ secrets.RESTORE_SRC_PASS }}
+        run: |
+          set +e
+          B=$HOME/frappe/frappe-bench
+          curl -s -c /tmp/rc.txt --max-time 60 -X POST "https://$SRC_HOST/api/method/login" --data-urlencode "usr=$SRC_USER" --data-urlencode "pwd=$SRC_PASS" >> /tmp/finstall.txt 2>&1
+          echo "" >> /tmp/finstall.txt
+          curl -s -b /tmp/rc.txt --max-time 300 -o /tmp/proof.sql.gz "https://$SRC_HOST/api/method/restore_app.api.download_backup?name=$SRC_FILE"
+          echo "PROOF_BYTES=$(stat -c%s /tmp/proof.sql.gz 2>/dev/null)" >> /tmp/finstall.txt
+          gzip -t /tmp/proof.sql.gz 2>>/tmp/finstall.txt && echo "PROOF_GZ=ok" >> /tmp/finstall.txt || echo "PROOF_GZ=bad" >> /tmp/finstall.txt
+          echo "PROOF_DUMP_TAIL=$(zcat /tmp/proof.sql.gz 2>/dev/null | tail -1)" >> /tmp/finstall.txt
+          cd $B
+          echo "PROOF_ITEMS_BEFORE=$(bench --site site1.local execute frappe.client.get_count --args '["Item"]' 2>/dev/null | tail -1 | tr -d '[:space:]')" >> /tmp/finstall.txt
+          bench --site site1.local restore /tmp/proof.sql.gz --db-root-username root --non-interactive --force >> /tmp/finstall.txt 2>&1
+          echo "PROOF_RESTORE_RC=$?" >> /tmp/finstall.txt
+          bench --site site1.local clear-cache >/dev/null 2>&1
+          sleep 3
+          echo "PROOF_ITEMS_AFTER=$(bench --site site1.local execute frappe.client.get_count --args '["Item"]' 2>/dev/null | tail -1 | tr -d '[:space:]')" >> /tmp/finstall.txt
+          echo "PROOF_COMPANIES=$(bench --site site1.local execute frappe.client.get_count --args '["Company"]' 2>/dev/null | tail -1 | tr -d '[:space:]')" >> /tmp/finstall.txt
+          echo "PROOF_COMPANY_NAME=$(bench --site site1.local execute frappe.db.get_value --args '["Company","الشرقاوي","name"]' 2>/dev/null | tail -1)" >> /tmp/finstall.txt
+          echo "PROOF_ITEM_NAMES=$(bench --site site1.local execute frappe.db.get_list --args '["Item",{"fields":["item_name"]}]' 2>/dev/null | tr -d '
+' | cut -c1-400)" >> /tmp/finstall.txt
       - name: tunnel and publish
         run: |
           set +e

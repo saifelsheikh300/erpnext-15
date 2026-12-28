@@ -92,12 +92,25 @@ CUSTOM_FIELDS = {
 
 def after_install():
 	make_custom_fields()
+	ensure_integrations_card()
 
 
 def after_migrate():
 	# `install-app` on an already-installed app does not run after_install, and
 	# custom fields can go missing after a site restore. migrate is the reliable hook.
 	make_custom_fields()
+	ensure_integrations_card()
+
+
+def ensure_integrations_card():
+	"""كارت «إيزي أوردرز» جوه workspace التكاملات — بيظهر على أي تسطيب جديد."""
+	try:
+		from eo_bridge.setup import ensure_integrations_link
+
+		ensure_integrations_link()
+	except Exception:
+		# السايت لازم يكمل migrate حتى لو الكارت مش اتظبط
+		frappe.log_error(frappe.get_traceback(), "eo_bridge: integrations card")
 
 
 def make_custom_fields():

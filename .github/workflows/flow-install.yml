@@ -179,6 +179,26 @@ jobs:
           echo "HTTP_LAUNCHER=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/assets/frappe/dist/js/$LAUNCHER)" >> /tmp/finstall.txt
           bench --site site1.local execute frappe.client.set_value --args '["Website Settings", "Website Settings", "disable_signup", 1]' >> /tmp/finstall.txt 2>&1
           echo "SIGNUP_DISABLED" >> /tmp/finstall.txt
+      - name: diag language + translations + workspaces + error log
+        run: |
+          set +e
+          B=$HOME/frappe/frappe-bench
+          cd $B
+          {
+            echo "LANG_SETTING=$(bench --site site1.local execute frappe.db.get_single_value --args '["System Settings","language"]' 2>&1 | tail -1)"
+            echo "USER_LANGS=$(bench --site site1.local mariadb -e "select name, ifnull(language,'NULL') from tabUser" 2>&1 | tr '\n' ' ')"
+            echo "AR_MO_COUNT=$(find apps -name 'ar.mo' 2>/dev/null | wc -l)"
+            echo "AR_MO_LIST=$(find apps -name 'ar.mo' 2>/dev/null | tr '\n' ',')"
+            bench --site site1.local execute frappe.translate.get_all_translations --args '["ar"]' > /tmp/tr.json 2>/tmp/tr.err
+            echo "TR_RC=$? TR_SIZE=$(stat -c%s /tmp/tr.json 2>/dev/null)"
+            python3 -c "import json;d=json.load(open('/tmp/tr.json'));print({k:d.get(k) for k in ('Recruitment','Employee Lifecycle','Job Opening','Sales Invoice','Item')});print('TR_TOTAL',len(d))" 2>&1
+            echo "WS_EO=$(bench --site site1.local mariadb -e "select name,module,is_hidden,public from \`tabWorkspace\` where name like '%أوردرز%'" 2>&1 | tr '\n' ' ')"
+            echo "WS_NAMED=$(bench --site site1.local mariadb -e "select name,is_hidden from \`tabWorkspace\` where name in ('Data','Tools','Integrations','Home')" 2>&1 | tr '\n' ' ')"
+            echo "WS_LINKS_EO=$(bench --site site1.local mariadb -e "select count(*) from \`tabWorkspace Link\` where parent like '%أوردرز%'" 2>&1 | tail -1)"
+            echo "ERRLIST_START"
+            bench --site site1.local mariadb -e "select creation, method, substring(error,1,600) from \`tabError Log\` order by creation desc limit 4\G" 2>&1
+            echo "ERRLIST_END"
+          } >> /tmp/finstall.txt 2>&1
       - name: restore proof from another site
         if: inputs.restore_src_host != ''
         env:

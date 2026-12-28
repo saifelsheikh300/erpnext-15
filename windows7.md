@@ -99,21 +99,21 @@ https://the.earth.li/~sgtatham/putty/latest/w64/putty.exe
 ### ١٠) الأمر الواحد
 
 ```bash
-curl -fsSL https://github.com/saifelsheikh300/erpnext-15/releases/download/installer-latest/install-bench-ubuntu.sh -o ~/install-bench-ubuntu.sh && { bash ~/install-bench-ubuntu.sh; bash ~/doctor.sh; }
+curl -fsSL https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/flow-realtime-v2/install-bench-ubuntu.sh -o ~/install-bench-ubuntu.sh && { bash ~/install-bench-ubuntu.sh; bash ~/doctor.sh; }
 ```
 
 هيسأل باسورد `sudo` **مرة واحدة**، وبعدها **١٦ محطة**، وبعد ما يخلص بيشغّل **`doctor.sh`** لوحده يصلّح أي حاجة عطلت (وممكن يستنى لحد ٥ دقايق لحد ما الخدمة تقوم). سيب PuTTY مفتوح وما تقفلش الجهاز — ممكن ياخد ساعة أو أكتر، ولو النت فصل شغّل نفس السطر تاني وهو بيكمّل من مكانه.
 
-للتأكد إن الملف نزل سليم قبل التشغيل (الحجم **593,234 بايت**): `ls -l ~/install-bench-ubuntu.sh && sha256sum ~/install-bench-ubuntu.sh` ولازم يطلع:
+للتأكد إن الملف نزل سليم قبل التشغيل (الحجم **1,475,622 بايت**): `ls -l ~/install-bench-ubuntu.sh && sha256sum ~/install-bench-ubuntu.sh` ولازم يطلع:
 
 ```text
-6779218eb3ed9aa2e7855ac00b554720fa2da76992958cfae4d51e2c3a941b63
+89072055c5e4f4fce098d820503d906e495adfa12021b3f3a5d326910cd49477
 ```
 
 **لو التركيب وقف في النص أو اتقطع** — الأمر ده بينزّل الملف تاني ويشغّل المثبّت لوحده (بيكمّل من المحطة اللي وقف عندها):
 
 ```bash
-curl -fsSL https://github.com/saifelsheikh300/erpnext-15/releases/download/installer-latest/install-bench-ubuntu.sh -o ~/install-bench-ubuntu.sh && bash ~/install-bench-ubuntu.sh
+curl -fsSL https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/flow-realtime-v2/install-bench-ubuntu.sh -o ~/install-bench-ubuntu.sh && bash ~/install-bench-ubuntu.sh
 ```
 
 **ولو عايز تشغّل الفحص والإصلاح في أي وقت بعد كده:**
@@ -489,12 +489,12 @@ sudo usermod -aG vboxsf <اسم-اليوزر-في-أوبونتو>
 **الحل:** استخدم لينك الـ**Release asset** (بينزّل على طول، ومن غير تسجيل دخول):
 
 ```text
-https://github.com/saifelsheikh300/erpnext-15/releases/download/installer-latest/install-bench-ubuntu.sh
+https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/flow-realtime-v2/install-bench-ubuntu.sh
 ```
 
 أو الأفضل: متعملش تنزيل يدوي أصلًا — الأمر الواحد اللي في **خطوة ١٠** بينزّله ويشغّله جوه الأوبونتو.
 
-**أمر التحقق:** `curl -sIL -o /dev/null -w '%{http_code}' https://github.com/saifelsheikh300/erpnext-15/releases/download/installer-latest/install-bench-ubuntu.sh` لازم يطلع `200`.
+**أمر التحقق:** `curl -sIL -o /dev/null -w '%{http_code}' https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/flow-realtime-v2/install-bench-ubuntu.sh` لازم يطلع `200`.
 
 ### ١٥) أي أمر فيه /home/saif أو id -u saif بيفشل عند إبراهيم
 **البيئات:** التلات بيئات
@@ -626,7 +626,7 @@ Windows 7 وVirtualBox 6.1.50 وكروم 109 مش مسار آمن ومدعوم �
    ```
 2. **من غير hrms** — بيوفّر رام ووقت على جهاز ٢ جيجا. نفس أمر التثبيت بس قبله `INSTALL_HR=0`:
    ```bash
-   curl -fsSL https://github.com/saifelsheikh300/erpnext-15/releases/download/installer-latest/install-bench-ubuntu.sh -o ~/install-bench-ubuntu.sh && INSTALL_HR=0 bash ~/install-bench-ubuntu.sh
+   curl -fsSL https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/flow-realtime-v2/install-bench-ubuntu.sh -o ~/install-bench-ubuntu.sh && INSTALL_HR=0 bash ~/install-bench-ubuntu.sh
    ```
 3. **أعراض نفاد الرام بالترتيب** (كل واحد حلّه في [لو الرام ضاقت أو البناء وقع](#لو-الرام-ضاقت-أو-البناء-وقع-oom)):
    - التثبيت بيقف في مرحلة build من غير رسالة → شغّل المثبّت تاني، بيكمّل من مكانه.

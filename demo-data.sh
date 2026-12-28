@@ -272,9 +272,10 @@ fi
 cp "$PY" "$TARGET"
 export DEMO_MODE="$MODE"
 export DEMO_AUTORUN=1
+echo "DEMO_SCRIPT=envpython-v2"
 OUT="$(cd "$BENCH_DIR" && env/bin/python -c "import frappe; frappe.init(site='$SITE', sites_path='$BENCH_DIR/sites'); frappe.connect(); exec(open('$PY').read())" 2>&1)"
 RC=$?
-printf '%s\n' "$OUT" | tail -40
+if [ $RC -ne 0 ]; then printf '%s\n' "$OUT" | head -60; else printf '%s\n' "$OUT" | tail -20; fi
 if [ $RC -ne 0 ]; then
   bad "الفشل — الكود $RC"
   exit 1

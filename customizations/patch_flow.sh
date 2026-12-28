@@ -419,13 +419,18 @@ def _ensure_field():
 
 
 def _siblings(parent):
-	return frappe.get_all('Item Group', filters={'parent_item_group': parent or ''},
+	# الفئات الجذرية parent_item_group بتاعها NULL مش ''، وفلتر '' مابيطابقهاش،
+	# فكانت كل الفئات الجذرية بتاخد 01 وده اللي كان بيقلب الأكواد.
+	filters = {'parent_item_group': parent} if parent else {'parent_item_group': ('is', 'not set')}
+	return frappe.get_all('Item Group', filters=filters,
 			      fields=['name', PF], order_by='creation asc', limit=200)
 
 
 def _next_prefix(name, parent):
 	used = set()
 	for g in _siblings(parent):
+		if g.get('name') == name:
+			continue
 		v = (g.get(PF) or '').strip()
 		if v.isdigit():
 			used.add(int(v))
@@ -769,7 +774,11 @@ def run():
     frappe.db.commit()
     return "ITEMS_SEEDED=%s total=%s" % (made, frappe.db.count("Item"))
 PYITEMS
-bench --site "$SITE" execute frappe.flow_seed_items.run 2>&1 | tail -3
+if [ "${SEED_DEMO_ITEMS:-1}" = "1" ]; then
+  bench --site "$SITE" execute frappe.flow_seed_items.run 2>&1 | tail -3
+else
+  echo "ITEMS_SEED_SKIPPED (SEED_DEMO_ITEMS=$SEED_DEMO_ITEMS)"
+fi
 
 echo "==> patch_flow: sync flow builtins (system agent + imported tools)"
 bench --site "$SITE" execute frappe.flow.lib.agent.sync_agents > /tmp/flow_sync.log 2>&1 || true

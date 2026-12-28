@@ -772,7 +772,9 @@ def run():
         doc.insert(ignore_permissions=True)
         made += 1
     frappe.db.commit()
-    return "ITEMS_SEEDED=%s total=%s" % (made, frappe.db.count("Item"))
+    codes = frappe.get_all("Item", fields=["item_code", "item_group"], order_by="item_code asc", limit=20)
+    detail = " ".join("%s(%s)" % (c.item_code, c.item_group) for c in codes)
+    return "ITEMS_SEEDED=%s total=%s CODES=%s" % (made, frappe.db.count("Item"), detail)
 PYITEMS
 if [ "${SEED_DEMO_ITEMS:-1}" = "1" ]; then
   bench --site "$SITE" execute frappe.flow_seed_items.run 2>&1 | tail -3

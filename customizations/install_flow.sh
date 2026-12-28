@@ -1393,7 +1393,9 @@ PYJS2
   cat > apps/restore_app/restore_app/panel.py <<'PYPANEL'
 import frappe
 
-PAGES = (("download_backups", "تحميل النسخ"), ("restore_backups", "استيراد النسخة"))
+# «تحميل النسخ» بتاع البرنامج نفسه (بيتحدث ويتترجم لوحده) — إحنا بنضيف «استيراد النسخة» بس،
+# وفعل «نسخة احتياطية الآن» بيتضاف جوه صفحة النسخ الأصلية.
+PAGES = (("restore_backups", "استيراد النسخة"),)
 
 
 def ensure_panel():

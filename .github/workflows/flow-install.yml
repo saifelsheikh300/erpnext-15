@@ -23,6 +23,8 @@ jobs:
           grep -iE "flow" /tmp/inst.log | head -30 >> /tmp/finstall.txt
           tail -8 /tmp/inst.log >> /tmp/finstall.txt
       - name: patch flow (429 retry, agent tools, panel text)
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
           set +e
           bash customizations/patch_flow.sh "$HOME/frappe/frappe-bench" site1.local >> /tmp/finstall.txt 2>&1

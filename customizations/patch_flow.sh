@@ -686,8 +686,8 @@ import sys, py_compile
 p = sys.argv[1]
 s = open(p, encoding='utf-8').read()
 old = 'else approval_mode or "Auto",'
-new = 'else approval_mode or "Auto-approve",'
-if new in s:
+new = 'else ("Ask" if approval_mode == "Ask" else "Auto-approve"),'
+if new in s or 'else ("Ask" if approval_mode' in s:
     print("PATCH: approval default already Auto-approve")
 elif old in s:
     s = s.replace(old, new, 1)

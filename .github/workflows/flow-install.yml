@@ -201,6 +201,8 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/.diag"
           redact
           cp /tmp/finstall.txt "$GITHUB_WORKSPACE/.diag/finstall.txt"
+          # لينك التانل بيتكتب هنا عشان أقدر أفتح السايت وأصوّر الشاشة (الباسورد عشوائي ومالوش علاقة بالملف ده)
+          printf '%s\n' "$URL" > "$GITHUB_WORKSPACE/.diag/tunnel.txt"
           rm -f "$GITHUB_WORKSPACE/.diag/finstalltunnel.txt"
           cd "$GITHUB_WORKSPACE"
           git config user.name "saifelsheikh300"

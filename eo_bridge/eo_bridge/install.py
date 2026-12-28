@@ -102,12 +102,12 @@ def after_migrate():
 	ensure_integrations_card()
 
 
-def ensure_integrations_card():
+def ensure_integrations_card():  # اسم قديم، بنستخدم ensure_workspace
 	"""كارت «إيزي أوردرز» جوه workspace التكاملات — بيظهر على أي تسطيب جديد."""
 	try:
-		from eo_bridge.setup import ensure_integrations_link
+		from eo_bridge.setup import ensure_workspace
 
-		ensure_integrations_link()
+		ensure_workspace()
 	except Exception:
 		# السايت لازم يكمل migrate حتى لو الكارت مش اتظبط
 		frappe.log_error(frappe.get_traceback(), "eo_bridge: integrations card")

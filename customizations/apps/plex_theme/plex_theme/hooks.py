@@ -282,5 +282,7 @@ doctype_js = {
 
 app_include_css = ["/assets/plex_theme/css/plex.css", "/assets/plex_theme/css/ai_bridge.css"]
 
-app_include_js = ["/assets/plex_theme/js/ai_bridge.js"]
+# ai_bridge.js is the page script for the standard "ai" Page (ai_bridge/page/ai/ai.js);
+# including it globally broke the desk boot (frappe.pages["ai"] undefined TypeError).
+app_include_js = []
 after_migrate = (after_migrate or []) + ["plex_theme.ai_bridge.install.after_migrate"]

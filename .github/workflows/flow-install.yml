@@ -26,11 +26,16 @@ jobs:
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          RESTORE_RUN: "1"
         run: |
           set +e
           bash customizations/patch_flow.sh "$HOME/frappe/frappe-bench" site1.local >> /tmp/finstall.txt 2>&1
           echo "PATCH_RC=$?" >> /tmp/finstall.txt
           tail -8 /tmp/finstall.txt
+          bench --site site1.local execute frappe.db.set_default --args '["setup_complete","1"]' >> /tmp/finstall.txt 2>&1
+          bench --site site1.local execute frappe.db.commit >> /tmp/finstall.txt 2>&1
+          bench --site site1.local clear-cache >> /tmp/finstall.txt 2>&1
+          echo "SETUP_DEFAULT=$(bench --site site1.local execute frappe.db.get_default --args '["setup_complete"]' 2>/dev/null | tail -1)" >> /tmp/finstall.txt
       - name: prove flow came with the installer
         run: |
           set +e

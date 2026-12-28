@@ -32,10 +32,11 @@ jobs:
           bash customizations/patch_flow.sh "$HOME/frappe/frappe-bench" site1.local >> /tmp/finstall.txt 2>&1
           echo "PATCH_RC=$?" >> /tmp/finstall.txt
           tail -8 /tmp/finstall.txt
-          bench --site site1.local execute frappe.db.set_default --args '["setup_complete","1"]' >> /tmp/finstall.txt 2>&1
-          bench --site site1.local execute frappe.db.commit >> /tmp/finstall.txt 2>&1
-          bench --site site1.local clear-cache >> /tmp/finstall.txt 2>&1
-          echo "SETUP_DEFAULT=$(bench --site site1.local execute frappe.db.get_default --args '["setup_complete"]' 2>/dev/null | tail -1)" >> /tmp/finstall.txt
+          ( cd "$HOME/frappe/frappe-bench" \
+            && bench --site site1.local execute frappe.db.set_default --args '["setup_complete","1"]' \
+            && bench --site site1.local execute frappe.db.commit \
+            && bench --site site1.local clear-cache \
+            && echo "SETUP_DEFAULT=$(bench --site site1.local execute frappe.db.get_default --args '["setup_complete"]' 2>/dev/null | tail -1)" ) >> /tmp/finstall.txt 2>&1
       - name: prove flow came with the installer
         run: |
           set +e

@@ -71,6 +71,14 @@ jobs:
           set +e
           cd "$HOME/frappe/frappe-bench" || exit 0
           HOURS=${{ inputs.keep_alive_hours }}
+          # make sure the site answers on :8000 and cloudflared exists
+          if ! curl -fsS -o /dev/null http://localhost:8000/login 2>/dev/null; then
+            nohup bench start > /tmp/benchstart2.log 2>&1 &
+            sleep 40
+          fi
+          if ! command -v cloudflared >/dev/null 2>&1; then
+            curl -fsSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 && chmod +x /tmp/cloudflared && sudo mv /tmp/cloudflared /usr/local/bin/cloudflared
+          fi
           if command -v cloudflared >/dev/null 2>&1; then
             nohup cloudflared tunnel --url http://localhost:8000 --no-autoupdate > /tmp/cf.log 2>&1 &
             sleep 20

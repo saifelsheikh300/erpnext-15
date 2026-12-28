@@ -696,7 +696,19 @@ cat > apps/frappe/frappe/flow_company.py <<'PYCO'
 import os, re, frappe
 
 
+def _flags():
+    fixed = []
+    for row in frappe.get_all("Installed Application", fields=["name", "app_name"]):
+        frappe.db.set_value("Installed Application", row.name, "is_setup_complete", 1,
+                            update_modified=False)
+        fixed.append(row.app_name)
+    frappe.db.set_single_value("System Settings", "setup_complete", 1)
+    frappe.db.commit()
+    return ",".join(sorted(x for x in fixed if x))
+
+
 def run():
+    _flags()
     if frappe.db.count("Company"):
         return "COMPANY_EXISTS=%s" % frappe.db.count("Company")
     pw = ""
@@ -724,11 +736,9 @@ def run():
 
 PYCO
 bench --site "$SITE" execute frappe.flow_company.run 2>&1 | tail -3
-bench --site "$SITE" execute frappe.db.sql --args '["update `tabInstalled Application` set is_setup_complete=1 where app_name in (\"frappe\",\"erpnext\")"]' >> /tmp/patch_setup.log 2>&1 || true
-bench --site "$SITE" execute frappe.db.commit >> /tmp/patch_setup.log 2>&1 || true
 bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
 echo "SETUP_COMPLETE=$(bench --site "$SITE" execute frappe.db.get_single_value --args '["System Settings","setup_complete"]' 2>/dev/null | tail -1 | tr -d '[:space:]')"
-echo "SETUP_APPS=$(bench --site "$SITE" execute frappe.client.get_list --args '["Installed Application",{"fields":["app_name","is_setup_complete"]}]' 2>/dev/null | tail -1)"
+echo "SETUP_APPS=$(bench --site "$SITE" execute frappe.get_all --args '["Installed Application",{"fields":["app_name","is_setup_complete"]}]' 2>/dev/null | tail -1)"
 tail -2 /tmp/patch_setup.log
 
 echo "==> patch_flow: default approval mode = Auto-approve (agent acts, no gate)"

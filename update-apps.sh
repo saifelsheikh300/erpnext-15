@@ -100,6 +100,11 @@ else
 fi
 rm -rf "$TMP"
 
+# تنظيف apps.txt من أي اسم غلط بشرطة (restore-app) — bench بيحاول يستورده كـmodule ويفشل
+if [ -f sites/apps.txt ] && grep -qxF "restore-app" sites/apps.txt 2>/dev/null; then
+  grep -vxF "restore-app" sites/apps.txt > /tmp/apps.txt.clean && mv /tmp/apps.txt.clean sites/apps.txt
+  warn "اتشال السطر الغلط restore-app من sites/apps.txt"
+fi
 for pair in $APPS; do
   app="${pair##*:}"
   if [ -d "apps/$app" ] && ! grep -qxF "$app" sites/apps.txt 2>/dev/null; then

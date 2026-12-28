@@ -708,8 +708,8 @@ def _flags():
 
 
 def run():
-    _flags()
     if frappe.db.count("Company"):
+        _flags()
         return "COMPANY_EXISTS=%s" % frappe.db.count("Company")
     pw = ""
     try:
@@ -731,6 +731,7 @@ def run():
     except Exception as e:
         return "COMPANY_FAIL=%s" % str(e)[:200]
     frappe.db.commit()
+    _flags()
     return "COMPANY_OK count=%s" % frappe.db.count("Company")
 
 

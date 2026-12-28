@@ -7,7 +7,7 @@ FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "restore_app"
 LABEL = "النسخ الاحتياطية"
 TOOLS = "Tools"
 DATA_CARD = "Data"
-LINK_LABEL = "استيراد النسخة"
+LINK_LABEL = "استيراد النسخة الاحتياطية"
 
 
 def after_install():

@@ -671,11 +671,36 @@ if false; then
   [ -f /tmp/restore_test.txt ] && tail -20 /tmp/restore_test.txt
 fi
 
+echo "==> patch_flow: complete the setup wizard with the company (no wizard screen)"
+if [ "$(bench --site "$SITE" execute frappe.client.get_count --args '["Company"]' 2>/dev/null | tail -1 | tr -d '[:space:]')" = "0" ]; then
+  SW_ARGS="$(python3 - <<'PYSW'
+import json
+print(json.dumps({
+    "company_name": "الشرقاوي",
+    "company_abbr": "ا",
+    "country": "Egypt",
+    "timezone": "Africa/Cairo",
+    "currency": "EGP",
+    "language": "ar",
+    "chart_of_accounts": "Standard",
+    "full_name": "Administrator",
+    "email": "admin@example.com",
+    "fy_start_date": "2026-01-01",
+    "fy_end_date": "2026-12-31",
+}))
+PYSW
+)"
+  bench --site "$SITE" execute frappe.desk.page.setup_wizard.setup_wizard.setup_complete --kwargs "$SW_ARGS" > /tmp/patch_wizard.log 2>&1 || true
+  tail -3 /tmp/patch_wizard.log >> /tmp/patch_setup.log
+fi
+echo "COMPANIES=$(bench --site "$SITE" execute frappe.client.get_count --args '["Company"]' 2>/dev/null | tail -1 | tr -d '[:space:]')" >> /tmp/patch_setup.log
+
 echo "==> patch_flow: mark setup complete (no wizard for the admin)"
 bench --site "$SITE" execute frappe.db.set_single_value --args '["System Settings","setup_complete",1]' > /tmp/patch_setup.log 2>&1 || true
 bench --site "$SITE" execute frappe.db.commit >> /tmp/patch_setup.log 2>&1 || true
 echo "SETUP_COMPLETE=$(bench --site "$SITE" execute frappe.db.get_single_value --args '["System Settings","setup_complete"]' 2>/dev/null | tail -1 | tr -d '[:space:]')" >> /tmp/patch_setup.log
-tail -2 /tmp/patch_setup.log
+bench --site "$SITE" clear-cache >> /tmp/patch_setup.log 2>&1 || true
+tail -4 /tmp/patch_setup.log
 
 echo "==> patch_flow: default approval mode = Auto-approve (agent acts, no gate)"
 SESSION_PY="$(ls apps/frappe/frappe/flow/lib/session.py 2>/dev/null | head -1)"

@@ -726,11 +726,17 @@ def _group(label, parent):
 
 
 def run():
+    import os
+    seed = os.environ.get("SEED_DEMO_ITEMS", "1") != "0"
+    for label, parent in GROUPS:
+        _group(label, parent)
+    if not seed:
+        frappe.db.commit()
+        return "ITEMS_SEED_DISABLED groups=%s items=%s" % (
+            frappe.db.count("Item Group"), frappe.db.count("Item"))
     have = frappe.db.count("Item")
     if have:
         return "ITEMS_SKIP have=%s" % have
-    for label, parent in GROUPS:
-        _group(label, parent)
     made = 0
     for name, group, rate in DEMO:
         if frappe.db.exists("Item", {"item_name": name}):

@@ -1,0 +1,279 @@
+#!/usr/bin/env bash
+# demo-data.sh — بيانات تجريبية لشركة ملابس مصرية (شركة منفصلة تمامًا).
+#   bash demo-data.sh            → ينشئ البيانات (آمن لو اتشغّل أكتر من مرة)
+#   bash demo-data.sh --remove   → يشيل كل حاجة الشركة التجريبية عملتها
+#   bash demo-data.sh --counts   → يطبع الأعداد الحالية بس
+set -uo pipefail
+
+BENCH_DIR="${BENCH_DIR:-$HOME/frappe/frappe-bench}"
+SITE="${SITE:-site1.local}"
+MODE="${1:-create}"
+
+say()  { printf '\n==> %s\n' "$*"; }
+ok()   { printf '  \u2714 %s\n' "$*"; }
+bad()  { printf '  \u2716 %s\n' "$*"; }
+
+[ -d "$BENCH_DIR" ] || { bad "مجلد bench مش موجود: $BENCH_DIR"; exit 1; }
+cd "$BENCH_DIR" || exit 1
+export PATH="$HOME/.local/bin:$BENCH_DIR/env/bin:$PATH"
+
+PY=/tmp/demo_data_run.py
+cat > "$PY" <<'PYEOF'
+import json
+import sys
+
+import frappe
+from frappe.utils import add_days, nowdate
+
+COMPANY = "شركة النور للملابس (تجريبية)"
+ABBR = "NOOR"
+CURRENCY = "EGP"
+
+SIZES = ["S", "M", "L", "XL"]
+COLORS = ["أسود", "أبيض", "أزرق", "بيج"]
+GARMENTS = [
+    ("تيشيرت قطن", "TSHIRT", 250),
+    ("قميص كلاسيك", "SHIRT", 450),
+    ("بنطلون جينز", "JEANS", 600),
+    ("جاكيت خفيف", "JACKET", 900),
+    ("فستان صيفي", "DRESS", 750),
+]
+
+CUSTOMERS = [
+    ("متجر النيل", "Nile Store"), ("بوتيك القاهرة", "Cairo Boutique"),
+    ("محل الأصيل", "Aseel Shop"), ("شركة الدلتا للتجارة", "Delta Trading"),
+    ("متجر الإسكندرية", "Alex Store"), ("بوتيك النور", "Noor Boutique"),
+    ("محل السلام", "Salam Shop"), ("متجر الجيزة", "Giza Store"),
+    ("شركة الهرم", "Haram Co"), ("بوتيك الزمالك", "Zamalek Boutique"),
+]
+SUPPLIERS = [
+    ("مصنع القطن المصري", "Egypt Cotton"), ("شركة النسيج الحديث", "Modern Textile"),
+    ("مورد الأقمشة الشرقية", "Oriental Fabric"), ("مصنع الدلتا للملابس", "Delta Garments"),
+    ("شركة الخيوط المتحدة", "United Threads"),
+]
+
+
+def log(msg):
+    print("  " + msg, flush=True)
+
+
+def ensure_company():
+    if frappe.db.exists("Company", COMPANY):
+        log("الشركة موجودة: %s" % COMPANY)
+        return frappe.get_doc("Company", COMPANY)
+    doc = frappe.get_doc({
+        "doctype": "Company",
+        "company_name": COMPANY,
+        "abbr": ABBR,
+        "default_currency": CURRENCY,
+        "country": "Egypt",
+        "create_chart_of_accounts_based_on": "Standard Template",
+        "chart_of_accounts": "Standard",
+    })
+    doc.insert(ignore_permissions=True)
+    frappe.db.commit()
+    log("اتعملت الشركة: %s (%s)" % (COMPANY, ABBR))
+    return doc
+
+
+def ensure_attributes():
+    for name, values in (("المقاس", SIZES), ("اللون", COLORS)):
+        if not frappe.db.exists("Item Attribute", name):
+            frappe.get_doc({
+                "doctype": "Item Attribute",
+                "attribute_name": name,
+                "item_attribute_values": [{"attribute_value": v, "abbr": str(i + 1)} for i, v in enumerate(values)],
+            }).insert(ignore_permissions=True)
+    frappe.db.commit()
+
+
+def item_group():
+    if not frappe.db.exists("Item Group", "ملابس تجريبية"):
+        parent = "All Item Groups"
+        frappe.get_doc({
+            "doctype": "Item Group", "item_group_name": "ملابس تجريبية",
+            "parent_item_group": parent, "is_group": 0,
+        }).insert(ignore_permissions=True)
+        frappe.db.commit()
+    return "ملابس تجريبية"
+
+
+def ensure_items(company):
+    group = item_group()
+    made = 0
+    for label, code, price in GARMENTS:
+        template_code = "DEMO-" + code
+        if frappe.db.exists("Item", template_code):
+            continue
+        doc = frappe.get_doc({
+            "doctype": "Item",
+            "item_code": template_code,
+            "item_name": label,
+            "item_group": group,
+            "stock_uom": "Nos",
+            "has_variants": 1,
+            "attributes": [
+                {"attribute": "المقاس"},
+                {"attribute": "اللون"},
+            ],
+            "item_defaults": [{"company": company.name, "default_warehouse": "Stores - " + ABBR}],
+        })
+        doc.insert(ignore_permissions=True)
+        made += 1
+    frappe.db.commit()
+    log("قوالب الأصناف: %d جديد" % made)
+    variants = frappe.get_all("Item", filters={"variant_of": ["in", ["DEMO-" + g[1] for g in GARMENTS]]}, fields=["name"])
+    log("أصناف المتغيرات: %d" % len(variants))
+    return [v["name"] for v in variants]
+
+
+def ensure_parties(company):
+    made_c = made_s = 0
+    for ar, en in CUSTOMERS:
+        if frappe.db.exists("Customer", {"customer_name": ar}):
+            continue
+        frappe.get_doc({
+            "doctype": "Customer", "customer_name": ar, "customer_type": "Company",
+            "territory": "All Territories",
+        }).insert(ignore_permissions=True)
+        made_c += 1
+    for ar, en in SUPPLIERS:
+        if frappe.db.exists("Supplier", {"supplier_name": ar}):
+            continue
+        frappe.get_doc({"doctype": "Supplier", "supplier_name": ar, "supplier_group": "All Supplier Groups"}).insert(ignore_permissions=True)
+        made_s += 1
+    frappe.db.commit()
+    log("عملاء جدد: %d — موردين جدد: %d" % (made_c, made_s))
+
+
+def ensure_invoices(company, items):
+    if not items:
+        return 0, 0
+    customers = [c["name"] for c in frappe.get_all("Customer", fields=["name"], limit=10)]
+    suppliers = [s["name"] for s in frappe.get_all("Supplier", fields=["name"], limit=5)]
+    warehouse = "Stores - " + ABBR
+    si = pi = 0
+
+    existing_si = frappe.db.count("Sales Invoice", {"company": company.name})
+    for i in range(existing_si, 10):
+        item = items[i % len(items)]
+        doc = frappe.get_doc({
+            "doctype": "Sales Invoice",
+            "company": company.name,
+            "customer": customers[i % len(customers)],
+            "posting_date": add_days(nowdate(), -i),
+            "set_posting_time": 1,
+            "update_stock": 1,
+            "items": [{
+                "item_code": item, "qty": 2 + (i % 3), "rate": 300 + 50 * (i % 5),
+                "warehouse": warehouse,
+            }],
+        })
+        doc.insert(ignore_permissions=True)
+        doc.submit()
+        si += 1
+
+    existing_pi = frappe.db.count("Purchase Invoice", {"company": company.name})
+    for i in range(existing_pi, 5):
+        item = items[(i + 3) % len(items)]
+        doc = frappe.get_doc({
+            "doctype": "Purchase Invoice",
+            "company": company.name,
+            "supplier": suppliers[i % len(suppliers)],
+            "posting_date": add_days(nowdate(), -10 - i),
+            "set_posting_time": 1,
+            "update_stock": 1,
+            "items": [{
+                "item_code": item, "qty": 20, "rate": 200,
+                "warehouse": warehouse,
+            }],
+        })
+        doc.insert(ignore_permissions=True)
+        doc.submit()
+        pi += 1
+
+    frappe.db.commit()
+    log("فواتير بيع جديدة: %d — فواتير شراء جديدة: %d" % (si, pi))
+    return si, pi
+
+
+def counts(company_name=None):
+    company = company_name or COMPANY
+    out = {
+        "company": 1 if frappe.db.exists("Company", company) else 0,
+        "items": frappe.db.count("Item", {"item_group": "ملابس تجريبية"}),
+        "item_variants": frappe.db.count("Item", {"variant_of": ["!=", ""]}),
+        "customers": frappe.db.count("Customer"),
+        "suppliers": frappe.db.count("Supplier"),
+        "sales_invoices": frappe.db.count("Sales Invoice", {"company": company, "docstatus": 1}),
+        "purchase_invoices": frappe.db.count("Purchase Invoice", {"company": company, "docstatus": 1}),
+    }
+    return out
+
+
+def remove_demo():
+    company = COMPANY
+    if not frappe.db.exists("Company", company):
+        log("مفيش شركة تجريبية — مفيش حاجة تتشال")
+        return
+    for dt in ("Sales Invoice", "Purchase Invoice"):
+        for row in frappe.get_all(dt, filters={"company": company}, fields=["name", "docstatus"]):
+            doc = frappe.get_doc(dt, row["name"])
+            if doc.docstatus == 1:
+                doc.cancel()
+            frappe.delete_doc(dt, row["name"], force=1, ignore_permissions=True)
+    frappe.db.commit()
+    log("الفواتير اتشالت")
+    for dt, filt in (("Customer", {}), ("Supplier", {})):
+        pass
+    for name in [d["name"] for d in frappe.get_all("Item", filters={"item_group": "ملابس تجريبية"}, fields=["name"])]:
+        frappe.delete_doc("Item", name, force=1, ignore_permissions=True)
+    frappe.db.commit()
+    log("أصناف الشركة التجريبية اتشالت")
+    frappe.delete_doc("Company", company, force=1, ignore_permissions=True)
+    frappe.db.commit()
+    log("الشركة التجريبية اتشالت")
+
+
+def run(mode="create"):
+    main(mode)
+
+
+def main(mode="create"):
+    if mode == "counts":
+        print("DEMO_COUNTS " + json.dumps(counts(), ensure_ascii=False))
+        return
+    if mode == "remove":
+        remove_demo()
+        print("DEMO_COUNTS " + json.dumps(counts(), ensure_ascii=False))
+        return
+    company = ensure_company()
+    ensure_attributes()
+    items = ensure_items(company)
+    ensure_parties(company)
+    ensure_invoices(company, items)
+    print("DEMO_COUNTS " + json.dumps(counts(), ensure_ascii=False))
+
+
+PYEOF
+
+say "بيانات تجريبية: $MODE على $SITE"
+TARGET="$BENCH_DIR/apps/eo_bridge/eo_bridge/demo_data.py"
+if [ ! -d "$BENCH_DIR/apps/eo_bridge/eo_bridge" ]; then
+  bad "تطبيق eo_bridge مش موجود في $BENCH_DIR/apps — شغّل المثبت الأول."
+  exit 1
+fi
+cp "$PY" "$TARGET"
+OUT="$(bench --site "$SITE" execute eo_bridge.demo_data.run --kwargs "{\"mode\": \"$MODE\"}" 2>&1)"
+RC=$?
+printf '%s\n' "$OUT" | tail -40
+if [ $RC -ne 0 ]; then
+  bad "الفشل — الكود $RC"
+  exit 1
+fi
+if printf '%s' "$OUT" | grep -q "DEMO_COUNTS"; then
+  ok "الأعداد: $(printf '%s' "$OUT" | grep -o 'DEMO_COUNTS.*' | head -1)"
+else
+  bad "مفيش أعداد في الخرج — راجع اللوج فوق."
+  exit 1
+fi

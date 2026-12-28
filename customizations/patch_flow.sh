@@ -419,37 +419,39 @@ def _ensure_field():
 
 
 def _siblings(parent):
-	# الفئات الجذرية parent_item_group بتاعها NULL مش ''، وفلتر '' مابيطابقهاش،
-	# فكانت كل الفئات الجذرية بتاخد 01 وده اللي كان بيقلب الأكواد.
+	"""أخوات المجموعة بنفس الأب — الجذور parent_item_group بتاعها NULL مش ''."""
 	filters = {'parent_item_group': parent} if parent else {'parent_item_group': ('is', 'not set')}
 	return frappe.get_all('Item Group', filters=filters,
-			      fields=['name', PF], order_by='creation asc', limit=200)
+			      fields=['name'], order_by='creation asc', limit=200)
 
 
-def _next_prefix(name, parent):
-	used = set()
-	for g in _siblings(parent):
-		if g.get('name') == name:
-			continue
-		v = (g.get(PF) or '').strip()
-		if v.isdigit():
-			used.add(int(v))
-	n = 1
-	while n in used:
-		n += 1
-	pref = '%02d' % n
-	frappe.db.set_value('Item Group', name, PF, pref, update_modified=False)
-	return pref
+# أكواد الفئات الجذرية المتفق عليها. أي جذر تاني بياخد الرقم اللي بعده بالترتيب.
+ROOT_CODES = {'Products': '01', 'Services': '02'}
 
 
 def _prefix_of(group):
-	row = frappe.db.get_value('Item Group', group, ['name', 'parent_item_group', PF], as_dict=True)
+	"""كود من رقمين محسوب من مكان المجموعة — من غير أي كتابة في قاعدة البيانات.
+
+	الجذور: المنتجات 01 والخدمات 02 (وأي جذر جديد بياخد التالي).
+	الفرعية: ترتيبها بين أخواتها تحت نفس الأب (01، 02، 03…).
+	الحساب ده مش بيعتمد على أي حقل مخصص ولا على كاش، فمستحيل يتعارض أو يتكرر.
+	"""
+	row = frappe.db.get_value('Item Group', group, ['name', 'parent_item_group'], as_dict=True)
 	if not row:
 		return None
-	v = (row.get(PF) or '').strip()
-	if v.isdigit() and len(v) == 2:
-		return v
-	return _next_prefix(row['name'], row.get('parent_item_group'))
+	parent = row.get('parent_item_group')
+	if not parent:
+		if group in ROOT_CODES:
+			return ROOT_CODES[group]
+		roots = [g.get('name') for g in _siblings(None) if g.get('name') not in ('All Item Groups',)]
+		extra = [r for r in roots if r not in ROOT_CODES]
+		if group in extra:
+			return '%02d' % (len(ROOT_CODES) + extra.index(group) + 1)
+		return None
+	sibs = [g.get('name') for g in _siblings(parent)]
+	if group not in sibs:
+		sibs.append(group)
+	return '%02d' % (sibs.index(group) + 1)
 
 
 def _chain(group):

@@ -18879,7 +18879,28 @@ else
 fi
 
 if ! command -v bench >/dev/null 2>&1; then
-  uv tool install frappe-bench
+  info "بثبّت bench بـ uv tool install frappe-bench"
+  if ! uv tool install frappe-bench > /tmp/uv-bench.log 2>&1; then
+    warn "uv tool install frappe-bench فشل — هحاول تاني مع --force"
+    uv tool install --force frappe-bench >> /tmp/uv-bench.log 2>&1 || true
+  fi
+fi
+if ! command -v bench >/dev/null 2>&1; then
+  _found_bench="$(find "$HOME/.local" "$HOME/.cargo" -maxdepth 4 -name bench -type f -perm -u+x 2>/dev/null | head -1)"
+  if [ -n "$_found_bench" ]; then
+    mkdir -p "$BENCH_BIN"
+    ln -sf "$_found_bench" "$BENCH_BIN/bench" 2>/dev/null || true
+    sudo ln -sf "$_found_bench" /usr/local/bin/bench 2>/dev/null || true
+    ok "لقيت bench في $_found_bench وعملتله سيملينك"
+  fi
+fi
+if ! command -v bench >/dev/null 2>&1; then
+  echo
+  echo "  ❌ bench مش متاح أصلاً بعد محاولة التثبيت."
+  echo "     آخر اللوج (/tmp/uv-bench.log):"
+  tail -12 /tmp/uv-bench.log 2>/dev/null
+  echo "     جرّب:  uv tool install --force frappe-bench  وبعدها  export PATH=\"$HOME/.local/bin:\$PATH\"  وبعدها شغّل السكربت تاني."
+  exit 1
 fi
 touch "$HOME/.bashrc"
 PATH_LINE='export PATH="'$BENCH_BIN':$PATH"'
@@ -19044,7 +19065,9 @@ else
   BACKUP_FLAG="--no-backups"
   cd "$HOME/frappe"
   INIT_LOG="$HOME/frappe/bench-init.log"
-  if bench init --frappe-path "$SRC/frappe" --frappe-branch "$BRANCH" $BACKUP_FLAG $PYFLAG "$BENCH_DIR" 2>&1 | tee "$INIT_LOG"; then
+  BENCH_CMD="$(command -v bench || true)"
+  [ -n "$BENCH_CMD" ] || BENCH_CMD="$BENCH_BIN/bench"
+  if "$BENCH_CMD" init --frappe-path "$SRC/frappe" --frappe-branch "$BRANCH" $BACKUP_FLAG $PYFLAG "$BENCH_DIR" 2>&1 | tee "$INIT_LOG"; then
     ok "الـbench اتعمل"
   else
     echo

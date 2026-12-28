@@ -400,6 +400,16 @@ def _chain(group):
 	return out
 
 
+def _default_child(parent):
+	label = 'عام - ' + parent
+	if frappe.db.exists('Item Group', label):
+		return label
+	d = frappe.get_doc({'doctype': 'Item Group', 'item_group_name': label,
+			    'parent_item_group': parent})
+	d.insert(ignore_permissions=True)
+	return d.name
+
+
 def item_naming(doc, method=None):
 	"""8-digit hierarchical item code: main(2) + sub(2) + item(4)."""
 	try:
@@ -418,7 +428,11 @@ def item_naming(doc, method=None):
 	_ensure_field()
 	chain = [g for g in _chain(group) if g != 'All Item Groups']
 	if len(chain) < 2:
-		frappe.throw(_('«{0}» فئة رئيسية. اختار فئة فرعية جواها عشان الكود يطلع 8 خانات.').format(group))
+		# فئة رئيسية: ننزل لفئة فرعية افتراضية جواها بدل ما نرفض الحفظ
+		root = chain[0] if chain else (group or 'Products')
+		sub = _default_child(root)
+		doc.item_group = sub
+		chain = [root, sub]
 	p1 = _prefix_of(chain[0])
 	p2 = _prefix_of(chain[-1])
 	if not (p1 and p2):
@@ -634,34 +648,46 @@ echo "==> patch_flow: seed demo items (only when the site has none)"
 cat > apps/frappe/frappe/flow_seed_items.py <<'PYITEMS'
 import frappe
 
+GROUPS = [("إلكترونيات", "Products"), ("ملحقات", "Products"), ("خدمات فنية", "Services")]
 DEMO = [
-    ("شاحن لاسلكي", "Products", 250),
-    ("كابل USB-C", "Products", 75),
-    ("سماعة بلوتوث", "Products", 950),
-    ("حافظة موبايل", "Products", 120),
-    ("تركيب شبكة", "Services", 600),
-    ("صيانة لابتوب", "Services", 400),
+    ("شاحن لاسلكي", "إلكترونيات", 250),
+    ("سماعة بلوتوث", "إلكترونيات", 950),
+    ("كابل USB-C", "ملحقات", 75),
+    ("حافظة موبايل", "ملحقات", 120),
+    ("تركيب شبكة", "خدمات فنية", 600),
+    ("صيانة لابتوب", "خدمات فنية", 400),
 ]
+
+
+def _group(label, parent):
+    if frappe.db.exists("Item Group", label):
+        return label
+    doc = frappe.get_doc({"doctype": "Item Group", "item_group_name": label,
+                          "parent_item_group": parent})
+    doc.insert(ignore_permissions=True)
+    return doc.name
 
 
 def run():
     have = frappe.db.count("Item")
     if have:
         return "ITEMS_SKIP have=%s" % have
+    for label, parent in GROUPS:
+        _group(label, parent)
     made = 0
     for name, group, rate in DEMO:
         if frappe.db.exists("Item", {"item_name": name}):
             continue
         doc = frappe.get_doc({
-            "doctype": "Item", "item_name": name, "item_code": name,
-            "item_group": group, "stock_uom": "Nos", "standard_rate": rate,
+            "doctype": "Item", "item_name": name, "item_group": group,
+            "stock_uom": "Nos", "standard_rate": rate,
         })
         doc.insert(ignore_permissions=True)
         made += 1
     frappe.db.commit()
     return "ITEMS_SEEDED=%s total=%s" % (made, frappe.db.count("Item"))
 PYITEMS
-bench --site "$SITE" execute frappe.flow_seed_items.run 2>&1 | tail -2
+bench --site "$SITE" execute frappe.flow_seed_items.run 2>&1 | tail -3
 
 echo "==> patch_flow: sync flow builtins (system agent + imported tools)"
 bench --site "$SITE" execute frappe.flow.lib.agent.sync_agents > /tmp/flow_sync.log 2>&1 || true

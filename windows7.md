@@ -47,6 +47,8 @@ https://releases.ubuntu.com/24.04/ubuntu-24.04.5-live-server-amd64.iso
 - **System → Processor:** خليها **2**.
 - **Network → Adapter 1:** علّم **Enable Network Adapter**، و**Attached to: NAT**.
 - **Advanced → Port Forwarding → +:** Name `ERPNext`، Protocol `TCP`، Host IP `127.0.0.1`، Host Port `8000`، Guest Port `8000` (Guest IP فاضية).
+- **Advanced → Port Forwarding → +** مرة تانية: Name `realtime`، Protocol `TCP`، Host IP `127.0.0.1`، Host Port `9000`، Guest Port `9000` (Guest IP فاضية).
+  ده منفذ التحديث المباشر (socket.io). **من غيره** الشات بيفضل يقول «التحديث المباشر مش متاح للمحادثة دي» ومحتاج refresh بعد كل رد.
 
 ### ٥) ركّب ملف الأوبونتو وشغّل
 
@@ -78,6 +80,7 @@ https://releases.ubuntu.com/24.04/ubuntu-24.04.5-live-server-amd64.iso
 | Name | Protocol | Host IP | Host Port | Guest IP | Guest Port |
 | --- | --- | --- | --- | --- | --- |
 | `ssh` | `TCP` | `127.0.0.1` | `2222` | فاضية | `22` |
+| `realtime` | `TCP` | `127.0.0.1` | `9000` | فاضية | `9000` |
 
 **OK**، وبعدها في كونسول VirtualBox:
 
@@ -104,10 +107,10 @@ curl -fsSL https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/flow-rea
 
 هيسأل باسورد `sudo` **مرة واحدة**، وبعدها **١٦ محطة**، وبعد ما يخلص بيشغّل **`doctor.sh`** لوحده يصلّح أي حاجة عطلت (وممكن يستنى لحد ٥ دقايق لحد ما الخدمة تقوم). سيب PuTTY مفتوح وما تقفلش الجهاز — ممكن ياخد ساعة أو أكتر، ولو النت فصل شغّل نفس السطر تاني وهو بيكمّل من مكانه.
 
-للتأكد إن الملف نزل سليم قبل التشغيل (الحجم **1,481,426 بايت**): `ls -l ~/install-bench-ubuntu.sh && sha256sum ~/install-bench-ubuntu.sh` ولازم يطلع:
+للتأكد إن الملف نزل سليم قبل التشغيل (الحجم **1,480,290 بايت**): `ls -l ~/install-bench-ubuntu.sh && sha256sum ~/install-bench-ubuntu.sh` ولازم يطلع:
 
 ```text
-e8eecc9a2597510857e67904098203cfc6d5ee75a293901634d0430d12a309d1
+29e95900b6936407fab9ee621dfc234ada19054c89c70b8ea4913696bd2bcd65
 ```
 
 **لو التركيب وقف في النص أو اتقطع** — الأمر ده بينزّل الملف تاني ويشغّل المثبّت لوحده (بيكمّل من المحطة اللي وقف عندها):
@@ -680,7 +683,16 @@ Ubuntu Server 24.04 نفسه يقترح 3 جيجا رام أو أكثر، وال
    ```
 
 5. **زوّد الرام مؤقتًا** بس لو ويندوز عنده مساحة: اقفل الـVM، **Settings → System**، خلّي الذاكرة 3072 ميجا، شغّله، وكمّل. بعد ما تخلص رجّعها 2048.
-6. **آخر حل:** ثبّت على جهاز تاني (ويندوز 10 أو لينكس) واستخدم كروم على ويندوز ٧ كشاشة بس، وافتح `http://<ip-الجهاز-التاني>:8000`.
+6. ### الشات بيقول «التحديث المباشر مش متاح للمحادثة دي»
+
+ده معناه إن المتصفح مش قادر يوصل لخدمة التحديث المباشر (socket.io) على منفذ `9000`. اتأكد بالترتيب:
+
+1. في إعدادات الـVM: **Network → Advanced → Port Forwarding** فيه صف `realtime` بـHost `9000` وGuest `9000`. لو مش موجود، ضيفه وأعد تشغيل المتصفح.
+2. في تيرمنال أوبونتو: `sudo systemctl status erpnext-socketio` لازم يقول `active (running)`. لو واقفة: `sudo systemctl restart erpnext-socketio`.
+3. `ss -ltnp | grep 9000` لازم يبان فيه سطر. ولو مفيش: `sudo journalctl -u erpnext-socketio -n 30 --no-pager`.
+4. اتأكد إن الإعدادات متسجلة: `bench --site site1.local get-config socketio_port` لازم يطلع `9000`، و`bench --site site1.local get-config dev_server` لازم يطلع `1`.
+
+**آخر حل:** ثبّت على جهاز تاني (ويندوز 10 أو لينكس) واستخدم كروم على ويندوز ٧ كشاشة بس، وافتح `http://<ip-الجهاز-التاني>:8000`.
 
 **متزوّدش الرام فوق 2048 على جهاز 4 جيجا من غير ما تقفل ويندوز نفسه** — ويندوز هيعمل swap على القرص والجهاز هيبقى أبطأ من الأول.
 

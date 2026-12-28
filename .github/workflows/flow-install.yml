@@ -96,8 +96,7 @@ jobs:
           echo "PROOF_ITEMS_AFTER=$(bench --site site1.local execute frappe.client.get_count --args '["Item"]' 2>/dev/null | tail -1 | tr -d '[:space:]')" >> /tmp/finstall.txt
           echo "PROOF_COMPANIES=$(bench --site site1.local execute frappe.client.get_count --args '["Company"]' 2>/dev/null | tail -1 | tr -d '[:space:]')" >> /tmp/finstall.txt
           echo "PROOF_COMPANY_NAME=$(bench --site site1.local execute frappe.db.get_value --args '["Company","الشرقاوي","name"]' 2>/dev/null | tail -1)" >> /tmp/finstall.txt
-          echo "PROOF_ITEM_NAMES=$(bench --site site1.local execute frappe.db.get_list --args '["Item",{"fields":["item_name"]}]' 2>/dev/null | tr -d '
-' | cut -c1-400)" >> /tmp/finstall.txt
+          echo "PROOF_ITEM_NAMES=$(bench --site site1.local execute frappe.db.get_list --args '["Item",{"fields":["item_name"]}]' 2>/dev/null | head -c 400)" >> /tmp/finstall.txt
       - name: tunnel and publish
         run: |
           set +e

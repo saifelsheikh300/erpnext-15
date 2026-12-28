@@ -73,6 +73,24 @@ jobs:
           bash /tmp/demo-data.sh > /tmp/demo.log 2>&1
           echo "DEMO_RC=$?" >> /tmp/finstall.txt
           tail -40 /tmp/demo.log >> /tmp/finstall.txt
+      - name: publish demo backup
+        if: ${{ inputs.run_demo_data == '1' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          bench --site site1.local backup --with-files > /tmp/demo-backup.log 2>&1
+          BK=$(ls -1t sites/site1.local/private/backups/*-database.sql.gz 2>/dev/null | head -1)
+          if [ -z "$BK" ]; then echo "DEMO_BACKUP=none" >> /tmp/finstall.txt; tail -20 /tmp/demo-backup.log >> /tmp/finstall.txt; exit 0; fi
+          SIZE=$(stat -c%s "$BK")
+          NAME=$(basename "$BK")
+          gh release view demo-backup >/dev/null 2>&1 || gh release create demo-backup --title "Demo data backup (شركة النور للملابس)" --notes "نسخة قاعدة بيانات سايت تجريبي فيها بيانات الشركة الوهمية. بعد الاسترجاع: bench --site site1.local set-admin-password --logout-all-sessions"
+          gh release upload demo-backup "$BK" --clobber > /tmp/demo-upload.log 2>&1
+          echo "DEMO_BACKUP_RC=$?" >> /tmp/finstall.txt
+          echo "DEMO_BACKUP_NAME=$NAME" >> /tmp/finstall.txt
+          echo "DEMO_BACKUP_SIZE=$SIZE" >> /tmp/finstall.txt
+          echo "DEMO_BACKUP_URL=https://github.com/saifelsheikh300/erpnext-15/releases/download/demo-backup/$NAME" >> /tmp/finstall.txt
+          tail -5 /tmp/demo-upload.log >> /tmp/finstall.txt
       - name: patch flow (429 retry, agent tools, panel text)
         if: ${{ inputs.skip_patch != '1' }}
         env:

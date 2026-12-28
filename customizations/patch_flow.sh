@@ -419,39 +419,32 @@ def _ensure_field():
 
 
 def _siblings(parent):
-	"""أخوات المجموعة بنفس الأب — الجذور parent_item_group بتاعها NULL مش ''."""
-	filters = {'parent_item_group': parent} if parent else {'parent_item_group': ('is', 'not set')}
-	return frappe.get_all('Item Group', filters=filters,
-			      fields=['name'], order_by='creation asc', limit=200)
+	return frappe.get_all('Item Group', filters={'parent_item_group': parent or ''},
+			      fields=['name', PF], order_by='creation asc', limit=200)
 
 
-# أكواد الفئات الجذرية المتفق عليها. أي جذر تاني بياخد الرقم اللي بعده بالترتيب.
-ROOT_CODES = {'Products': '01', 'Services': '02'}
+def _next_prefix(name, parent):
+	used = set()
+	for g in _siblings(parent):
+		v = (g.get(PF) or '').strip()
+		if v.isdigit():
+			used.add(int(v))
+	n = 1
+	while n in used:
+		n += 1
+	pref = '%02d' % n
+	frappe.db.set_value('Item Group', name, PF, pref, update_modified=False)
+	return pref
 
 
 def _prefix_of(group):
-	"""كود من رقمين محسوب من مكان المجموعة — من غير أي كتابة في قاعدة البيانات.
-
-	الجذور: المنتجات 01 والخدمات 02 (وأي جذر جديد بياخد التالي).
-	الفرعية: ترتيبها بين أخواتها تحت نفس الأب (01، 02، 03…).
-	الحساب ده مش بيعتمد على أي حقل مخصص ولا على كاش، فمستحيل يتعارض أو يتكرر.
-	"""
-	row = frappe.db.get_value('Item Group', group, ['name', 'parent_item_group'], as_dict=True)
+	row = frappe.db.get_value('Item Group', group, ['name', 'parent_item_group', PF], as_dict=True)
 	if not row:
 		return None
-	parent = row.get('parent_item_group')
-	if not parent:
-		if group in ROOT_CODES:
-			return ROOT_CODES[group]
-		roots = [g.get('name') for g in _siblings(None) if g.get('name') not in ('All Item Groups',)]
-		extra = [r for r in roots if r not in ROOT_CODES]
-		if group in extra:
-			return '%02d' % (len(ROOT_CODES) + extra.index(group) + 1)
-		return None
-	sibs = [g.get('name') for g in _siblings(parent)]
-	if group not in sibs:
-		sibs.append(group)
-	return '%02d' % (sibs.index(group) + 1)
+	v = (row.get(PF) or '').strip()
+	if v.isdigit() and len(v) == 2:
+		return v
+	return _next_prefix(row['name'], row.get('parent_item_group'))
 
 
 def _chain(group):
@@ -678,36 +671,11 @@ if false; then
   [ -f /tmp/restore_test.txt ] && tail -20 /tmp/restore_test.txt
 fi
 
-echo "==> patch_flow: complete the setup wizard with the company (no wizard screen)"
-if [ "$(bench --site "$SITE" execute frappe.client.get_count --args '["Company"]' 2>/dev/null | tail -1 | tr -d '[:space:]')" = "0" ]; then
-  SW_ARGS="$(python3 - <<'PYSW'
-import json
-print(json.dumps({
-    "company_name": "الشرقاوي",
-    "company_abbr": "ا",
-    "country": "Egypt",
-    "timezone": "Africa/Cairo",
-    "currency": "EGP",
-    "language": "ar",
-    "chart_of_accounts": "Standard",
-    "full_name": "Administrator",
-    "email": "admin@example.com",
-    "fy_start_date": "2026-01-01",
-    "fy_end_date": "2026-12-31",
-}))
-PYSW
-)"
-  bench --site "$SITE" execute frappe.desk.page.setup_wizard.setup_wizard.setup_complete --kwargs "$SW_ARGS" > /tmp/patch_wizard.log 2>&1 || true
-  tail -3 /tmp/patch_wizard.log >> /tmp/patch_setup.log
-fi
-echo "COMPANIES=$(bench --site "$SITE" execute frappe.client.get_count --args '["Company"]' 2>/dev/null | tail -1 | tr -d '[:space:]')" >> /tmp/patch_setup.log
-
 echo "==> patch_flow: mark setup complete (no wizard for the admin)"
 bench --site "$SITE" execute frappe.db.set_single_value --args '["System Settings","setup_complete",1]' > /tmp/patch_setup.log 2>&1 || true
 bench --site "$SITE" execute frappe.db.commit >> /tmp/patch_setup.log 2>&1 || true
 echo "SETUP_COMPLETE=$(bench --site "$SITE" execute frappe.db.get_single_value --args '["System Settings","setup_complete"]' 2>/dev/null | tail -1 | tr -d '[:space:]')" >> /tmp/patch_setup.log
-bench --site "$SITE" clear-cache >> /tmp/patch_setup.log 2>&1 || true
-tail -4 /tmp/patch_setup.log
+tail -2 /tmp/patch_setup.log
 
 echo "==> patch_flow: default approval mode = Auto-approve (agent acts, no gate)"
 SESSION_PY="$(ls apps/frappe/frappe/flow/lib/session.py 2>/dev/null | head -1)"
@@ -718,8 +686,8 @@ import sys, py_compile
 p = sys.argv[1]
 s = open(p, encoding='utf-8').read()
 old = 'else approval_mode or "Auto",'
-new = 'else ("Ask" if approval_mode == "Ask" else "Auto-approve"),'
-if new in s or 'else ("Ask" if approval_mode' in s:
+new = 'else approval_mode or "Auto-approve",'
+if new in s:
     print("PATCH: approval default already Auto-approve")
 elif old in s:
     s = s.replace(old, new, 1)
@@ -774,30 +742,9 @@ def run():
         doc.insert(ignore_permissions=True)
         made += 1
     frappe.db.commit()
-    codes = frappe.get_all("Item", fields=["item_code", "item_group"], order_by="item_code asc", limit=20)
-    detail = " ".join("%s(%s)" % (c.item_code, c.item_group) for c in codes)
-    return "ITEMS_SEEDED=%s total=%s CODES=%s" % (made, frappe.db.count("Item"), detail)
+    return "ITEMS_SEEDED=%s total=%s" % (made, frappe.db.count("Item"))
 PYITEMS
-cat > apps/frappe/frappe/flow_seed_uom.py <<'PYUOM'
-import frappe
-
-
-def run():
-    made = []
-    for name in ["خدمة"]:
-        if not frappe.db.exists("UOM", name):
-            frappe.get_doc({"doctype": "UOM", "uom_name": name, "must_be_whole_number": 1}).insert(ignore_permissions=True)
-            made.append(name)
-    frappe.db.commit()
-    return "UOM_SEEDED=" + ",".join(made)
-PYUOM
-bench --site "$SITE" execute frappe.flow_seed_uom.run 2>&1 | tail -2
-
-if [ "${SEED_DEMO_ITEMS:-1}" = "1" ]; then
-  bench --site "$SITE" execute frappe.flow_seed_items.run 2>&1 | tail -3
-else
-  echo "ITEMS_SEED_SKIPPED (SEED_DEMO_ITEMS=$SEED_DEMO_ITEMS)"
-fi
+bench --site "$SITE" execute frappe.flow_seed_items.run 2>&1 | tail -3
 
 echo "==> patch_flow: sync flow builtins (system agent + imported tools)"
 bench --site "$SITE" execute frappe.flow.lib.agent.sync_agents > /tmp/flow_sync.log 2>&1 || true

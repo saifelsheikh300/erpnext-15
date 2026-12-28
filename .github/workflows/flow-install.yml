@@ -54,8 +54,11 @@ jobs:
           printf 'DBPASS=%s\nADMINPASS=%s\n' "$(openssl rand -hex 12)" "$ADMIN" > $HOME/erpnext-passwords.txt
           bash install-bench-ubuntu.sh > /tmp/inst.log 2>&1
           echo "INSTALL_RC=$?" > /tmp/finstall.txt
-          grep -iE "flow" /tmp/inst.log | head -30 >> /tmp/finstall.txt
-          tail -8 /tmp/inst.log >> /tmp/finstall.txt
+          grep -iE "flow" /tmp/inst.log | head -20 >> /tmp/finstall.txt
+          echo "--- installer errors ---" >> /tmp/finstall.txt
+          grep -nE "✖|FAIL|ERROR|أوقف|فشل|تخطّى|Traceback" /tmp/inst.log | tail -40 >> /tmp/finstall.txt
+          echo "--- installer tail ---" >> /tmp/finstall.txt
+          tail -60 /tmp/inst.log >> /tmp/finstall.txt
       - name: update apps (update-apps.sh)
         if: ${{ inputs.run_update_apps == '1' }}
         run: |
@@ -71,7 +74,10 @@ jobs:
           cp ./demo-data.sh /tmp/demo-data.sh 2>/dev/null || true
           bash ./demo-data.sh > /tmp/demo.log 2>&1
           echo "DEMO_RC=$?" >> /tmp/finstall.txt
-          tail -40 /tmp/demo.log >> /tmp/finstall.txt
+          echo "--- demo head ---" >> /tmp/finstall.txt
+          head -45 /tmp/demo.log >> /tmp/finstall.txt
+          echo "--- demo tail ---" >> /tmp/finstall.txt
+          tail -35 /tmp/demo.log >> /tmp/finstall.txt
       - name: publish demo backup
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

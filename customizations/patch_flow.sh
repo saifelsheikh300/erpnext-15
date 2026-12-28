@@ -8,6 +8,7 @@ set -uo pipefail
 BENCH_DIR="${1:-$HOME/frappe/frappe-bench}"
 SITE="${2:-site1.local}"
 PATCH_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HERE2="$PATCH_HERE"
 cd "$BENCH_DIR" 2>/dev/null || { echo "PATCH: no bench dir"; exit 0; }
 
 SP="$(ls -d env/lib/python*/site-packages 2>/dev/null | head -1)"
@@ -475,7 +476,7 @@ bench flow-server status 2>&1 | head -3
 echo "PATCH_DONE"
 
 echo "==> patch_flow: item naming = item_code (docname is the user's name)"
-bench --site "$SITE" mariadb -e "UPDATE \`tabSingles\` SET value='Item Code' WHERE doctype='Stock Settings' AND field='item_naming_by'; UPDATE \`tabDefaultValue\` SET defvalue='Item Code' WHERE defkey='item_naming_by'; DELETE FROM \`tabDefaultValue\` WHERE defkey='item_naming_by'; INSERT INTO \`tabDefaultValue\` (name,creation,modified,modified_by,owner,docstatus,idx,parent,parentfield,parenttype,defkey,defvalue) VALUES ('item_naming_by',NOW(),NOW(),'Administrator','Administrator',0,0,'__default','defaults','__default','item_naming_by','Item Code');" >/tmp/patch_naming.log 2>&1 || true
+bench --site "$SITE" mariadb -e "SET SQL_SAFE_UPDATES=0; UPDATE \`tabSingles\` SET value='Item Code' WHERE doctype='Stock Settings' AND field='item_naming_by'; UPDATE \`tabDefaultValue\` SET defvalue='Item Code' WHERE defkey='item_naming_by'; DELETE FROM \`tabDefaultValue\` WHERE defkey='item_naming_by'; INSERT INTO \`tabDefaultValue\` (name,creation,modified,modified_by,owner,docstatus,idx,parent,parentfield,parenttype,defkey,defvalue) VALUES ('item_naming_by',NOW(),NOW(),'Administrator','Administrator',0,0,'__default','defaults','__default','item_naming_by','Item Code');" >/tmp/patch_naming.log 2>&1 || true
 bench --site "$SITE" mariadb -e "SELECT field, value FROM \`tabSingles\` WHERE doctype='Stock Settings' AND field='item_naming_by'; SELECT defkey, defvalue FROM \`tabDefaultValue\` WHERE defkey='item_naming_by';" >>/tmp/patch_naming.log 2>&1 || true
 tail -5 /tmp/patch_naming.log
 bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
@@ -598,6 +599,16 @@ echo "DIAG_AFTER_RESTORE_BEGIN"; flow_diag; echo "DIAG_AFTER_RESTORE_END"
 if false; then
   [ -f /tmp/restore_test.txt ] && tail -20 /tmp/restore_test.txt
 fi
+
+echo "==> patch_flow: mark setup complete (no wizard for the admin)"
+bench --site "$SITE" execute frappe.client.set_value --args '["System Settings","System Settings","setup_complete",1]' > /tmp/patch_setup.log 2>&1 || true
+tail -2 /tmp/patch_setup.log
+
+echo "==> patch_flow: sync flow builtins (system agent + imported tools)"
+bench --site "$SITE" execute frappe.flow.lib.agent.sync_agents > /tmp/flow_sync.log 2>&1 || true
+bench --site "$SITE" execute frappe.flow.lib.agent.sync_tools >> /tmp/flow_sync.log 2>&1 || true
+tail -6 /tmp/flow_sync.log
+bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
 
 echo "==> patch_flow: seed flow builtins + default agent if missing"
 flow_q() { bench --site "$SITE" mariadb -e "SELECT $1;" 2>/dev/null | tail -1 | tr -d '[:space:]'; }

@@ -77,21 +77,26 @@ jobs:
           B=$HOME/frappe/frappe-bench
           cd $B
           S=site1.local
-          q() { bench --site $S mariadb -e "$1" 2>&1 | tail -1; }
-          echo "RP_BEFORE items=$(q 'select count(*) from tabItem') customers=$(q 'select count(*) from tabCustomer') suppliers=$(q 'select count(*) from tabSupplier') invoices=$(q 'select count(*) from \`tabSales Invoice\`') companies=$(q 'select count(*) from tabCompany')" >> /tmp/finstall.txt
+          cnt() { bench --site $S execute frappe.db.count --args "['$1']" 2>/dev/null | tail -1 | tr -d '[:space:]'; }
+          snap() { echo "$1 items=$(cnt Item) customers=$(cnt Customer) suppliers=$(cnt Supplier) invoices=$(cnt 'Sales Invoice') companies=$(cnt Company) users=$(cnt User)"; }
+          snap RP_BEFORE >> /tmp/finstall.txt
           bench --site $S backup --with-files > /tmp/rp_backup.log 2>&1
-          echo "RP_BACKUP rc=$? file=$(grep -oE '/[^ ]+database[^ ]+\.sql\.gz' /tmp/rp_backup.log | head -1)" >> /tmp/finstall.txt
-          BK=$(grep -oE '/[^ ]+database[^ ]+\.sql\.gz' /tmp/rp_backup.log | head -1)
-          bench --site $S execute frappe.get_doc --args '{"doctype":"Item","item_code":"RP-PROOF-1","item_name":"RP-PROOF-1","item_group":"Products","stock_uom":"Nos"}' > /tmp/rp_item.log 2>&1
-          echo "RP_AFTER_CHANGE items=$(q 'select count(*) from tabItem')" >> /tmp/finstall.txt
+          echo "RP_BACKUP rc=$?" >> /tmp/finstall.txt
+          BK=$(ls -t sites/$S/private/backups/*-database.sql.gz 2>/dev/null | head -1)
+          echo "RP_BACKUP_FILE=$BK" >> /tmp/finstall.txt
+          bench --site $S execute frappe.client.insert --args '{"doc":{"doctype":"Item","item_code":"RP-PROOF-1","item_name":"RP-PROOF-1","item_group":"Products","stock_uom":"Nos","is_stock_item":0}}' > /tmp/rp_item.log 2>&1
+          echo "RP_ITEM_CREATE_RC=$? present=$(cnt Item)" >> /tmp/finstall.txt
+          snap RP_AFTER_CHANGE >> /tmp/finstall.txt
           if [ -n "$BK" ]; then
             bench --site $S --force restore "$BK" > /tmp/rp_restore.log 2>&1
             echo "RP_RESTORE rc=$?" >> /tmp/finstall.txt
           else
             echo "RP_RESTORE rc=no-backup-file" >> /tmp/finstall.txt
           fi
-          echo "RP_AFTER_RESTORE items=$(q 'select count(*) from tabItem') customers=$(q 'select count(*) from tabCustomer') suppliers=$(q 'select count(*) from tabSupplier') invoices=$(q 'select count(*) from \`tabSales Invoice\`') companies=$(q 'select count(*) from tabCompany')" >> /tmp/finstall.txt
-          echo "RP_PROOF_ITEM_PRESENT=$(q "select count(*) from tabItem where item_code='RP-PROOF-1'")" >> /tmp/finstall.txt
+          bench --site $S clear-cache >/dev/null 2>&1
+          snap RP_AFTER_RESTORE >> /tmp/finstall.txt
+          echo "RP_PROOF_ITEM_PRESENT=$(bench --site $S execute frappe.db.exists --args "['Item','RP-PROOF-1']" 2>/dev/null | tail -1)" >> /tmp/finstall.txt
+          tail -5 /tmp/rp_restore.log >> /tmp/finstall.txt
       - name: probe setup state (companies + Installed Application rows)
         run: |
           set +e

@@ -58,8 +58,17 @@ jobs:
             [ -n "$P" ] && sed -i "s/$P/***/g" /tmp/finstall.txt
             [ -n "$D" ] && sed -i "s/$D/***/g" /tmp/finstall.txt
           }
-          curl -fsSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
-          chmod +x /tmp/cloudflared
+          got=""
+          for i in 1 2 3 4 5; do
+            for u in \
+              "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64" \
+              "https://github.com/cloudflare/cloudflared/releases/download/2024.12.2/cloudflared-linux-amd64" ; do
+              curl -fsSL --retry 2 --max-time 180 -o /tmp/cloudflared "$u" && chmod +x /tmp/cloudflared && /tmp/cloudflared --version >/dev/null 2>&1 && { got=yes; break; }
+              sleep $((i*3))
+            done
+            [ -n "$got" ] && break
+          done
+          if [ -z "$got" ]; then echo "::error::cloudflared download failed after 5 tries"; echo "CF_DOWNLOAD=failed" >> /tmp/finstall.txt; else echo "CF_DOWNLOAD=ok" >> /tmp/finstall.txt; fi
           TPORT=8000
           if curl -sf -o /dev/null --max-time 10 http://127.0.0.1:8080/api/method/ping; then TPORT=8080
           else echo "::warning::FLOW PROXY DOWN: tunnel falls back to 8000, live replies are off"; fi
@@ -68,6 +77,9 @@ jobs:
           sleep 25
           URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' /tmp/tun.log | head -1)
           echo "## Tunnel: $URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "TUNNEL=$URL" >> /tmp/finstall.txt
+          printf '%s\n' "$URL" > /tmp/tunnel.txt
+          if [ -n "$URL" ]; then echo "::notice::TUNNEL=$URL"; else echo "::error::no tunnel url (see /tmp/tun.log)"; tail -20 /tmp/tun.log; fi
           mkdir -p "$GITHUB_WORKSPACE/.diag"
           redact
           cp /tmp/finstall.txt "$GITHUB_WORKSPACE/.diag/finstall.txt"

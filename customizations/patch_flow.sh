@@ -283,22 +283,18 @@ elif old in s:
 else:
     print("PATCH: bundle pattern not found")
 
-# Live updates: retry the room subscription instead of showing
-# "Live updates are unavailable ... Reopen it to refresh." when a long-open tab drops it.
+# Live updates: never let a missing room ack stop the panel. Subscribe for events when
+# the relay answers, and always fall back to the 4s log re-fetch below.
 import re
 m = re.search(r'function (\w+)\(\)\{return new \w+\(403,Z\(`Live updates are unavailable', s)
 if m:
     fn = m.group(1)
-    helper = ('async function _RS(o){for(let i=0;i<5;i++){if(o.closed)return false;'
-              'if(await o.subscribe())return true;await new Promise(r=>setTimeout(r,1500*(i+1)))}return false}')
     old_call = 'if(!await this.subscribe())throw %s();' % fn
-    new_call = 'if(!await _RS(this))throw %s();' % fn
     if old_call in s:
-        s = s.replace(old_call, new_call)
-        s = s.replace('function %s(){' % fn, helper + 'function %s(){' % fn, 1)
-        print('PATCH: live-update resubscribe x%d' % s.count('_RS(this)'))
-    elif '_RS(this)' in s:
-        print('PATCH: live-update resubscribe already patched')
+        s = s.replace(old_call, 'await this.subscribe();')
+        print('PATCH: live-update subscribe no longer blocks')
+    elif 'await this.subscribe();' in s:
+        print('PATCH: live-update subscribe already patched')
     else:
         print('PATCH: live-update subscribe call not found')
 else:

@@ -19561,11 +19561,23 @@ ok "خدمة الـworker اتكتبت"
 write_unit "$SCHED_UNIT" "ERPNext scheduler (bench schedule)" "erpnext.service erpnext-redis.service" "erpnext.service erpnext-redis.service" "bench schedule" 10
 ok "خدمة الـscheduler اتكتبت"
 
+# التحديث المباشر (realtime) محتاج socketio شغال دايمًا. من غيره الواجهة بتقول
+# "التحديث المباشر مش متاح" وكل رد بيحتاج refresh.
+SOCKET_UNIT="/etc/systemd/system/erpnext-socketio.service"
+write_unit "$SOCKET_UNIT" "ERPNext realtime (socket.io)" "erpnext-redis.service" "erpnext-redis.service" "cd apps/frappe && node socketio.js" 5
+ok "خدمة التحديث المباشر اتكتبت (socket.io)"
+
+# سيرفر الـAI (flow) عملية منفصلة لكل bench، ومفيش حاجة بترجّعها بعد وقوعها،
+# فبنشغّلها كخدمة دائمة بتراقب نفسها كل 30 ثانية.
+FLOW_UNIT="/etc/systemd/system/erpnext-flow-server.service"
+write_unit "$FLOW_UNIT" "ERPNext Flow AI server" "erpnext.service erpnext-redis.service" "erpnext.service erpnext-redis.service" "bench flow-server start; while true; do sleep 30; bench flow-server status >/dev/null 2>&1 || bench flow-server start >/dev/null 2>&1 || true; done" 10
+ok "خدمة سيرفر الـAI اتكتبت (flow-server)"
+
 sudo systemctl daemon-reload
 SERVICE_START_TIME="$(date --iso-8601=seconds)"
 sudo systemctl enable --now erpnext-redis
 sleep 2
-sudo systemctl enable --now erpnext erpnext-worker erpnext-scheduler
+sudo systemctl enable --now erpnext erpnext-worker erpnext-scheduler erpnext-socketio erpnext-flow-server
 sleep 30
 if sudo systemctl is-active --quiet erpnext-redis; then
   ok "خدمة redis شغالة (11000 و13000)"

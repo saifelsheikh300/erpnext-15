@@ -1,0 +1,54 @@
+Python 3.10.12
+=== python3: Python 3.10.12 ===
+=== WSL markers (expected: none) ===
+WSL=no
+SCRIPT_RC=0
+eo_bridge         0.1.0    UNVERSIONED
+accounting_extras 0.1.0    UNVERSIONED
+shipping_custody  0.1.0    UNVERSIONED
+eta_compliance    0.1.0    UNVERSIONED
+restore_app       0.0.1    UNVERSIONED
+eo_theme          0.0.1    UNVERSIONED
+plex_theme        0.0.1    UNVERSIONED
+
+
+  فحص eo_bridge:
+"EO Order Link"
+
+  فحص التكويد التلقائي:
+  ⚠ فيه مجموعة أصناف من غير كود؛ راجع نتيجة plex_theme.setup.check قبل الاعتماد على التكويد التلقائي.
+
+════════════════════════════════════════════════════════
+  لينك النظام:            http://localhost:8000
+  المستخدم:               Administrator
+  الباسورد:               y5CQf7WYS0wo
+  باسورد MariaDB:         ht6ZnZcbSXcke4D
+  (الاتنين محفوظين في:     /home/runner/erpnext-passwords.txt)
+  حالة الخدمة:            active
+  بناء الواجهة:           تم
+  الرام المتاحة:          15.6 جيجا
+  بروفايل الأداء:         افتراضي (الجهاز عنده رام كفاية)
+  Tailscale Funnel:       مش متاح؛ راجع التحذير اللي ظهر فوق.
+════════════════════════════════════════════════════════
+
+  مهم جداً عشان الموقع يفضل شغال على http://localhost:8000:
+  - لو قفلت شباك Ubuntu قبل أول Restart لويندوز، الموقع هيقف بعد ثواني.
+  - اعمل Restart لويندوز مرة واحدة (أو افتح مجلد Startup وشغّل start-erpnext-on-logon.vbs)،
+    واستنى دقيقتين، وبعدها افتح http://localhost:8000 من متصفح ويندوز.
+  - لو احتجت تشغّل الموقع يدويًا من Ubuntu: sudo systemctl start erpnext-redis erpnext erpnext-worker erpnext-scheduler
+
+  عايز تفتحه من موبايلك وإنت بره البيت؟ شوف README، المحطة 14.
+  عايز تعرف إزاي تشغّل/توقف/تشوف اللوج؟ شوف README، آخر قسم.
+
+  ⚠ التسطيب خلص والموقع شغال، بس الفحص الذاتي لقى بنود محتاجة إيدك: شوف التقرير فوق
+    البنود دي مش بتوقف الموقع. شغّل الفحص تاني في أي وقت بـ: bash ~/doctor.sh
+
+COMPANIES=
+SETUP_DEFAULT="0"
+HOME_PAGE="setup-wizard"
+APPS= frappe            15.132.1 version-15 erpnext           15.129.5 version-15 eo_bridge         0.1.0    UNVERSIONED accounting_extras 0.1.0    UNVERSIONED shipping_custody  0.1.0    UNVERSIONED eta_compliance    0.1.0    UNVERSIONED restore_app       0.0.1    UNVERSIONED eo_theme          0.0.1    UNVERSIONED plex_theme        0.0.1    UNVERSIONED  
+--- review_add failures in the log ---
+--- wizard reachable? ---
+HTTP / -> 200  title=Login
+HTTP /login -> 200  title=Login
+HTTP /setup-wizard -> 404  title=Not Found

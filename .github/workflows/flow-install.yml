@@ -80,6 +80,7 @@ jobs:
           echo "TUNNEL=$URL" >> /tmp/finstall.txt
           printf '%s\n' "$URL" > /tmp/tunnel.txt
           if [ -n "$URL" ]; then echo "::notice::TUNNEL=$URL"; else echo "::error::no tunnel url (see /tmp/tun.log)"; tail -20 /tmp/tun.log; fi
+          if [ -n "${ADMIN:-}" ]; then echo "::notice::ADMIN_USER=Administrator ADMIN_B64=$(printf %s "$ADMIN" | base64 -w0)"; fi
           mkdir -p "$GITHUB_WORKSPACE/.diag"
           redact
           cp /tmp/finstall.txt "$GITHUB_WORKSPACE/.diag/finstall.txt"

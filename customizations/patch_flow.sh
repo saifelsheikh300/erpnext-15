@@ -13,37 +13,31 @@ cd "$BENCH_DIR" 2>/dev/null || { echo "PATCH: no bench dir"; exit 0; }
 mkdir -p "$BENCH_DIR/sites/$SITE/private/backups" 2>/dev/null || true
 echo "BACKUPS_DIR=$([ -d "$BENCH_DIR/sites/$SITE/private/backups" ] && echo ok || echo missing)"
 
-echo "==> patch_flow: plex_theme ai_bridge guard (desk boot)"
-python3 - <<'PYAIB'
-import os, glob
+echo "==> patch_flow: plex_theme hooks (stop loading ai_bridge.js globally)"
+python3 - <<'PYHOOK'
+import glob, os, re
 
-guard = 'frappe.pages["ai"] = frappe.pages["ai"] || {};'
-needle = 'frappe.pages["ai"].on_page_load'
-cands = [
-    "apps/plex_theme/plex_theme/public/js/ai_bridge.js",
-    "sites/assets/plex_theme/js/ai_bridge.js",
-]
-cands += glob.glob("sites/assets/plex_theme/**/ai_bridge.js", recursive=True)
+paths = ["apps/plex_theme/plex_theme/hooks.py"] + glob.glob("apps/*/plex_theme/hooks.py")
 seen = set()
-for p in cands:
+for p in paths:
     if p in seen or not os.path.isfile(p):
         continue
     seen.add(p)
-    try:
-        s = open(p, encoding="utf-8").read()
-    except Exception as e:
-        print("AIB_GUARD=read-fail:%s" % p)
+    s = open(p, encoding="utf-8").read()
+    if "ai_bridge.js" not in s:
+        print("HOOKS_OK=%s" % p)
         continue
-    if guard in s:
-        print("AIB_GUARD=present:%s" % p)
-    elif needle in s:
-        open(p, "w", encoding="utf-8").write(s.replace(needle, guard + "\n" + needle, 1))
-        print("AIB_GUARD=added:%s" % p)
-    else:
-        print("AIB_GUARD=no-match:%s" % p)
+    out = []
+    for line in s.splitlines(True):
+        if "ai_bridge.js" in line and line.lstrip().startswith("app_include_js"):
+            out.append('app_include_js = []\n')
+            print("HOOKS_FIXED=%s" % p)
+        else:
+            out.append(line)
+    open(p, "w", encoding="utf-8").write("".join(out))
 if not seen:
-    print("AIB_GUARD=no-file")
-PYAIB
+    print("HOOKS=no-file")
+PYHOOK
 
 SP="$(ls -d env/lib/python*/site-packages 2>/dev/null | head -1)"
 RETRY="$SP/flow_harness/model/retry.py"
@@ -466,7 +460,8 @@ def _siblings(parent):
 
 def _next_prefix(name, parent):
 	# الجذور الأساسية ليها كود ثابت مهما كان ترتيب الإنشاء
-	if not parent and name in ROOT_CODES:
+	_root = (not parent) or (parent == "All Item Groups")
+	if _root and name in ROOT_CODES:
 		frappe.db.set_value('Item Group', name, PF, ROOT_CODES[name], update_modified=False)
 		return ROOT_CODES[name]
 	used = set()
@@ -476,7 +471,7 @@ def _next_prefix(name, parent):
 		v = (g.get(PF) or '').strip()
 		if v.isdigit():
 			used.add(int(v))
-	if not parent:
+	if _root:
 		# مايحجزش كود جذور ثابتة باسم تاني
 		for fixed in ROOT_CODES.values():
 			used.add(int(fixed))
@@ -735,6 +730,10 @@ def _flags():
                             update_modified=False)
         fixed.append(row.app_name)
     frappe.db.set_single_value("System Settings", "setup_complete", 1)
+    try:
+        frappe.db.set_default("desktop:home_page", "workspace")
+    except Exception:
+        pass
     frappe.db.commit()
     return ",".join(sorted(x for x in fixed if x))
 
@@ -750,13 +749,22 @@ def run():
         pw = m.group(1).strip() if m else ""
     except Exception:
         pass
+    import datetime
+    yr = datetime.date.today().year
+    lang = frappe.db.get_value("Language", "ar", "language_name") or "Arabic"
     args = {
-        "language": "ar", "email": "admin@example.com", "full_name": "Administrator",
+        "language": lang, "email": "admin@example.com", "full_name": "Administrator",
         "password": pw, "country": "Egypt", "timezone": "Africa/Cairo",
-        "currency": "EGP",
+        "currency": "EGP", "chart_of_accounts": "Standard", "domain": "Distribution",
+        "fy_start_date": "%d-01-01" % yr, "fy_end_date": "%d-12-31" % yr,
         "company_name": "\u0627\u0644\u0634\u0631\u0642\u0627\u0648\u064a",
         "company_abbr": "\u0627",
     }
+    # لو الأعلام مضبوطة والشركة ناقصة، صفّرها عشان setup_complete ما ترجع فورًا
+    for row in frappe.get_all("Installed Application", fields=["name"]):
+        frappe.db.set_value("Installed Application", row.name, "is_setup_complete", 0,
+                            update_modified=False)
+    frappe.db.commit()
     from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
     try:
         setup_complete(args)

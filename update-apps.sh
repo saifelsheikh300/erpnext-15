@@ -8,7 +8,10 @@ BENCH_DIR="${BENCH_DIR:-$HOME/frappe/frappe-bench}"
 SITE="${SITE:-site1.local}"
 REPO="${REPO:-saifelsheikh300/erpnext-15}"
 BRANCH="${BRANCH:-flow-realtime-v2}"
-APPS="eo_bridge restore-app eo_theme"
+# صيغة كل عنصر: <اسم المجلد في الريبو>:<اسم التطبيق في bench>
+# restore-app مجلده فيه شرطة لكن اسم التطبيق restore_app — لو اتحط بالشرطة،
+# bench بيتعامل معاه كـmodule اسمه restore-app ويفشل بـModuleNotFoundError.
+APPS="eo_bridge:eo_bridge restore-app:restore_app eo_theme:eo_theme"
 SOCKET_UNIT="/etc/systemd/system/erpnext-socketio.service"
 FLOW_UNIT="/etc/systemd/system/erpnext-flow-server.service"
 
@@ -63,9 +66,11 @@ if curl -fsSL --retry 3 --max-time 600 -o "$ZIP" "$URL"; then
   if python3 -m zipfile -e "$ZIP" "$TMP/src" >/dev/null 2>&1; then
     ROOT="$(find "$TMP/src" -maxdepth 1 -mindepth 1 -type d | head -1)"
     if [ -n "${ROOT:-}" ]; then
-      for app in $APPS; do
-        src="$ROOT/$app"
-        if [ ! -d "$src" ]; then warn "$app مش موجود في الفرع — هسيبه زي ما هو"; continue; fi
+      for pair in $APPS; do
+        srcname="${pair%%:*}"
+        app="${pair##*:}"
+        src="$ROOT/$srcname"
+        if [ ! -d "$src" ]; then warn "$srcname مش موجود في الفرع — هسيبه زي ما هو"; continue; fi
         if [ -d "apps/$app" ]; then
           rm -rf "apps/$app.new"
           cp -r "$src" "apps/$app.new"
@@ -77,6 +82,11 @@ if curl -fsSL --retry 3 --max-time 600 -o "$ZIP" "$URL"; then
         else
           cp -r "$src" "apps/$app"
           ok "$app اتحط في apps/ (كان مش موجود)"
+        fi
+        # لو فيه مجلد قديم بالاسم الغلط (restore-app) بنشيله عشان ميتعارضش
+        if [ "$app" != "$srcname" ] && [ -d "apps/$srcname" ]; then
+          rm -rf "apps/$srcname"
+          warn "اتشال مجلد قديم بالاسم الغلط: apps/$srcname"
         fi
       done
     else
@@ -90,9 +100,40 @@ else
 fi
 rm -rf "$TMP"
 
-for app in $APPS; do
+for pair in $APPS; do
+  app="${pair##*:}"
   if [ -d "apps/$app" ] && ! grep -qxF "$app" sites/apps.txt 2>/dev/null; then
     echo "$app" >> sites/apps.txt
+  fi
+done
+# التطبيقات لازم تتركب في env (editable) قبل install-app، وإلا bench مبيشوفش الـmodule
+for pair in $APPS; do
+  app="${pair##*:}"
+  [ -d "apps/$app" ] || continue
+  if [ -f "apps/$app/pyproject.toml" ] || [ -f "apps/$app/setup.py" ]; then
+    if uv pip install -e "apps/$app" --python env/bin/python > /tmp/update-apps-pip-$app.log 2>&1; then
+      ok "$app اتركب في env (editable)"
+    else
+      warn "pip install -e $app فشل (/tmp/update-apps-pip-$app.log)"
+      tail -8 "/tmp/update-apps-pip-$app.log" | sed 's/^/    /'
+    fi
+  fi
+done
+
+# أي تطبيق في apps/ مش متسطب على السايت لازم install-app
+INSTALLED_APPS="$(bench --site "$SITE" list-apps 2>/dev/null | awk '{print $1}')"
+for pair in $APPS; do
+  app="${pair##*:}"
+  [ -d "apps/$app" ] || continue
+  if printf '%s\n' "$INSTALLED_APPS" | grep -qx "$app"; then
+    ok "$app متسطب على السايت"
+  else
+    if bench --site "$SITE" install-app "$app" > /tmp/update-apps-install-$app.log 2>&1; then
+      ok "$app اتسطب على السايت"
+    else
+      warn "install-app $app فشل (/tmp/update-apps-install-$app.log)"
+      tail -10 "/tmp/update-apps-install-$app.log" | sed 's/^/    /'
+    fi
   fi
 done
 
@@ -134,7 +175,8 @@ if command -v systemctl >/dev/null 2>&1 && [ "$(ps -p 1 -o comm= 2>/dev/null || 
   write_unit "$SOCKET_UNIT" "ERPNext realtime (socket.io)" "node socketio.js" "$BENCH_DIR/apps/frappe" 5
   # flow-server: بنشغّله بـstart وبنراقبه كل 30 ثانية — بيشتغل مع أي إصدار bench
   # (سواء فيه serve أو لأ)، وRestart=always بيعيده لو العملية نفسها وقعت.
-  FLOW_CMD="bench flow-server start; while true; do sleep 30; bench flow-server status >/dev/null 2>&1 || bench flow-server start >/dev/null 2>&1 || true; done"
+  # بنجرّب كل الصيغ المعروفة، وبنسجّل كل محاولة في logs/flow-server-unit.log عشان نعرف ليه فشلت.
+  FLOW_CMD="LOG=$BENCH_DIR/logs/flow-server-unit.log; mkdir -p \$BENCH_DIR/logs; { echo \"[unit] \$(date -Is) start\"; bench flow-server start || bench flow-server serve || bench flow-server; } >> \$LOG 2>&1; while true; do sleep 30; if ! bench flow-server status >> \$LOG 2>&1; then { echo \"[unit] \$(date -Is) restart\"; bench flow-server start || bench flow-server serve || bench flow-server; } >> \$LOG 2>&1; fi; done"
   write_unit "$FLOW_UNIT" "ERPNext Flow AI server" "$FLOW_CMD" "$BENCH_DIR" 10
   sudo systemctl daemon-reload
   sudo systemctl enable --now erpnext-socketio >/dev/null 2>&1 || warn "تفعيل erpnext-socketio رجّع تحذير"

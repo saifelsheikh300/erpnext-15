@@ -15,6 +15,9 @@ on:
       restore_src_file:
         description: "Optional: backup file name to restore (e.g. 20261228_105534-site1_local-database.sql.gz)"
         default: ""
+      test_admin_password:
+        description: "Optional: fixed admin password for a throwaway test site (empty = random)"
+        default: ""
       skip_setup_complete:
         description: "1 = leave the site un-set-up so the setup wizard shows (no setup_complete default written)"
         default: "0"
@@ -30,9 +33,10 @@ jobs:
       - name: run the real installer, one command, nothing else
         env:
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          TEST_ADMIN_PASSWORD: ${{ inputs.test_admin_password }}
         run: |
           set +e
-          ADMIN="${ADMIN_PASSWORD:-$(openssl rand -hex 16)}"; echo "::add-mask::$ADMIN"
+          ADMIN="${TEST_ADMIN_PASSWORD:-${ADMIN_PASSWORD:-$(openssl rand -hex 16)}}"; echo "::add-mask::$ADMIN"
           printf 'DBPASS=%s\nADMINPASS=%s\n' "$(openssl rand -hex 12)" "$ADMIN" > $HOME/erpnext-passwords.txt
           bash install-bench-ubuntu.sh > /tmp/inst.log 2>&1
           echo "INSTALL_RC=$?" > /tmp/finstall.txt

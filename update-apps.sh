@@ -168,7 +168,7 @@ User=$USER
 Environment=HOME=$HOME
 Environment=PATH=$BENCH_PATH
 WorkingDirectory=$4
-ExecStart=/bin/bash -lc "exec $3"
+ExecStart=/bin/bash -lc "$3"
 Restart=always
 RestartSec=$5
 
@@ -178,7 +178,9 @@ UNIT
 }
 
 if command -v systemctl >/dev/null 2>&1 && [ "$(ps -p 1 -o comm= 2>/dev/null || true)" = "systemd" ]; then
-  write_unit "$SOCKET_UNIT" "ERPNext realtime (socket.io)" "node socketio.js" "$BENCH_DIR/apps/frappe" 5
+  # socketio_port لازم يكون متسجل، وإلا الـrealtime بيسمع على منفذ عشوائي والعميل بيروح لـ9000.
+  bench set-config -g socketio_port 9000 >/dev/null 2>&1 && ok "socketio_port=9000 في common_site_config" || warn "مقدرتش أضبط socketio_port"
+  write_unit "$SOCKET_UNIT" "ERPNext realtime (socket.io)" "cd $BENCH_DIR/apps/frappe && exec node socketio.js" "$BENCH_DIR/apps/frappe" 5
   # flow-server: بنشغّله بـstart وبنراقبه كل 30 ثانية — بيشتغل مع أي إصدار bench
   # (سواء فيه serve أو لأ)، وRestart=always بيعيده لو العملية نفسها وقعت.
   # بنجرّب كل الصيغ المعروفة، وبنسجّل كل محاولة في logs/flow-server-unit.log عشان نعرف ليه فشلت.

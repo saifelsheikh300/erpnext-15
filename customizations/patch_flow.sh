@@ -304,6 +304,21 @@ if m:
 else:
     print('PATCH: live-update error fn not found')
 
+# Live updates fallback: with no event for 4s, re-fetch the log (resync) so the panel
+# still shows the reply when socket events are missed.
+old_next = ('next(){return this.queue.length?Promise.resolve(this.queue.shift()):'
+            'this.closed?Promise.resolve(null):new Promise(e=>this.waiting=e)}')
+new_next = ('next(){if(this.queue.length)return Promise.resolve(this.queue.shift());'
+            'if(this.closed)return Promise.resolve(null);return new Promise(e=>{this.waiting=e,'
+            'setTimeout(()=>{this.waiting===e&&(this.waiting=null,e({kind:"resync"}))},4000)})}')
+if old_next in s:
+    s = s.replace(old_next, new_next)
+    print('PATCH: live-update poll')
+elif 'kind:"resync"}' in s:
+    print('PATCH: live-update poll already patched')
+else:
+    print('PATCH: live-update poll pattern not found')
+
 open(p, 'w', encoding='utf-8').write(s)
 PYB
 else

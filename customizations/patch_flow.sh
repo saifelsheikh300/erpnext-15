@@ -776,6 +776,21 @@ def run():
     detail = " ".join("%s(%s)" % (c.item_code, c.item_group) for c in codes)
     return "ITEMS_SEEDED=%s total=%s CODES=%s" % (made, frappe.db.count("Item"), detail)
 PYITEMS
+cat > apps/frappe/frappe/flow_seed_uom.py <<'PYUOM'
+import frappe
+
+
+def run():
+    made = []
+    for name in ["خدمة"]:
+        if not frappe.db.exists("UOM", name):
+            frappe.get_doc({"doctype": "UOM", "uom_name": name, "must_be_whole_number": 1}).insert(ignore_permissions=True)
+            made.append(name)
+    frappe.db.commit()
+    return "UOM_SEEDED=" + ",".join(made)
+PYUOM
+bench --site "$SITE" execute frappe.flow_seed_uom.run 2>&1 | tail -2
+
 if [ "${SEED_DEMO_ITEMS:-1}" = "1" ]; then
   bench --site "$SITE" execute frappe.flow_seed_items.run 2>&1 | tail -3
 else

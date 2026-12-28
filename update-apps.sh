@@ -105,6 +105,42 @@ if [ -f sites/apps.txt ] && grep -qxF "restore-app" sites/apps.txt 2>/dev/null; 
   grep -vxF "restore-app" sites/apps.txt > /tmp/apps.txt.clean && mv /tmp/apps.txt.clean sites/apps.txt
   warn "اتشال السطر الغلط restore-app من sites/apps.txt"
 fi
+
+# لو المجلد نفسه بالاسم الغلط (بشرطة) بننقله للاسم الصح قبل أي حاجة
+if [ -d apps/restore-app ] && [ ! -d apps/restore_app ]; then
+  mv apps/restore-app apps/restore_app && warn "اتنقل مجلد apps/restore-app لـapps/restore_app"
+fi
+
+# تطبيع sites/apps.txt: أي اسم فيه شرطة أو مجلد مش موجود بيوقّع bench كله بـModuleNotFoundError
+if [ -f sites/apps.txt ]; then
+  _clean=/tmp/apps.txt.norm
+  : > "$_clean"
+  while IFS= read -r _l || [ -n "$_l" ]; do
+    _l="$(printf '%s' "$_l" | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+    [ -n "$_l" ] || continue
+    _mapped="$_l"
+    case "$_l" in restore-app) _mapped="restore_app" ;; esac
+    case "$_mapped" in *-*) warn "اتخطّى اسم تطبيق فيه شرطة: $_l"; continue ;; esac
+    [ -d "apps/$_mapped" ] || { warn "اتخطّى اسم مش موجود في apps/: $_l"; continue; }
+    grep -qxF "$_mapped" "$_clean" 2>/dev/null || printf '%s\n' "$_mapped" >> "$_clean"
+  done < sites/apps.txt
+  for _d in apps/*/; do
+    [ -d "$_d" ] || continue
+    _n="$(basename "$_d")"
+    case "$_n" in __pycache__|.*) continue ;; esac
+    case "$_n" in *-*) continue ;; esac
+    [ -f "apps/$_n/$_n/hooks.py" ] || continue
+    grep -qxF "$_n" "$_clean" 2>/dev/null || printf '%s\n' "$_n" >> "$_clean"
+  done
+  if ! cmp -s sites/apps.txt "$_clean"; then
+    cp sites/apps.txt "/tmp/apps.txt.bak.$$" 2>/dev/null || true
+    mv "$_clean" sites/apps.txt
+    warn "اتصلّح sites/apps.txt (نسخة احتياطية في /tmp/apps.txt.bak.$$)"
+  else
+    rm -f "$_clean"
+  fi
+  ok "apps.txt: $(tr '\n' ' ' < sites/apps.txt)"
+fi
 for pair in $APPS; do
   app="${pair##*:}"
   if [ -d "apps/$app" ] && ! grep -qxF "$app" sites/apps.txt 2>/dev/null; then

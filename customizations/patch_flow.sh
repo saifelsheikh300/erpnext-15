@@ -671,10 +671,35 @@ if false; then
   [ -f /tmp/restore_test.txt ] && tail -20 /tmp/restore_test.txt
 fi
 
-echo "==> patch_flow: mark setup complete (no wizard for the admin)"
+echo "==> patch_flow: setup complete (v15 reads the flag on Installed Application, not System Settings)"
 bench --site "$SITE" execute frappe.db.set_single_value --args '["System Settings","setup_complete",1]' > /tmp/patch_setup.log 2>&1 || true
 bench --site "$SITE" execute frappe.db.commit >> /tmp/patch_setup.log 2>&1 || true
-echo "SETUP_COMPLETE=$(bench --site "$SITE" execute frappe.db.get_single_value --args '["System Settings","setup_complete"]' 2>/dev/null | tail -1 | tr -d '[:space:]')" >> /tmp/patch_setup.log
+python3 - <<'PYWIZ' > /tmp/wiz.json
+import json, os, re
+pw = ""
+try:
+    txt = open(os.path.expanduser("~/erpnext-passwords.txt")).read()
+    m = re.search(r"^ADMINPASS=(.*)$", txt, re.M)
+    pw = m.group(1).strip() if m else ""
+except Exception:
+    pass
+print(json.dumps({
+    "language": "ar", "email": "admin@example.com", "full_name": "Administrator",
+    "password": pw, "country": "Egypt", "timezone": "Africa/Cairo", "currency": "EGP",
+    "company_name": "\u0627\u0644\u0634\u0631\u0642\u0627\u0648\u064a",
+    "company_abbr": "\u0627",
+}, ensure_ascii=False))
+PYWIZ
+CO=$(bench --site "$SITE" execute frappe.client.get_count --args '["Company"]' 2>/dev/null | tail -1 | tr -d '[:space:]')
+if [ "${CO:-0}" = "0" ]; then
+  bench --site "$SITE" execute frappe.desk.page.setup_wizard.setup_wizard.setup_complete --kwargs "$(cat /tmp/wiz.json)" >> /tmp/patch_setup.log 2>&1 || true
+  echo "SETUP_WIZARD companies=$(bench --site "$SITE" execute frappe.client.get_count --args '["Company"]' 2>/dev/null | tail -1 | tr -d '[:space:]')"
+fi
+bench --site "$SITE" execute frappe.db.sql --args '["update `tabInstalled Application` set is_setup_complete=1 where app_name in (\"frappe\",\"erpnext\")"]' >> /tmp/patch_setup.log 2>&1 || true
+bench --site "$SITE" execute frappe.db.commit >> /tmp/patch_setup.log 2>&1 || true
+bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
+echo "SETUP_COMPLETE=$(bench --site "$SITE" execute frappe.db.get_single_value --args '["System Settings","setup_complete"]' 2>/dev/null | tail -1 | tr -d '[:space:]')"
+echo "SETUP_APPS=$(bench --site "$SITE" execute frappe.client.get_list --args '["Installed Application",{"fields":["app_name","is_setup_complete"]}]' 2>/dev/null | tail -1)"
 tail -2 /tmp/patch_setup.log
 
 echo "==> patch_flow: default approval mode = Auto-approve (agent acts, no gate)"

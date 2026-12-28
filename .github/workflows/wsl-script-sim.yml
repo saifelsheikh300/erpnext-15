@@ -59,6 +59,8 @@ jobs:
           git config user.email "saifelsheikh300@users.noreply.github.com"
           mkdir -p .diag
           sed -i -E 's#(ADMINPASS|DBPASS)=.*#\1=***#' /tmp/wslsim.txt
+          sed -i -E 's#(الباسورد|باسورد MariaDB|Password|password)([[:space:]]*:).*#\1\2 ***#' /tmp/wslsim.txt
+          sed -i -E 's#[A-Za-z0-9+/=_-]{20,}#***#g' /tmp/wslsim.txt
           cp /tmp/wslsim.txt .diag/wslsim.txt
           git add -A
           git commit -q -m "ci: wsl sim diag" || true

@@ -237,6 +237,7 @@ def remove_demo():
 
 def run(mode="create"):
     main(mode)
+    return "DEMO_DONE"
 
 
 def main(mode="create"):
@@ -264,7 +265,7 @@ if [ ! -d "$BENCH_DIR/apps/eo_bridge/eo_bridge" ]; then
   exit 1
 fi
 cp "$PY" "$TARGET"
-OUT="$(bench --site "$SITE" execute eo_bridge.demo_data.run --kwargs "{\"mode\": \"$MODE\"}" 2>&1)"
+OUT="$(printf 'import eo_bridge.demo_data as d\nprint(d.run("%s"))\n' "$MODE" | bench --site "$SITE" console 2>&1)"
 RC=$?
 printf '%s\n' "$OUT" | tail -40
 if [ $RC -ne 0 ]; then

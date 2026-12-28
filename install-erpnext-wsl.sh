@@ -18,6 +18,8 @@ fi
 
 set -Eeuo pipefail
 
+INSTALLER_TAG="bench-fix-2026-12-28"   # بيتطبع في أول السكربت — عشان تعرف إنك على النسخة الصح
+
 # ------------------------------------------------------- غير تفاعلي
 # apt في سكربت آلي بيقف مستني إجابة على أسئلة debconf (زي keyboard-configuration
 # وtzdata) لو مش متقفل. السطور دي بتقفل كل الأسئلة قبل أي apt.
@@ -18436,6 +18438,7 @@ download_zip() { # $1 = url ; $2 = out
 # ------------------------------------------------------- 0) فحص الجهاز
 STAGE="0/$TOTAL  فحص الجهاز"
 say "0/$TOTAL  فحص الجهاز"
+echo "  إصدار المثبت: $INSTALLER_TAG  (python 3.10-3.12 + إيجاد bench في كل الأماكن)"
 
 if [ "$(id -u)" -eq 0 ]; then
   echo "متشغّلش السكربت بـ sudo أو كـ root. شغّله بمستخدمك العادي وهو هيطلب الباسورد لوحده."
@@ -18869,38 +18872,82 @@ export PATH="$BENCH_BIN:$PATH"
 ok "uv $(uv --version)"
 
 PYFLAG=""
-if ! python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
-  warn "python3 أقدم من 3.11 (طبيعي على Ubuntu 22.04)، هجيب Python 3.12 بـ uv"
-  uv python install 3.12 --default >/dev/null 2>&1 || uv python install 3.12 >/dev/null 2>&1 || warn "uv python install 3.12 فشل — هنكمّل بـpython3 الافتراضي"
-  PYBIN="$(uv python find 3.12 2>/dev/null || true)"
-  if [ -n "$PYBIN" ]; then PYFLAG="--python $PYBIN"; else warn "مش لاقي python 3.12 بعد التثبيت، هنكمّل بـ python3 الافتراضي"; fi
+# frappe v15 مدعوم على python 3.10–3.12 بس. لو الافتراضي أحدث (زي 3.14) بنجيب 3.12
+# بـuv ونمرّره لـbench init، وإلا bench init هيفشل وإحنا مش عارفين السبب.
+PY_OK='import sys; raise SystemExit(0 if (3, 10) <= sys.version_info[:2] <= (3, 12) else 1)'
+if python3 -c "$PY_OK" 2>/dev/null; then
+  ok "python3 $(python3 -V 2>&1 | cut -d' ' -f2) مناسب لـfrappe v15"
 else
-  ok "python3 $(python3 -V 2>&1 | cut -d' ' -f2)"
+  warn "python3 الحالي ($(python3 -V 2>&1 | cut -d' ' -f2)) مش مناسب — frappe v15 بيحتاج 3.10–3.12. هجيب 3.12 بـuv."
+  uv python install 3.12 || warn "uv python install 3.12 فشل"
+  PYBIN="$(uv python find 3.12 2>/dev/null || true)"
+  if [ -n "$PYBIN" ] && "$PYBIN" -c "$PY_OK" 2>/dev/null; then
+    PYFLAG="--python $PYBIN"
+    ok "bench init هيستخدم $PYBIN"
+  else
+    warn "مش لاقي python 3.12 بعد التثبيت — هنكمّل بـpython3 الافتراضي، وbench init غالبًا هيفشل."
+  fi
 fi
 
+BENCH_PY_FLAG=""
+if [ -n "${PYBIN:-}" ]; then BENCH_PY_FLAG="--python $PYBIN"; fi
+# bench CLI نفسه: لو الtool متثبت بس الـshim مش موجود، أو الtool على python غلط،
+# بنعيد التثبيت بـ--force على 3.12. ده بيصلّح الحالتين مرة واحدة.
 if ! command -v bench >/dev/null 2>&1; then
-  info "بثبّت bench بـ uv tool install frappe-bench"
-  if ! uv tool install frappe-bench > /tmp/uv-bench.log 2>&1; then
-    warn "uv tool install frappe-bench فشل — هحاول تاني مع --force"
-    uv tool install --force frappe-bench >> /tmp/uv-bench.log 2>&1 || true
+  info "بثبّت bench بـ uv tool install frappe-bench ${BENCH_PY_FLAG}"
+  if ! uv tool install $BENCH_PY_FLAG frappe-bench > /tmp/uv-bench.log 2>&1; then
+    warn "uv tool install frappe-bench فشل — هنحاول تاني مع --force"
+    uv tool install --force $BENCH_PY_FLAG frappe-bench >> /tmp/uv-bench.log 2>&1 || true
   fi
 fi
 if ! command -v bench >/dev/null 2>&1; then
-  _found_bench="$(find "$HOME/.local" "$HOME/.cargo" -maxdepth 4 -name bench -type f -perm -u+x 2>/dev/null | head -1)"
-  if [ -n "$_found_bench" ]; then
-    mkdir -p "$BENCH_BIN"
-    ln -sf "$_found_bench" "$BENCH_BIN/bench" 2>/dev/null || true
-    sudo ln -sf "$_found_bench" /usr/local/bin/bench 2>/dev/null || true
-    ok "لقيت bench في $_found_bench وعملتله سيملينك"
+  if uv tool list 2>/dev/null | grep -q '^frappe-bench'; then
+    warn "uv شايف frappe-bench لكن الـshim مش في PATH — بعيد التثبيت بـ--force ${BENCH_PY_FLAG}"
+    uv tool install --force $BENCH_PY_FLAG frappe-bench >> /tmp/uv-bench.log 2>&1 || true
+  fi
+fi
+# uv مش دايمًا بيحط الـshim في $BENCH_BIN: ممكن يكون في uv tool dir أو في tools/<name>/bin.
+link_bench() { # $1 = مسار bench الحقيقي
+  [ -n "${1:-}" ] || return 0
+  mkdir -p "$BENCH_BIN" 2>/dev/null || true
+  ln -sf "$1" "$BENCH_BIN/bench" 2>/dev/null || true
+  sudo ln -sf "$1" /usr/local/bin/bench 2>/dev/null || true
+  ok "bench اتظبط على $1"
+}
+if ! command -v bench >/dev/null 2>&1; then
+  _uvbin="$(uv tool dir --bin 2>/dev/null || true)"
+  if [ -n "$_uvbin" ] && [ -x "$_uvbin/bench" ]; then link_bench "$_uvbin/bench"; fi
+fi
+if ! command -v bench >/dev/null 2>&1; then
+  _found_bench="$(find "$HOME/.local" "$HOME/.cargo" -maxdepth 6 -name bench -type f -perm -u+x 2>/dev/null | head -1)"
+  if [ -n "$_found_bench" ]; then link_bench "$_found_bench"; fi
+fi
+if ! command -v bench >/dev/null 2>&1; then
+  if sudo -n test -e /root/.local/bin/bench 2>/dev/null; then
+    warn "فيه bench تحت root من محاولة قديمة — هعيد تثبيته لـ$USER عشان يشتغل من غير sudo"
+    uv tool install --force $BENCH_PY_FLAG frappe-bench >> /tmp/uv-bench.log 2>&1 || true
+    _uvbin="$(uv tool dir --bin 2>/dev/null || true)"
+    if [ -n "$_uvbin" ] && [ -x "$_uvbin/bench" ]; then link_bench "$_uvbin/bench"; fi
   fi
 fi
 if ! command -v bench >/dev/null 2>&1; then
   echo
   echo "  ❌ bench مش متاح أصلاً بعد محاولة التثبيت."
-  echo "     آخر اللوج (/tmp/uv-bench.log):"
+  echo "     ده اللي حصل في آخر اللوج (/tmp/uv-bench.log):"
   tail -12 /tmp/uv-bench.log 2>/dev/null
+  echo "     المسارات اللي دوّرت فيها: $BENCH_BIN و$(uv tool dir --bin 2>/dev/null || echo 'uv tool dir') و~/.local و~/.cargo و/root/.local"
   echo "     جرّب:  uv tool install --force frappe-bench  وبعدها  export PATH=\"$HOME/.local/bin:\$PATH\"  وبعدها شغّل السكربت تاني."
   exit 1
+fi
+# لو bench نفسه شغال على python غير 3.12، بنعيد تثبيته على 3.12
+if [ -n "${PYBIN:-}" ]; then
+  _bench_py="$(sed -n '1s|^#!||p' "$(command -v bench)" 2>/dev/null | awk '{print $1}')"
+  if [ -n "$_bench_py" ] && [ "$_bench_py" != "$PYBIN" ]; then
+    warn "bench شغال على $_bench_py مش $PYBIN — بعيد تثبيته على 3.12"
+    uv tool install --force --python "$PYBIN" frappe-bench >> /tmp/uv-bench.log 2>&1 || true
+    _uvbin="$(uv tool dir --bin 2>/dev/null || true)"
+    if [ -n "$_uvbin" ] && [ -x "$_uvbin/bench" ]; then link_bench "$_uvbin/bench"; fi
+  fi
 fi
 touch "$HOME/.bashrc"
 PATH_LINE='export PATH="'$BENCH_BIN':$PATH"'

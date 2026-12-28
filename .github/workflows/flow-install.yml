@@ -72,20 +72,26 @@ jobs:
             && echo "SETUP_DEFAULT=$(bench --site site1.local execute frappe.db.get_default --args '["setup_complete"]' 2>/dev/null | tail -1)" ) >> /tmp/finstall.txt 2>&1
       - name: restore proof (backup -> change -> restore, with numbers)
         if: ${{ inputs.restore_proof == '1' }}
+        env:
+          TP: ${{ inputs.test_admin_password }}
         run: |
           set +e
           B=$HOME/frappe/frappe-bench
           cd $B
           S=site1.local
-          cnt() { bench --site $S execute frappe.db.count --args "['$1']" 2>/dev/null | tail -1 | tr -d '[:space:]'; }
-          snap() { echo "$1 items=$(cnt Item) customers=$(cnt Customer) suppliers=$(cnt Supplier) invoices=$(cnt 'Sales Invoice') companies=$(cnt Company) users=$(cnt User)"; }
+          H=http://localhost:8000
+          PW="${TP:-TestSite-2026-ok}"
+          curl -sS -c /tmp/rp_ck -X POST "$H/api/method/login" -d "usr=Administrator&pwd=$PW" > /tmp/rp_login.log 2>&1
+          echo "RP_LOGIN=$(head -c 120 /tmp/rp_login.log)" >> /tmp/finstall.txt
+          cnt() { curl -sS -b /tmp/rp_ck "$H/api/resource/$1?limit_page_length=0&fields=%5B%22name%22%5D" | jq -r 'if .data then (.data|length) else "ERR" end'; }
+          snap() { echo "$1 items=$(cnt Item) customers=$(cnt Customer) suppliers=$(cnt Supplier) invoices=$(cnt 'Sales%20Invoice') companies=$(cnt Company)"; }
           snap RP_BEFORE >> /tmp/finstall.txt
           bench --site $S backup --with-files > /tmp/rp_backup.log 2>&1
           echo "RP_BACKUP rc=$?" >> /tmp/finstall.txt
           BK=$(ls -t sites/$S/private/backups/*-database.sql.gz 2>/dev/null | head -1)
           echo "RP_BACKUP_FILE=$BK" >> /tmp/finstall.txt
-          bench --site $S execute frappe.client.insert --args '{"doc":{"doctype":"Item","item_code":"RP-PROOF-1","item_name":"RP-PROOF-1","item_group":"Products","stock_uom":"Nos","is_stock_item":0}}' > /tmp/rp_item.log 2>&1
-          echo "RP_ITEM_CREATE_RC=$? present=$(cnt Item)" >> /tmp/finstall.txt
+          curl -sS -b /tmp/rp_ck -X POST "$H/api/resource/Item" -H "Content-Type: application/json"             -d '{"item_code":"RP-PROOF-1","item_name":"RP-PROOF-1","item_group":"Products","stock_uom":"Nos","is_stock_item":0}' > /tmp/rp_item.log 2>&1
+          echo "RP_ITEM_HTTP=$(head -c 160 /tmp/rp_item.log)" >> /tmp/finstall.txt
           snap RP_AFTER_CHANGE >> /tmp/finstall.txt
           if [ -n "$BK" ]; then
             bench --site $S --force restore "$BK" > /tmp/rp_restore.log 2>&1
@@ -94,9 +100,12 @@ jobs:
             echo "RP_RESTORE rc=no-backup-file" >> /tmp/finstall.txt
           fi
           bench --site $S clear-cache >/dev/null 2>&1
-          snap RP_AFTER_RESTORE >> /tmp/finstall.txt
-          echo "RP_PROOF_ITEM_PRESENT=$(bench --site $S execute frappe.db.exists --args "['Item','RP-PROOF-1']" 2>/dev/null | tail -1)" >> /tmp/finstall.txt
-          tail -5 /tmp/rp_restore.log >> /tmp/finstall.txt
+          sleep 5
+          curl -sS -c /tmp/rp_ck2 -X POST "$H/api/method/login" -d "usr=Administrator&pwd=$PW" > /dev/null 2>&1
+          snap2() { curl -sS -b /tmp/rp_ck2 "$H/api/resource/$1?limit_page_length=0&fields=%5B%22name%22%5D" | jq -r 'if .data then (.data|length) else "ERR" end'; }
+          echo "RP_AFTER_RESTORE items=$(snap2 Item) customers=$(snap2 Customer) suppliers=$(snap2 Supplier) invoices=$(snap2 'Sales%20Invoice') companies=$(snap2 Company)" >> /tmp/finstall.txt
+          echo "RP_PROOF_ITEM_PRESENT=$(curl -sS -b /tmp/rp_ck2 "$H/api/resource/Item/RP-PROOF-1" | head -c 120)" >> /tmp/finstall.txt
+          tail -4 /tmp/rp_restore.log >> /tmp/finstall.txt
       - name: probe setup state (companies + Installed Application rows)
         run: |
           set +e

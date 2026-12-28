@@ -13,6 +13,27 @@ cd "$BENCH_DIR" 2>/dev/null || { echo "PATCH: no bench dir"; exit 0; }
 mkdir -p "$BENCH_DIR/sites/$SITE/private/backups" 2>/dev/null || true
 echo "BACKUPS_DIR=$([ -d "$BENCH_DIR/sites/$SITE/private/backups" ] && echo ok || echo missing)"
 
+echo "==> patch_flow: plex_theme ai_bridge guard (desk boot)"
+AIB="apps/plex_theme/plex_theme/public/js/ai_bridge.js"
+if [ -f "$AIB" ]; then
+python3 - "$AIB" <<'PYAIB'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+old = 'frappe.pages["ai"].on_page_load'
+guard = 'frappe.pages["ai"] = frappe.pages["ai"] || {};'
+if guard in s:
+    print("AIB_GUARD=present")
+elif old in s:
+    open(p, "w", encoding="utf-8").write(s.replace(old, guard + "\n" + old, 1))
+    print("AIB_GUARD=added")
+else:
+    print("AIB_GUARD=no-match")
+PYAIB
+else
+  echo "AIB_GUARD=no-file"
+fi
+
 SP="$(ls -d env/lib/python*/site-packages 2>/dev/null | head -1)"
 RETRY="$SP/flow_harness/model/retry.py"
 

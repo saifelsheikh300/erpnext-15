@@ -240,7 +240,7 @@ else
 fi
 
 echo "==> patch_flow: Flow Agent tools -> 6"
-bench --site "$SITE" mariadb -e "DELETE FROM \`tabFlow Agent Tool\` WHERE parent='frappe/Flow' AND tool NOT IN ('frappe/find_doctypes','frappe/describe','frappe/read_records','frappe/run_report','frappe/create','frappe/update'); SELECT COUNT(*) AS tools_left FROM \`tabFlow Agent Tool\` WHERE parent='frappe/Flow';" >/tmp/patch_tools.log 2>&1 || true
+bench --site "$SITE" mariadb -e "SET SQL_SAFE_UPDATES=0; DELETE FROM \`tabFlow Agent Tool\` WHERE parent='frappe/Flow' AND tool NOT IN ('frappe/find_doctypes','frappe/describe','frappe/read_records','frappe/run_report','frappe/create','frappe/update'); SELECT COUNT(*) AS tools_left FROM \`tabFlow Agent Tool\` WHERE parent='frappe/Flow';" >/tmp/patch_tools.log 2>&1 || true
 tail -4 /tmp/patch_tools.log
 
 echo "==> patch_flow: transcript text ($TRANSCRIPT)"

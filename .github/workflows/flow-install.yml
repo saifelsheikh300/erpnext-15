@@ -18,6 +18,9 @@ on:
       test_admin_password:
         description: "Optional: fixed admin password for a throwaway test site (empty = random)"
         default: ""
+      restore_proof:
+        description: "1 = run the backup -> change -> restore proof and print the numbers"
+        default: "0"
       skip_patch:
         description: "1 = do not run patch_flow.sh (test the installer alone)"
         default: "0"
@@ -67,6 +70,28 @@ jobs:
             && bench --site site1.local execute frappe.db.commit \
             && bench --site site1.local clear-cache \
             && echo "SETUP_DEFAULT=$(bench --site site1.local execute frappe.db.get_default --args '["setup_complete"]' 2>/dev/null | tail -1)" ) >> /tmp/finstall.txt 2>&1
+      - name: restore proof (backup -> change -> restore, with numbers)
+        if: ${{ inputs.restore_proof == '1' }}
+        run: |
+          set +e
+          B=$HOME/frappe/frappe-bench
+          cd $B
+          S=site1.local
+          q() { bench --site $S mariadb -e "$1" 2>&1 | tail -1; }
+          echo "RP_BEFORE items=$(q 'select count(*) from tabItem') customers=$(q 'select count(*) from tabCustomer') suppliers=$(q 'select count(*) from tabSupplier') invoices=$(q 'select count(*) from \`tabSales Invoice\`') companies=$(q 'select count(*) from tabCompany')" >> /tmp/finstall.txt
+          bench --site $S backup --with-files > /tmp/rp_backup.log 2>&1
+          echo "RP_BACKUP rc=$? file=$(grep -oE '/[^ ]+database[^ ]+\.sql\.gz' /tmp/rp_backup.log | head -1)" >> /tmp/finstall.txt
+          BK=$(grep -oE '/[^ ]+database[^ ]+\.sql\.gz' /tmp/rp_backup.log | head -1)
+          bench --site $S execute frappe.get_doc --args '{"doctype":"Item","item_code":"RP-PROOF-1","item_name":"RP-PROOF-1","item_group":"Products","stock_uom":"Nos"}' > /tmp/rp_item.log 2>&1
+          echo "RP_AFTER_CHANGE items=$(q 'select count(*) from tabItem')" >> /tmp/finstall.txt
+          if [ -n "$BK" ]; then
+            bench --site $S --force restore "$BK" > /tmp/rp_restore.log 2>&1
+            echo "RP_RESTORE rc=$?" >> /tmp/finstall.txt
+          else
+            echo "RP_RESTORE rc=no-backup-file" >> /tmp/finstall.txt
+          fi
+          echo "RP_AFTER_RESTORE items=$(q 'select count(*) from tabItem') customers=$(q 'select count(*) from tabCustomer') suppliers=$(q 'select count(*) from tabSupplier') invoices=$(q 'select count(*) from \`tabSales Invoice\`') companies=$(q 'select count(*) from tabCompany')" >> /tmp/finstall.txt
+          echo "RP_PROOF_ITEM_PRESENT=$(q "select count(*) from tabItem where item_code='RP-PROOF-1'")" >> /tmp/finstall.txt
       - name: probe setup state (companies + Installed Application rows)
         run: |
           set +e

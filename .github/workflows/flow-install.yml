@@ -59,6 +59,18 @@ jobs:
             && bench --site site1.local execute frappe.db.commit \
             && bench --site site1.local clear-cache \
             && echo "SETUP_DEFAULT=$(bench --site site1.local execute frappe.db.get_default --args '["setup_complete"]' 2>/dev/null | tail -1)" ) >> /tmp/finstall.txt 2>&1
+      - name: probe setup state (companies + Installed Application rows)
+        run: |
+          set +e
+          B=$HOME/frappe/frappe-bench
+          cd $B
+          {
+            echo "PROBE is_setup_complete=$(bench --site site1.local execute frappe.is_setup_complete 2>&1 | tail -1)"
+            echo "PROBE companies=$(bench --site site1.local mariadb -e "select count(*) from tabCompany" 2>&1 | tail -2 | tr '\n' ' ')"
+            echo "PROBE syssettings=$(bench --site site1.local mariadb -e "select setup_complete from \`tabSingles\` where doctype='System Settings' and field='setup_complete'" 2>&1 | tail -2 | tr '\n' ' ')"
+            echo "PROBE installed_apps=$(bench --site site1.local mariadb -e "select app_name,is_setup_complete,has_setup_wizard from \`tabInstalled Application\`" 2>&1 | tr '\n' ' ')"
+            echo "PROBE users=$(bench --site site1.local mariadb -e "select name from tabUser" 2>&1 | tr '\n' ' ')"
+          } >> /tmp/finstall.txt 2>&1
       - name: prove flow came with the installer
         run: |
           set +e

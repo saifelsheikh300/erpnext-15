@@ -160,7 +160,7 @@ bench --site "$SITE" set-config dev_server 1 >/dev/null 2>&1 \
 bench --site "$SITE" clear-cache >/dev/null 2>&1 && ok "الكاش اتصفّر" || warn "clear-cache رجّع تحذير"
 
 say "4) خدمتين دائميتين: التحديث المباشر (socketio) و AI (flow-server)"
-write_unit() { # $1=file $2=description $3=command $4=workdir $5=RestartSec
+write_unit() { # $1=file $2=description $3=script-path $4=RestartSec
   sudo tee "$1" >/dev/null <<UNIT
 [Unit]
 Description=$2
@@ -171,11 +171,10 @@ Wants=erpnext-redis.service
 Type=simple
 User=$USER
 Environment=HOME=$HOME
-Environment=PATH=$BENCH_PATH
-WorkingDirectory=$4
-ExecStart=/bin/bash -lc "$3"
+WorkingDirectory=$BENCH_DIR
+ExecStart=/bin/bash $3
 Restart=always
-RestartSec=$5
+RestartSec=$4
 
 [Install]
 WantedBy=multi-user.target
@@ -183,20 +182,51 @@ UNIT
 }
 
 if command -v systemctl >/dev/null 2>&1 && [ "$(ps -p 1 -o comm= 2>/dev/null || true)" = "systemd" ]; then
-  # socketio_port لازم يكون متسجل، وإلا الـrealtime بيسمع على منفذ عشوائي والعميل بيروح لـ9000.
+  mkdir -p "$BENCH_DIR/scripts" "$BENCH_DIR/logs"
+  SOCK_SCRIPT="$BENCH_DIR/scripts/socketio-service.sh"
+  FLOW_SCRIPT="$BENCH_DIR/scripts/flow-server-service.sh"
+
+  cat > "$SOCK_SCRIPT" <<SOCK
+#!/bin/bash
+export PATH="$BENCH_PATH"
+cd "$BENCH_DIR/apps/frappe" || exit 1
+exec node socketio.js
+SOCK
+
+  cat > "$FLOW_SCRIPT" <<FLOW
+#!/bin/bash
+export PATH="$BENCH_PATH"
+cd "$BENCH_DIR" || exit 1
+LOG="$BENCH_DIR/logs/flow-server-unit.log"
+echo "[unit] start" >> "\$LOG"
+bench flow-server start >> "\$LOG" 2>&1 || bench flow-server serve >> "\$LOG" 2>&1 || bench flow-server >> "\$LOG" 2>&1
+while true; do
+  sleep 30
+  if ! bench flow-server status >> "\$LOG" 2>&1; then
+    echo "[unit] restart" >> "\$LOG"
+    bench flow-server start >> "\$LOG" 2>&1 || bench flow-server serve >> "\$LOG" 2>&1 || bench flow-server >> "\$LOG" 2>&1
+  fi
+done
+FLOW
+
+  chmod +x "$SOCK_SCRIPT" "$FLOW_SCRIPT"
+
   bench set-config -g socketio_port 9000 >/dev/null 2>&1 && ok "socketio_port=9000 في common_site_config" || warn "مقدرتش أضبط socketio_port"
-  write_unit "$SOCKET_UNIT" "ERPNext realtime (socket.io)" "cd $BENCH_DIR/apps/frappe && exec node socketio.js" "$BENCH_DIR/apps/frappe" 5
-  # flow-server: بنشغّله بـstart وبنراقبه كل 30 ثانية — بيشتغل مع أي إصدار bench
-  # (سواء فيه serve أو لأ)، وRestart=always بيعيده لو العملية نفسها وقعت.
-  # بنجرّب كل الصيغ المعروفة، وبنسجّل كل محاولة في logs/flow-server-unit.log عشان نعرف ليه فشلت.
-  FLOW_CMD="LOG=$BENCH_DIR/logs/flow-server-unit.log; mkdir -p \$BENCH_DIR/logs; { echo \"[unit] \$(date -Is) start\"; bench flow-server start || bench flow-server serve || bench flow-server; } >> \$LOG 2>&1; while true; do sleep 30; if ! bench flow-server status >> \$LOG 2>&1; then { echo \"[unit] \$(date -Is) restart\"; bench flow-server start || bench flow-server serve || bench flow-server; } >> \$LOG 2>&1; fi; done"
-  write_unit "$FLOW_UNIT" "ERPNext Flow AI server" "$FLOW_CMD" "$BENCH_DIR" 10
+  write_unit "$SOCKET_UNIT" "ERPNext realtime (socket.io)" "$SOCK_SCRIPT" 5
+  write_unit "$FLOW_UNIT" "ERPNext Flow AI server" "$FLOW_SCRIPT" 10
+
+  # فحص الوحدات قبل تفعيلها — أي خطأ في الصياغة بيبان هنا مش في اللوج
+  if command -v systemd-analyze >/dev/null 2>&1; then
+    for u in "$SOCKET_UNIT" "$FLOW_UNIT"; do
+      if systemd-analyze verify "$u" >/tmp/unit-verify.log 2>&1; then ok "الوحدة سليمة: $(basename "$u")"; else warn "الوحدة فيها مشكلة: $(basename "$u")"; tail -5 /tmp/unit-verify.log | sed 's/^/    /'; fi
+    done
+  fi
+
   sudo systemctl daemon-reload
-  sudo systemctl enable --now erpnext-socketio >/dev/null 2>&1 || warn "تفعيل erpnext-socketio رجّع تحذير"
+  sudo systemctl enable erpnext-socketio erpnext-flow-server >/dev/null 2>&1 || warn "enable رجّع تحذير"
   sudo systemctl restart erpnext-socketio >/dev/null 2>&1 || true
-  sudo systemctl enable --now erpnext-flow-server >/dev/null 2>&1 || warn "تفعيل erpnext-flow-server رجّع تحذير"
   sudo systemctl restart erpnext-flow-server >/dev/null 2>&1 || true
-  sleep 6
+  sleep 8
   for u in erpnext-socketio erpnext-flow-server; do
     if sudo systemctl is-active --quiet "$u"; then ok "$u شغالة"; else warn "$u مش شغالة: sudo journalctl -u $u -n 30 --no-pager"; fi
   done

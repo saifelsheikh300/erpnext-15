@@ -601,8 +601,67 @@ if false; then
 fi
 
 echo "==> patch_flow: mark setup complete (no wizard for the admin)"
-bench --site "$SITE" execute frappe.client.set_value --args '["System Settings","System Settings","setup_complete",1]' > /tmp/patch_setup.log 2>&1 || true
+bench --site "$SITE" execute frappe.db.set_single_value --args '["System Settings","setup_complete",1]' > /tmp/patch_setup.log 2>&1 || true
+bench --site "$SITE" execute frappe.db.commit >> /tmp/patch_setup.log 2>&1 || true
+echo "SETUP_COMPLETE=$(bench --site "$SITE" execute frappe.db.get_single_value --args '["System Settings","setup_complete"]' 2>/dev/null | tail -1 | tr -d '[:space:]')" >> /tmp/patch_setup.log
 tail -2 /tmp/patch_setup.log
+
+echo "==> patch_flow: default approval mode = Auto-approve (agent acts, no gate)"
+SESSION_PY="$(ls apps/frappe/frappe/flow/lib/session.py 2>/dev/null | head -1)"
+[ -n "$SESSION_PY" ] || SESSION_PY="$(ls "$SP/frappe/flow/lib/session.py" 2>/dev/null | head -1)"
+if [ -n "$SESSION_PY" ]; then
+python3 - "$SESSION_PY" <<'PYAPP'
+import sys, py_compile
+p = sys.argv[1]
+s = open(p, encoding='utf-8').read()
+old = 'else approval_mode or "Auto",'
+new = 'else approval_mode or "Auto-approve",'
+if new in s:
+    print("PATCH: approval default already Auto-approve")
+elif old in s:
+    s = s.replace(old, new, 1)
+    open(p, 'w', encoding='utf-8').write(s)
+    print("PATCH: approval default -> Auto-approve")
+else:
+    print("PATCH: approval default pattern not found")
+py_compile.compile(p, doraise=True)
+PYAPP
+else
+  echo "PATCH: session.py not found"
+fi
+
+echo "==> patch_flow: seed demo items (only when the site has none)"
+cat > apps/frappe/frappe/flow_seed_items.py <<'PYITEMS'
+import frappe
+
+DEMO = [
+    ("شاحن لاسلكي", "Products", 250),
+    ("كابل USB-C", "Products", 75),
+    ("سماعة بلوتوث", "Products", 950),
+    ("حافظة موبايل", "Products", 120),
+    ("تركيب شبكة", "Services", 600),
+    ("صيانة لابتوب", "Services", 400),
+]
+
+
+def run():
+    have = frappe.db.count("Item")
+    if have:
+        return "ITEMS_SKIP have=%s" % have
+    made = 0
+    for name, group, rate in DEMO:
+        if frappe.db.exists("Item", {"item_name": name}):
+            continue
+        doc = frappe.get_doc({
+            "doctype": "Item", "item_name": name, "item_code": name,
+            "item_group": group, "stock_uom": "Nos", "standard_rate": rate,
+        })
+        doc.insert(ignore_permissions=True)
+        made += 1
+    frappe.db.commit()
+    return "ITEMS_SEEDED=%s total=%s" % (made, frappe.db.count("Item"))
+PYITEMS
+bench --site "$SITE" execute frappe.flow_seed_items.run 2>&1 | tail -2
 
 echo "==> patch_flow: sync flow builtins (system agent + imported tools)"
 bench --site "$SITE" execute frappe.flow.lib.agent.sync_agents > /tmp/flow_sync.log 2>&1 || true

@@ -57,6 +57,8 @@ FUNNEL_DNS_RESOLVED="unknown"
 STAGE="0/$TOTAL  البداية"
 BENCH_REDIS_QUEUE_STARTED=0
 BENCH_REDIS_CACHE_STARTED=0
+REVIEW_NOTES=()
+review_add() { REVIEW_NOTES+=("$*"); }
 
 # Embedded customizations are generated from the repository's customizations/ tree.
 # Regenerate both installers' base64 tar payload after changing any file in that tree.
@@ -18319,10 +18321,10 @@ configure_tailscale_funnel() {
     return 0
   fi
 
-  # Keep reruns safe: leave an existing Funnel alone, especially if it points
-  # at a service other than this ERPNext instance.
+  # Keep reruns safe: leave an existing Funnel alone, and never fail or wait for input
+  # when Tailscale is not installed or not signed in yet.
   if command -v tailscale >/dev/null 2>&1; then
-    status_output="$(sudo tailscale funnel status 2>&1 || true)"
+    status_output="$(timeout 15 sudo tailscale funnel status 2>&1 || true)"
     if printf '%s\n' "$status_output" | grep -Eiq 'Funnel on'; then
       FUNNEL_URL="$(printf '%s\n' "$status_output" | grep -Eo 'https://[^[:space:]]+' | head -n1 | sed -E 's/[),]+$//; s#/$##' || true)"
       if printf '%s\n' "$status_output" | grep -Fq 'proxy http://127.0.0.1:8000'; then
@@ -18334,55 +18336,15 @@ configure_tailscale_funnel() {
       warn "في Funnel شغال بإعداد مختلف؛ ما غيرتوش عشان ما أقطعش خدمة تانية."
       return 0
     fi
-  fi
-
-  if ! command -v tailscale >/dev/null 2>&1; then
-    if ! installer_dir="$(mktemp -d /tmp/erpnext-tailscale-install.XXXXXX)"; then
-      warn "تعذر تجهيز ملف تثبيت Tailscale المؤقت؛ هكمل من غير الرابط الخارجي."
-      return 0
-    fi
-    installer_path="$installer_dir/install.sh"
-    if ! curl -fsSL --connect-timeout 8 --max-time 60 https://tailscale.com/install.sh -o "$installer_path"; then
-      if ! rm -rf "$installer_dir"; then
-        warn "تعذر تنظيف ملف Tailscale المؤقت من /tmp."
-      fi
-      warn "تعذر تنزيل مثبت Tailscale؛ هكمل من غير الرابط الخارجي."
-      return 0
-    fi
-    install_rc=0
-    install_output="$(sudo sh "$installer_path" 2>&1)" || install_rc=$?
-    printf '%s\n' "$install_output"
-    if ! rm -rf "$installer_dir"; then
-      warn "تعذر تنظيف ملف Tailscale المؤقت من /tmp."
-    fi
-    if [ "$install_rc" -ne 0 ]; then
-      warn "تثبيت Tailscale فشل؛ هكمل باقي الملخص من غير الرابط الخارجي."
-      return 0
-    fi
-    hash -r || true
-    if ! command -v tailscale >/dev/null 2>&1; then
-      warn "المثبت خلص لكن أمر tailscale مش ظاهر؛ هكمل باقي الملخص من غير الرابط الخارجي."
-      return 0
-    fi
-  fi
-
-  up_rc=0
-  up_output="$(sudo tailscale up 2>&1)" || up_rc=$?
-  printf '%s\n' "$up_output"
-  login_url="$(printf '%s\n' "$up_output" | grep -Eo 'https://login\.tailscale\.com/[^[:space:]]+' | head -n1 | sed -E 's/[),]+$//' || true)"
-  if [ -n "$login_url" ]; then
-    echo
-    echo "افتح الرابط ده في المتصفح وسجّل دخولك بحساب Google بتاع Tailscale:"
-    echo "  $login_url"
-    read -r -p "بعد ما تخلص تسجيل الدخول، ارجع هنا واضغط Enter عشان أكمل: " _ || true
-  elif [ "$up_rc" -ne 0 ]; then
-    warn "الاتصال بـTailscale فشل؛ راجع رسالة الخطأ والإنترنت، وهكمل باقي الملخص."
+  else
+    warn "Tailscale مش متثبت (ده اختياري للوصول من بره البيت). الموقع المحلي شغال عادي."
+    info "لو حبيت تشغّله بعدين: bash $APP_REPO_DIR/customizations/setup-remote.sh 8000"
     return 0
   fi
 
-  if ! status_output="$(sudo tailscale status 2>&1)"; then
-    printf '%s\n' "$status_output"
-    warn "Tailscale مش متصل بعد تسجيل الدخول؛ هكمل باقي الملخص من غير الرابط الخارجي."
+  if ! status_output="$(timeout 15 sudo tailscale status 2>&1)"; then
+    warn "Tailscale لسه مش متصل بحسابك (ده اختياري). هكمل من غير الرابط الخارجي."
+    info "لو حبيت تربطه بعدين: sudo tailscale up && sudo tailscale funnel --bg 8000"
     return 0
   fi
   if printf '%s\n' "$status_output" | grep -Eiq 'Tailscale is (stopped|starting up)|logged out|not logged in'; then
@@ -18518,19 +18480,80 @@ if ! curl -fsI --max-time 15 https://github.com >/dev/null 2>&1; then
 fi
 ok "النت شغال"
 
-if command -v systemctl >/dev/null 2>&1 && [ "$(ps -p 1 -o comm= 2>/dev/null)" = "systemd" ]; then
-  ok "systemd شغال"
-else
-  warn "systemd مش شغال. التشغيل التلقائي في المرحلة 13/15 محتاج systemd."
-  warn "شوف README، المحطة 2، سطر «لو ps -p 1 طبع init»."
-fi
-
 # ملفات التطبيقات والتخصيصات مضمنة في السكربت، فلا تحتاج ZIP خاصًا أو تسجيل دخول GitHub.
 
 say "هنطلب منك باسورد sudo مرة واحدة"
 sudo -v
 ( while true; do sleep 60; sudo -n true 2>/dev/null || exit; done ) >/dev/null 2>&1 &
 SUDO_KEEPALIVE=$!
+
+if command -v systemctl >/dev/null 2>&1 && [ "$(ps -p 1 -o comm= 2>/dev/null)" = "systemd" ]; then
+  ok "systemd شغال"
+elif grep -qi microsoft /proc/version 2>/dev/null; then
+  _wsl_conf_had=0
+  if grep -Eq '^[[:space:]]*systemd[[:space:]]*=[[:space:]]*true([[:space:]]*|#.*)$' /etc/wsl.conf 2>/dev/null; then
+    _wsl_conf_had=1
+  else
+    if command -v python3 >/dev/null 2>&1; then
+      python3 - <<'PYWSL' 2>/dev/null | sudo tee /etc/wsl.conf >/dev/null
+import os
+p = "/etc/wsl.conf"
+txt = open(p, encoding="utf-8").read() if os.path.exists(p) else ""
+lines = txt.splitlines()
+out, in_boot, wrote = [], False, False
+for ln in lines:
+    s = ln.strip()
+    if s.startswith("[") and s.endswith("]"):
+        if in_boot and not wrote:
+            out.append("systemd=true")
+            wrote = True
+        in_boot = (s.lower() == "[boot]")
+        out.append(ln)
+    elif in_boot and s.lower().startswith("systemd"):
+        out.append("systemd=true")
+        wrote = True
+    else:
+        out.append(ln)
+if in_boot and not wrote:
+    out.append("systemd=true")
+    wrote = True
+if not wrote:
+    if out and out[-1].strip():
+        out.append("")
+    out.extend(["[boot]", "systemd=true"])
+print("\n".join(out))
+PYWSL
+    else
+      printf '\n[boot]\nsystemd=true\n' | sudo tee -a /etc/wsl.conf >/dev/null
+    fi
+  fi
+  echo
+  echo "════════════════════════════════════════════════════════"
+  if [ "$_wsl_conf_had" = "1" ]; then
+    echo "  ⚠ systemd لسه مش شغال رغم إنه متفعّل في /etc/wsl.conf."
+    echo "  اعمل الخطوات دي:"
+    echo "    1) اقفل النافذة دي، وافتح PowerShell على ويندوز واكتب:"
+    echo "       wsl --shutdown"
+    echo "    2) اتأكد إن Ubuntu شغال على WSL2:"
+    echo "       wsl -l -v"
+    echo "       (لو جنبه رقم 1، شغّل: wsl --set-version Ubuntu 2)"
+    echo "    3) افتح Ubuntu تاني واكتب:"
+    echo "       bash ~/install-erpnext-wsl.sh"
+  else
+    echo "  ✔ فعّلنا systemd في /etc/wsl.conf (مطلوب لتشغيل ERPNext في الخلفية)."
+    echo "  الخطوة الجاية:"
+    echo "    1) اقفل النافذة دي، وافتح PowerShell على ويندوز واكتب:"
+    echo "       wsl --shutdown"
+    echo "    2) افتح Ubuntu تاني وشغّل:"
+    echo "       bash ~/install-erpnext-wsl.sh"
+  fi
+  echo "════════════════════════════════════════════════════════"
+  trap - ERR
+  exit 1
+else
+  warn "systemd مش شغال. التشغيل التلقائي في المرحلة 13/15 محتاج systemd."
+  warn "شوف README، المحطة 2، سطر «لو ps -p 1 طبع init»."
+fi
 
 # إجابات جاهزة لأسئلة debconf قبل أول apt
 
@@ -18582,10 +18605,54 @@ expand_root_lv || true
 
 preseed_debconf
 
+# ------------------------------------------------------- swap أوتوماتيك
+# على الأجهزة اللي رامها قليلة (أو WSL2 بنص رامات الجهاز)، bench build ممكن يقع بـ OOM.
+ensure_swap_4g() {
+  local active mem_kb swapfile
+  active=$(awk 'NR>1 && NF {c++} END {print c+0}' /proc/swaps 2>/dev/null || echo 0)
+  if [ "${active:-0}" -gt 0 ]; then
+    echo "swap موجود بالفعل"
+    return 0
+  fi
+  mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)
+  if [ "${mem_kb:-0}" -ge 6291456 ]; then
+    echo "الرام 6 جيجا أو أكتر، مش محتاج swap زيادة"
+    return 0
+  fi
+  swapfile=/swapfile
+  echo "الرام أقل من 6 جيجا، بنعمل swap 4 جيجا عشان البناء ما يقعش..."
+  if sudo test -f "$swapfile"; then
+    sudo swapoff "$swapfile" >/dev/null 2>&1 || true
+    sudo rm -f "$swapfile" >/dev/null 2>&1 || true
+  fi
+  if ! sudo fallocate -l 4G "$swapfile" >/dev/null 2>&1; then
+    sudo rm -f "$swapfile" >/dev/null 2>&1 || true
+    if ! sudo dd if=/dev/zero of="$swapfile" bs=1M count=4096 status=none 2>/dev/null; then
+      warn "معرفتش أخصص 4 جيجا لـswap. لو بناء الواجهة وقع، زوّد الرام من .wslconfig."
+      return 0
+    fi
+  fi
+  sudo chmod 600 "$swapfile" || true
+  if ! sudo mkswap "$swapfile" >/dev/null 2>&1 || ! sudo swapon "$swapfile" >/dev/null 2>&1; then
+    warn "تفعيل swap ما نفعش في النسخة دي؛ هنكمّل عادي."
+    sudo rm -f "$swapfile" >/dev/null 2>&1 || true
+    return 0
+  fi
+  echo "اتعمل swap 4 جيجا"
+  return 0
+}
+ensure_swap_4g
+
 # ------------------------------------------------------- 1) الحزم
 STAGE="1/$TOTAL  حزم النظام (زي المحطة 3 في README)"
 say "1/$TOTAL  حزم النظام"
 sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get update -y
+if ! apt-cache show redis-server >/dev/null 2>&1; then
+  info "مستودع universe مش مفعّل، بفعّله"
+  sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y software-properties-common >/dev/null 2>&1 || true
+  sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a add-apt-repository -y universe || warn "مش قادر أفعّل universe، هنكمّل"
+  sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get update -y
+fi
 sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y \
   git curl ca-certificates build-essential pkg-config python3-dev libffi-dev \
   mariadb-server mariadb-client libmariadb-dev redis-server cron procps util-linux tar coreutils
@@ -18603,6 +18670,14 @@ if ! extract_embedded_customizations "$APP_REPO_DIR"; then
   exit 1
 fi
 ok "ملفات التخصيصات والتطبيقات المضمّنة اتجهزت"
+
+if [ -f "$APP_REPO_DIR/customizations/doctor.sh" ]; then
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf '%s\n' '# اختصار للفحص الذاتي. للفحص بس من غير إصلاح: bash ~/doctor.sh --no-repair'
+    printf 'exec bash %q "$@"\n' "$APP_REPO_DIR/customizations/doctor.sh"
+  } > "$HOME/doctor.sh" && chmod +x "$HOME/doctor.sh" && ok "الفحص الذاتي متاح في أي وقت بـ: bash ~/doctor.sh"
+fi
 
 start_svc() {
   if sudo systemctl enable --now "$1" >/dev/null 2>&1; then ok "$1 شغال (systemd)"
@@ -18762,7 +18837,7 @@ if [ ! -s "$NVM_DIR/nvm.sh" ]; then
 fi
 . "$NVM_DIR/nvm.sh"
 nvm install 18 >/dev/null 2>&1 || warn "nvm install 18 فشل — هنكمّل ونجيب node من nodesource"
-nvm use 18 >/dev/null
+nvm use 18 >/dev/null 2>&1 || true
 # تأكيد إصدار node: nvm دالة شل، و`timeout` مش بيقدر يشغّلها، فلو nvm فشل
 # بنجيب Node من nodesource بدل ما نكمّل بـnode قديم وbench init يفشل.
 NODE_MAJ="$(node -v 2>/dev/null | sed 's/^v\([0-9]*\).*/\1/')"
@@ -18777,8 +18852,10 @@ if [ -z "$NODE_MAJ" ] || [ "$NODE_MAJ" -lt 18 ]; then
 fi
 ok "node $(node -v 2>/dev/null || echo غير معروف)"
 
-npm install -g yarn >/dev/null 2>&1
-ok "yarn $(yarn --version)"
+if ! command -v yarn >/dev/null 2>&1; then
+  npm install -g yarn >/dev/null 2>&1 || sudo npm install -g yarn >/dev/null 2>&1 || true
+fi
+ok "yarn $(yarn --version 2>/dev/null || echo غير معروف)"
 
 # ------------------------------------------------------- 6) uv و bench
 STAGE="6/$TOTAL  uv و bench (زي المحطة 6 في README)"
@@ -18788,6 +18865,16 @@ if [ ! -x "$BENCH_BIN/uv" ]; then
 fi
 export PATH="$BENCH_BIN:$PATH"
 ok "uv $(uv --version)"
+
+PYFLAG=""
+if ! python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
+  warn "python3 أقدم من 3.11 (طبيعي على Ubuntu 22.04)، هجيب Python 3.12 بـ uv"
+  uv python install 3.12 --default
+  PYBIN="$(uv python find 3.12 2>/dev/null || true)"
+  if [ -n "$PYBIN" ]; then PYFLAG="--python $PYBIN"; else warn "مش لاقي python 3.12 بعد التثبيت، هنكمّل بـ python3 الافتراضي"; fi
+else
+  ok "python3 $(python3 -V 2>&1 | cut -d' ' -f2)"
+fi
 
 if ! command -v bench >/dev/null 2>&1; then
   uv tool install frappe-bench
@@ -18818,12 +18905,12 @@ fi
 # node: لو متثبت عن طريق nvm مش بيكون في PATH لأي شل جديد، وbench build بيموت
 # بـ"node: not found". بنلاقي مكانه ونعمله سيملينك في /usr/local/bin زي bench.
 NODE_BIN_DIR=""
-for _c in "$(dirname "$(command -v node 2>/dev/null)" 2>/dev/null)" /home/*/.nvm/versions/node/*/bin "$HOME/.nvm/versions/node/"*/bin /usr/local/bin /usr/bin; do
+for _c in "$(dirname "$(command -v node 2>/dev/null)" 2>/dev/null)" "$HOME/.nvm/versions/node/"*/bin /home/*/.nvm/versions/node/*/bin /usr/local/bin /usr/bin; do
   if [ -n "$_c" ] && [ -x "$_c/node" ]; then NODE_BIN_DIR="$_c"; break; fi
 done
 if [ -n "$NODE_BIN_DIR" ]; then
   ok "node من $NODE_BIN_DIR ($("$NODE_BIN_DIR/node" -v 2>&1))"
-  for _b in node npm npx; do
+  for _b in node npm npx yarn; do
     if [ -x "$NODE_BIN_DIR/$_b" ] && [ -d /usr/local/bin ]; then
       sudo ln -sf "$NODE_BIN_DIR/$_b" "/usr/local/bin/$_b" 2>/dev/null || true
     fi
@@ -19069,9 +19156,42 @@ if installed erpnext; then ok "erpnext مركّب على $SITE"; else bench --si
 STAGE="11/$TOTAL  eo_bridge (ربط إيزي أوردرز) (زي المحطة 11 في README)"
 say "11/$TOTAL  eo_bridge"
 
-APP_SRC="$SRC/$REPO_NAME-main/eo_bridge"
+REPO_BRANCH="flow-realtime-v2"
+APP_SRC="$APP_REPO_DIR/eo_bridge"
+if [ ! -d "$APP_REPO_DIR/eo_bridge" ] || [ ! -d "$APP_REPO_DIR/restore-app" ] || [ ! -d "$APP_REPO_DIR/eo_theme" ]; then
+  info "بننزّل باقي تطبيقات الريبو (eo_bridge و restore-app و eo_theme) من فرع $REPO_BRANCH..."
+  mkdir -p "$ZIPDIR"
+  RZIP_NAME="$REPO_NAME-$REPO_BRANCH.zip"
+  RZIP="$(find_zip "$RZIP_NAME" || true)"
+  if [ -n "$RZIP" ]; then
+    ok "لقيت $RZIP_NAME في $RZIP"
+  else
+    RZIP="$ZIPDIR/$RZIP_NAME"
+    if ! download_zip "https://codeload.github.com/$REPO_OWNER/$REPO_NAME/zip/refs/heads/$REPO_BRANCH" "$RZIP"; then
+      rm -f "$RZIP"
+      echo "مش قادر أنزّل ملفات الريبو من جيت هاب. اتأكد من النت وشغّل السكربت تاني: bash ~/install-erpnext-wsl.sh"
+      exit 1
+    fi
+    ok "ملفات الريبو اتنزّلت"
+  fi
+  RTMP="$(mktemp -d "$SRC/repo-apps.XXXXXX")"
+  if ! python3 -m zipfile -e "$RZIP" "$RTMP" >/dev/null 2>&1; then
+    rm -rf "$RTMP"
+    echo "ملف الريبو ($RZIP) مش سليم. امسحه وشغّل السكربت تاني: bash ~/install-erpnext-wsl.sh"
+    exit 1
+  fi
+  REXTR="$(ls -d "$RTMP"/*/ 2>/dev/null | head -n1)"
+  REXTR="${REXTR%/}"
+  for _rd in eo_bridge restore-app eo_theme; do
+    if [ -d "$REXTR/$_rd" ]; then
+      rm -rf "$APP_REPO_DIR/$_rd"
+      mv "$REXTR/$_rd" "$APP_REPO_DIR/$_rd"
+    fi
+  done
+  rm -rf "$RTMP"
+fi
 if [ ! -d "$APP_SRC" ]; then
-  echo "مش لاقي التطبيق في $APP_SRC. اتأكد إن الـZIP اتفك صح."
+  echo "مش لاقي التطبيق في $APP_SRC. اتأكد إن النت شغال وشغّل السكربت تاني: bash ~/install-erpnext-wsl.sh"
   exit 1
 fi
 
@@ -19160,9 +19280,17 @@ if [ "${INSTALL_HR:-1}" != "0" ]; then
   if installed hrms; then
     ok "hrms مركّب"
   else
+    HRMS_COMMIT="${HRMS_COMMIT:-d3234063835fc4d1612ba0db2e2ce3ad7211a7b2}"
     if [ ! -d apps/hrms/hrms/hooks.py ]; then
       if ! bench get-app --branch version-15 https://github.com/frappe/hrms; then
         warn "مقدرتش أنزّل hrms (يمكن مفيش إنترنت)؛ باقي التثبيت شغال."
+      fi
+    fi
+    if [ -d apps/hrms/.git ] && [ -f apps/hrms/hrms/hooks.py ]; then
+      if git -C apps/hrms checkout -q "$HRMS_COMMIT" 2>/dev/null; then
+        ok "hrms على النسخة المثبتة (commit مثبت)"
+      else
+        warn "مقدرتش أرجّع النسخة المثبتة من hrms؛ هكمل على فرع version-15."
       fi
     fi
     if [ -d apps/hrms/hrms/hooks.py ]; then
@@ -19278,6 +19406,7 @@ if ! bench build; then
   BUILD_OK="فشل"
   warn "بناء الواجهة فشل، وغالبًا السبب نقص رام. كل حاجة تانية مركّبة."
   warn "بعد ما تقفل برامج تانية:  cd $BENCH_DIR && bench build"
+  review_add "بناء الواجهة فشل: cd $BENCH_DIR && bench build"
 fi
 bench --site "$SITE" clear-cache
 bench --site "$SITE" enable-scheduler
@@ -19412,20 +19541,38 @@ fi
 # ملف التشغيل مع ويندوز (يفتح WSL مخفي عند تسجيل الدخول)
 # مش بنعتمد على cmd.exe ولا wslpath: بنلمس مجلد Startup مباشرة من الـmount.
 # Start?Menu بالعلامة ? عشان نتجنب المسافة في اسم المجلد.
+if [ -n "${WSL_DISTRO_NAME:-}" ] && command -v wsl.exe >/dev/null 2>&1; then
+  wsl.exe --set-default "$WSL_DISTRO_NAME" >/dev/null 2>&1 || true
+fi
+
 VBS_NAME="start-erpnext-on-logon.vbs"
 STARTUP_DIR=""
 STARTUP_TRIED=""
-for d in /mnt/c/Users/*/AppData/Roaming/Microsoft/Windows/Start?Menu/Programs/Startup; do
-  STARTUP_TRIED="$STARTUP_TRIED
+if command -v cmd.exe >/dev/null 2>&1 && command -v wslpath >/dev/null 2>&1; then
+  _win_appdata="$(cmd.exe /c "echo %APPDATA%" 2>/dev/null | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' || true)"
+  if [ -n "$_win_appdata" ] && [ "$_win_appdata" != "%APPDATA%" ]; then
+    _win_startup="$(wslpath -u "$_win_appdata" 2>/dev/null || true)/Microsoft/Windows/Start Menu/Programs/Startup"
+    STARTUP_TRIED="$STARTUP_TRIED
+    $_win_startup"
+    if [ -d "$_win_startup" ]; then STARTUP_DIR="$_win_startup"; fi
+  fi
+fi
+if [ -z "$STARTUP_DIR" ]; then
+  for d in /mnt/c/Users/*/AppData/Roaming/Microsoft/Windows/Start?Menu/Programs/Startup; do
+    case "$d" in
+      */Users/Default/*|*/Users/Public/*|*/Users/All\ Users/*) continue ;;
+    esac
+    STARTUP_TRIED="$STARTUP_TRIED
     $d"
-  if [ -d "$d" ]; then STARTUP_DIR="$d"; break; fi
-done
+    if [ -d "$d" ]; then STARTUP_DIR="$d"; break; fi
+  done
+fi
 
 if [ -n "$STARTUP_DIR" ]; then
   if printf 'Set sh = CreateObject("WScript.Shell")\r\nsh.Run "wsl.exe --exec sleep infinity", 0, False\r\n' > "$STARTUP_DIR/$VBS_NAME"; then
     if [ -f "$STARTUP_DIR/$VBS_NAME" ]; then
       ok "ملف التشغيل مع ويندوز اتحط واتأكدنا إنه موجود: $STARTUP_DIR/$VBS_NAME"
-      echo "    (هيشتغل من أول تسجيل دخول أو أول restart. مش هيشتغل في الجلسة الحالية.)"
+      echo "    (هيشتغل مع كل فتح لويندوز؛ وفي الجلسة دي لو قفلت النافذة قبل Restart ممكن تشغّل الملف دبل كليك.)"
     else
       warn "الأمر خلص من غير خطأ بس الملف مش موجود: $STARTUP_DIR/$VBS_NAME"
     fi
@@ -19539,9 +19686,19 @@ say "15/$TOTAL  الفحص الذاتي النهائي"
 DOCTOR_SH="$SRC/$REPO_NAME-main/customizations/doctor.sh"
 DOCTOR_OK=0
 if [ -f "$DOCTOR_SH" ]; then
-  if bash "$DOCTOR_SH" --site "$SITE" --bench "$BENCH_DIR" --port 8000; then
+  DOCTOR_REPORT="$(mktemp /tmp/erpnext-doctor-checks.XXXXXX 2>/dev/null || echo /tmp/erpnext-doctor-checks.txt)"
+  DOCTOR_RC=0
+  ERP_DOCTOR_REPORT="$DOCTOR_REPORT" bash "$DOCTOR_SH" --site "$SITE" --bench "$BENCH_DIR" --port 8000 || DOCTOR_RC=$?
+  if [ "$DOCTOR_RC" = "0" ]; then
     DOCTOR_OK=1
+  elif [ -f "$DOCTOR_REPORT" ] && grep -q '^fail|' "$DOCTOR_REPORT"; then
+    _other_fails="$(grep '^fail|' "$DOCTOR_REPORT" | grep -Fv 'fail|الوصول من بره (Serve/Funnel)|' || true)"
+    if [ -z "$_other_fails" ]; then
+      DOCTOR_OK=1
+      warn "Tailscale للوصول من بره لسه مش متظبط (اختياري) — الموقع المحلي شغال على http://localhost:8000"
+    fi
   fi
+  rm -f "$DOCTOR_REPORT"
 else
   warn "ملف doctor.sh مش موجود؛ هعتمد على الفحص الذاتي اللي فوق."
   DOCTOR_OK="$SELF_CHECK_OK"
@@ -19593,8 +19750,18 @@ else
 fi
 echo "════════════════════════════════════════════════════════"
 echo
-echo "  أول مرة بس: اقفل الجهاز وافتحه، واستنى دقيقتين، وبعدها افتح"
-echo "  http://localhost:8000 من متصفح ويندوز."
+if [ "${#REVIEW_NOTES[@]}" -gt 0 ]; then
+  echo "  بنود محتاجة مراجعة:"
+  for _rn in "${REVIEW_NOTES[@]}"; do
+    echo "    - $_rn"
+  done
+  echo
+fi
+echo "  مهم جداً عشان الموقع يفضل شغال على http://localhost:8000:"
+echo "  - لو قفلت شباك Ubuntu قبل أول Restart لويندوز، الموقع هيقف بعد ثواني."
+echo "  - اعمل Restart لويندوز مرة واحدة (أو افتح مجلد Startup وشغّل start-erpnext-on-logon.vbs)،"
+echo "    واستنى دقيقتين، وبعدها افتح http://localhost:8000 من متصفح ويندوز."
+echo "  - لو احتجت تشغّل الموقع يدويًا من Ubuntu: sudo systemctl start erpnext-redis erpnext erpnext-worker erpnext-scheduler"
 echo
 echo "  عايز تفتحه من موبايلك وإنت بره البيت؟ شوف README، المحطة 14."
 echo "  عايز تعرف إزاي تشغّل/توقف/تشوف اللوج؟ شوف README، آخر قسم."
@@ -19602,7 +19769,7 @@ echo
 
 if [ "$DOCTOR_OK" != "1" ]; then
   echo "  ✖ الفحص الذاتي لقى بنود محتاجة إيدك (شوف تقرير doctor.sh فوق)."
-  echo "    شغّل الفحص تاني في أي وقت بـ: bash $DOCTOR_SH"
+  echo "    شغّل الفحص تاني في أي وقت بـ: bash ~/doctor.sh"
   echo
   exit 1
 fi

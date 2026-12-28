@@ -67,5 +67,10 @@ curl -fsSLO https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/flow-re
 ## لو حصلت مشكلة
 
 - **`wsl` مش معروف**: الويندوز قديم شوية، شغّل `wsl --update` في PowerShell كـAdministrator.
+- **الشات بيقول «التحديث المباشر مش متاح للمحادثة دي»**: ده منفذ التحديث المباشر (socket.io). على WSL لازم الخدمة تكون شغالة والمنفذ 9000 يوصل من ويندوز:
+  - `sudo systemctl status erpnext-socketio` → لازم `active (running)`، ولو واقفة `sudo systemctl restart erpnext-socketio`.
+  - `ss -ltnp | grep 9000` لازم يبان فيه سطر.
+  - `bench --site site1.local get-config socketio_port` لازم يطلع `9000`، و`get-config dev_server` لازم يطلع `1`.
+  - لو لسه مش شغال، من PowerShell كمسؤول: `netsh interface portproxy add v4tov4 listenport=9000 listenaddress=127.0.0.1 connectport=9000 connectaddress=127.0.0.1` (WSL2 عادة بيعمل forwarding لوحده، وده احتياطي).
 - **الموقع مش بيفتح على localhost:8000**: في نافذة أوبونتو اكتب `bash ~/doctor.sh` وشوف التقرير، أو اكتب `sudo systemctl start erpnext-redis erpnext erpnext-worker erpnext-scheduler`.
 - **عايز تشغّل التسطيب من الأول**: اكتب `rm -rf ~/frappe ~/src ~/zips` وبعدين شغّل الأمر بتاع الخطوة ٢ تاني.

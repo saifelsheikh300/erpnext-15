@@ -20,6 +20,7 @@ export PATH="$HOME/.local/bin:$BENCH_DIR/env/bin:$PATH"
 PY=/tmp/demo_data_run.py
 cat > "$PY" <<'PYEOF'
 import json
+import os
 import sys
 
 import frappe
@@ -240,6 +241,10 @@ def run(mode="create"):
     return "DEMO_DONE"
 
 
+if os.environ.get("DEMO_AUTORUN"):
+    run(os.environ.get("DEMO_MODE", "create"))
+
+
 def main(mode="create"):
     if mode == "counts":
         print("DEMO_COUNTS " + json.dumps(counts(), ensure_ascii=False))
@@ -265,7 +270,9 @@ if [ ! -d "$BENCH_DIR/apps/eo_bridge/eo_bridge" ]; then
   exit 1
 fi
 cp "$PY" "$TARGET"
-OUT="$(printf 'import eo_bridge.demo_data as d\nprint(d.run("%s"))\n' "$MODE" | bench --site "$SITE" console 2>&1)"
+export DEMO_MODE="$MODE"
+export DEMO_AUTORUN=1
+OUT="$(cd "$BENCH_DIR" && env/bin/python -c "import frappe; frappe.init(site='$SITE', sites_path='$BENCH_DIR/sites'); frappe.connect(); exec(open('$PY').read())" 2>&1)"
 RC=$?
 printf '%s\n' "$OUT" | tail -40
 if [ $RC -ne 0 ]; then

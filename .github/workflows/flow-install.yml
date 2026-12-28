@@ -213,6 +213,15 @@ jobs:
             echo "WS_EO=$(bench --site site1.local mariadb -e "select name,module,is_hidden,public from \`tabWorkspace\` where name like '%أوردرز%'" 2>&1 | tr '\n' ' ')"
             echo "WS_NAMED=$(bench --site site1.local mariadb -e "select name,is_hidden from \`tabWorkspace\` where name in ('Data','Tools','Integrations','Home')" 2>&1 | tr '\n' ' ')"
             echo "WS_LINKS_EO=$(bench --site site1.local mariadb -e "select count(*) from \`tabWorkspace Link\` where parent like '%أوردرز%'" 2>&1 | tail -1)"
+            echo "=== SERVICES ==="
+            for u in erpnext-socketio erpnext-flow-server; do
+              echo "SVC_$u=$(systemctl is-active $u 2>&1 | tr '\n' ' ')"
+              sudo journalctl -u $u -n 25 --no-pager 2>&1 | tail -25
+            done
+            echo "=== APPS.TXT ==="
+            cat sites/apps.txt 2>&1
+            echo "APPS_DIR=$(ls apps 2>&1 | tr '\n' ' ')"
+            echo "INSTALLED_APPS=$(bench --site site1.local list-apps 2>&1 | tail -12 | tr '\n' ' ')"
             echo "=== ERRORS ==="
             echo "ERRLIST_START"
             bench --site site1.local mariadb -e "select creation, method, substring(error,1,800) from \`tabError Log\` order by creation desc limit 4\G" 2>&1

@@ -278,10 +278,33 @@ new = ('text:(t.kind===`rate_limit`||/429/.test(t.message||``))'
 if 'rate_limit`||/429/' in s:
     print("PATCH: bundle already patched")
 elif old in s:
-    open(p, 'w', encoding='utf-8').write(s.replace(old, new))
+    s = s.replace(old, new)
     print("PATCH: bundle patched", p)
 else:
     print("PATCH: bundle pattern not found")
+
+# Live updates: retry the room subscription instead of showing
+# "Live updates are unavailable ... Reopen it to refresh." when a long-open tab drops it.
+import re
+m = re.search(r'function (\w+)\(\)\{return new \w+\(403,Z\(`Live updates are unavailable', s)
+if m:
+    fn = m.group(1)
+    helper = ('async function _RS(o){for(let i=0;i<5;i++){if(o.closed)return false;'
+              'if(await o.subscribe())return true;await new Promise(r=>setTimeout(r,1500*(i+1)))}return false}')
+    old_call = 'if(!await this.subscribe())throw %s();' % fn
+    new_call = 'if(!await _RS(this))throw %s();' % fn
+    if old_call in s:
+        s = s.replace(old_call, new_call)
+        s = s.replace('function %s(){' % fn, helper + 'function %s(){' % fn, 1)
+        print('PATCH: live-update resubscribe x%d' % s.count('_RS(this)'))
+    elif '_RS(this)' in s:
+        print('PATCH: live-update resubscribe already patched')
+    else:
+        print('PATCH: live-update subscribe call not found')
+else:
+    print('PATCH: live-update error fn not found')
+
+open(p, 'w', encoding='utf-8').write(s)
 PYB
 else
   echo "PATCH: bundle not found"

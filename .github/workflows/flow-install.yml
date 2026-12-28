@@ -60,16 +60,16 @@ jobs:
         if: ${{ inputs.run_update_apps == '1' }}
         run: |
           set +e
-          curl -fsSL https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/flow-realtime-v2/update-apps.sh -o /tmp/update-apps.sh
-          bash /tmp/update-apps.sh > /tmp/upd.log 2>&1
+          cp ./update-apps.sh /tmp/update-apps.sh 2>/dev/null || true
+          bash ./update-apps.sh > /tmp/upd.log 2>&1
           echo "UPDATE_RC=$?" >> /tmp/finstall.txt
           grep -E "HTTP=|UPDATE|migrate|build|الكاش|شغالة|رجوع|نسخة" /tmp/upd.log | tail -25 >> /tmp/finstall.txt
           tail -15 /tmp/upd.log >> /tmp/finstall.txt
       - name: demo data (demo-data.sh)
         run: |
           set +e
-          curl -fsSL https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/flow-realtime-v2/demo-data.sh -o /tmp/demo-data.sh
-          bash /tmp/demo-data.sh > /tmp/demo.log 2>&1
+          cp ./demo-data.sh /tmp/demo-data.sh 2>/dev/null || true
+          bash ./demo-data.sh > /tmp/demo.log 2>&1
           echo "DEMO_RC=$?" >> /tmp/finstall.txt
           tail -40 /tmp/demo.log >> /tmp/finstall.txt
       - name: publish demo backup

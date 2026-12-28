@@ -10,6 +10,8 @@ SITE="${2:-site1.local}"
 PATCH_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HERE2="$PATCH_HERE"
 cd "$BENCH_DIR" 2>/dev/null || { echo "PATCH: no bench dir"; exit 0; }
+mkdir -p "$BENCH_DIR/sites/$SITE/private/backups" 2>/dev/null || true
+echo "BACKUPS_DIR=$([ -d "$BENCH_DIR/sites/$SITE/private/backups" ] && echo ok || echo missing)"
 
 SP="$(ls -d env/lib/python*/site-packages 2>/dev/null | head -1)"
 RETRY="$SP/flow_harness/model/retry.py"
@@ -418,17 +420,34 @@ def _ensure_field():
 						   'fieldtype': 'Data', 'insert_after': 'parent_item_group'})
 
 
+ROOT_CODES = {'Products': '01', 'Services': '02'}
+
+
 def _siblings(parent):
-	return frappe.get_all('Item Group', filters={'parent_item_group': parent or ''},
+	"""أخوات المجموعة فقط: أولاد نفس الأب (أو الجذور لو مفيش أب)."""
+	if parent:
+		return frappe.get_all('Item Group', filters={'parent_item_group': parent},
+				      fields=['name', PF], order_by='creation asc', limit=200)
+	return frappe.get_all('Item Group', filters={'parent_item_group': ('is', 'not set')},
 			      fields=['name', PF], order_by='creation asc', limit=200)
 
 
 def _next_prefix(name, parent):
+	# الجذور الأساسية ليها كود ثابت مهما كان ترتيب الإنشاء
+	if not parent and name in ROOT_CODES:
+		frappe.db.set_value('Item Group', name, PF, ROOT_CODES[name], update_modified=False)
+		return ROOT_CODES[name]
 	used = set()
 	for g in _siblings(parent):
+		if g.get('name') == name:
+			continue
 		v = (g.get(PF) or '').strip()
 		if v.isdigit():
 			used.add(int(v))
+	if not parent:
+		# مايحجزش كود جذور ثابتة باسم تاني
+		for fixed in ROOT_CODES.values():
+			used.add(int(fixed))
 	n = 1
 	while n in used:
 		n += 1

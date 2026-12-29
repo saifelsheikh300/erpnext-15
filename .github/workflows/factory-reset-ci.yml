@@ -190,7 +190,7 @@ jobs:
           set +e
           export PATH="$HOME/.local/bin:$PATH"
           cd "$HOME/frappe/frappe-bench"
-          nohup bench serve --port 8000 > /tmp/serve.log 2>&1 &
+          nohup bench --site site1.local serve --port 8000 > /tmp/serve.log 2>&1 &
           for i in $(seq 1 40); do
             curl -sf -o /dev/null http://127.0.0.1:8000/api/method/ping && break
             sleep 3
@@ -226,7 +226,7 @@ jobs:
           HEALTH=$(bench --site "$SITE" execute plex_theme.setup.theme_health 2>&1 | tr '\n' ' ')
           pkill -f "bench serve" 2>/dev/null
           sleep 2
-          nohup bench serve --port 8000 > /tmp/serve2.log 2>&1 &
+          nohup bench --site site1.local serve --port 8000 > /tmp/serve2.log 2>&1 &
           for i in $(seq 1 40); do
             curl -sf -o /dev/null http://127.0.0.1:8000/api/method/ping && break
             sleep 3

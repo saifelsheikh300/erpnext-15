@@ -14,7 +14,7 @@ on:
         default: "3"
 
 concurrency:
-  group: demo-tunnel-items-v4
+  group: demo-tunnel-items-v5
   cancel-in-progress: true
 
 permissions:
@@ -263,7 +263,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           grep -q "AR_OK" /tmp/ar.log
-      - name: "٦) تشغيل السايت + نفق عام"
+      - name: "٦) السايت + workers + نفق + فحص من برّه (كل حاجة في خطوة واحدة)"
         run: |
           set +e
           export PATH="$HOME/.local/bin:$PATH"
@@ -274,24 +274,80 @@ jobs:
             curl -fsS -o /dev/null -H "Host: $SITE" http://127.0.0.1:8000/api/method/ping && break
             sleep 3
           done
-          curl -s -o /dev/null -w 'local http=%{http_code}\n' -H "Host: $SITE" http://127.0.0.1:8000/api/method/ping
+          LOCAL_HTTP=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $SITE" http://127.0.0.1:8000/api/method/ping)
+          echo "LOCAL_HTTP=$LOCAL_HTTP"
+
+          # ===== workers: من غيرهم أي استيراد بيفضل Pending في RQ =====
+          bench --site "$SITE" enable-scheduler >/dev/null 2>&1 || true
+          for Q in short default long; do
+            nohup bench --site "$SITE" worker --queue "$Q" > "/tmp/worker-$Q.log" 2>&1 &
+          done
+          sleep 12
+          echo "WORKER_PROCS=$(pgrep -fc 'bench.*worker' || echo 0)"
+          redis-cli -p 11000 ping >/dev/null 2>&1 || true
+          BEFORE=$(redis-cli -p 11000 dbsize 2>/dev/null)
+          bench --site "$SITE" execute frappe.enqueue --args '["frappe.utils.now"]' --kwargs '{"queue":"short"}' > /tmp/enq.log 2>&1 || true
+          sleep 6
+          AFTER=$(redis-cli -p 11000 dbsize 2>/dev/null)
+          FINISHED=0
+          for i in $(seq 1 30); do
+            FINISHED=$(redis-cli -p 11000 --scan --pattern 'rq:job:*' 2>/dev/null | head -40 | while read -r k; do redis-cli -p 11000 hget "$k" status 2>/dev/null; done | grep -c finished)
+            [ "${FINISHED:-0}" -ge 1 ] 2>/dev/null && break
+            sleep 2
+          done
+          QLEN=$(redis-cli -p 11000 llen rq:queue:short 2>/dev/null)
+          echo "REDIS_KEYS_BEFORE=${BEFORE:-?} AFTER=${AFTER:-?} FINISHED_JOBS=${FINISHED:-0} QUEUE_SHORT=${QLEN:-?}"
+          if [ "${FINISHED:-0}" -ge 1 ] 2>/dev/null; then
+            WORKER_STATE="WORKER_OK"
+          else
+            WORKER_STATE="WORKER_FAIL"
+            echo "--- worker-short.log ---"
+            tail -20 /tmp/worker-short.log 2>/dev/null
+            echo "--- enq.log ---"
+            tail -10 /tmp/enq.log 2>/dev/null
+          fi
+          echo "$WORKER_STATE"
+
+          ITEM_COUNT=$(bench --site "$SITE" execute frappe.db.count --args '["Item"]' 2>/dev/null | tail -1)
+          GROUP_COUNT=$(bench --site "$SITE" execute frappe.db.count --args '["Item Group"]' 2>/dev/null | tail -1)
+          echo "ITEMS=${ITEM_COUNT:-?} GROUPS=${GROUP_COUNT:-?}"
+
+          # ===== نفق: ٣ محاولات، وكل محاولة لازم ترد 200 من برّه =====
           curl -fSL --retry 3 --max-time 180 -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 || echo "WARN_CF"
           chmod +x /tmp/cloudflared
-          nohup /tmp/cloudflared tunnel --url http://localhost:8000 --no-autoupdate > /tmp/cf.log 2>&1 &
+          OK=0
           URL=""
-          for i in $(seq 1 40); do
-            URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cf.log 2>/dev/null | head -1)
-            [ -n "$URL" ] && break
-            sleep 3
+          for ATTEMPT in 1 2 3; do
+            pkill -f 'cloudflared tunnel' 2>/dev/null; sleep 2
+            rm -f /tmp/cf.log
+            setsid nohup /tmp/cloudflared tunnel --url http://localhost:8000 --no-autoupdate > /tmp/cf.log 2>&1 &
+            URL=""
+            for i in $(seq 1 30); do
+              URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cf.log 2>/dev/null | head -1)
+              [ -n "$URL" ] && break
+              sleep 2
+            done
+            echo "ATTEMPT=$ATTEMPT TUNNEL_URL=[$URL]"
+            if [ -z "$URL" ]; then
+              tail -15 /tmp/cf.log
+              continue
+            fi
+            CODE=000
+            for i in $(seq 1 20); do
+              CODE=$(curl -s -m 10 -o /dev/null -w '%{http_code}' "$URL/api/method/ping")
+              [ "$CODE" = "200" ] && break
+              sleep 6
+            done
+            echo "PUBLIC_HTTP=$CODE"
+            if [ "$CODE" = "200" ]; then OK=1; break; fi
+            tail -10 /tmp/cf.log
           done
-          echo "TUNNEL_URL=[$URL]"
-          if [ -z "$URL" ]; then
-            echo "::error::مفيش لينك نفق — شوف /tmp/cf.log"
-            tail -20 /tmp/cf.log
+          if [ "$OK" != "1" ]; then
+            echo "::error::النفق مش بيرد من برّه بعد ٣ محاولات"
+            tail -30 /tmp/cf.log
             exit 1
           fi
-          CODE=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $SITE" "$URL/api/method/ping")
-          echo "public http=$CODE"
+
           ENDS=$(date -u -d "+${HOLD_HOURS} hours" '+%Y-%m-%d %H:%M UTC')
           {
             echo "## بيئة المعاينة جاهزة"
@@ -299,18 +355,16 @@ jobs:
             echo "- **اللينك**: $URL"
             echo "- **الدخول**: Administrator / admin"
             echo "- **ينتهي**: $ENDS"
-            echo "- **البيانات**: 21 فئة عربي + 40 صنف بأكواد هرمية"
+            echo "- **WORKER**: $WORKER_STATE (FINISHED_JOBS=${FINISHED:-0} QUEUE_SHORT=${QLEN:-?} PROCS=$(pgrep -fc 'bench.*worker' || echo 0))"
+            echo "- **الأصناف**: ${ITEM_COUNT:-?} | **الفئات**: ${GROUP_COUNT:-?}"
+            echo "- **اللغة**: ar"
             echo ""
             echo '```'
-            grep -E '\[0|→' /tmp/codes.log | head -30 || true
-            tail -5 /tmp/items.log || true
+            grep -E 'AR_OK|AR_FAIL|LANG=|TRANSLATIONS=' /tmp/ar.log 2>/dev/null | head -10
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           echo "$URL" > /tmp/url.txt
 
-      - name: "٧) إبقاء البيئة شغالة"
-        if: success()
-        run: |
           MINS=$(( HOLD_HOURS * 60 ))
-          echo "البيئة هتفضل شغالة $MINS دقيقة"
+          echo "البيئة شغالة $MINS دقيقة"
           sleep $(( MINS * 60 ))

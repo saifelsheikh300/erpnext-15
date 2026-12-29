@@ -45,19 +45,37 @@ def check(cond, label, extra=""):
 
 
 def root_pw():
-    with open(os.path.join(BENCH, "sites", "common_site_config.json")) as f:
-        return (json.load(f) or {}).get("root_password") or ""
+    """باسورد root: من common_site_config لو موجود، وإلا من البيئة، وإلا root."""
+    for path in (
+        os.path.join(BENCH, "sites", "common_site_config.json"),
+        os.path.join(BENCH, "common_site_config.json"),
+    ):
+        try:
+            with open(path) as f:
+                pw = (json.load(f) or {}).get("root_password")
+            if pw:
+                return pw
+        except (OSError, ValueError):
+            pass
+    return os.environ.get("MARIADB_ROOT_PASSWORD") or "root"
 
 
 def mysql_root(sql):
-    proc = subprocess.run(
-        ["mysql", "-uroot", "-p%s" % root_pw(), "-N", "-B", "-e", sql],
-        capture_output=True,
-        text=True,
-    )
-    if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip() or "mysql failed")
-    return [line for line in proc.stdout.splitlines() if line.strip()]
+    """بيجرّب الباسوردات المحتملة بالترتيب — الـCI بيعمل root/root."""
+    attempts = []
+    for pw in (root_pw(), "root", ""):
+        args = ["mysql", "-uroot", "-N", "-B", "-e", sql]
+        if pw:
+            args.insert(2, "--password=%s" % pw)
+        if args not in attempts:
+            attempts.append(args)
+    err = ""
+    for args in attempts:
+        proc = subprocess.run(args, capture_output=True, text=True)
+        if proc.returncode == 0:
+            return [line for line in proc.stdout.splitlines() if line.strip()]
+        err = proc.stderr.strip() or err
+    raise RuntimeError(err or "mysql failed")
 
 
 def read_conf():
@@ -140,9 +158,14 @@ def main():
     # ---------- ب) استرجاع فاشل متعمد ----------
     print("\n== ب) استرجاع فاشل متعمد ==")
     bad = os.path.join(SITE_DIR, "private", "backups", "zz-bad-backup-database.sql.gz")
-    with gzip.open(bad, "wb") as f:
-        # gzip سليم + SQL بيفتكر إنه ERPNext بس بيفشل في النص
-        f.write(b"CREATE TABLE tabSingles (x int);\nINSERT INTO nosuchtable VALUES (1);\n")
+    # نسخة سليمة في الظاهر (بتعدّي التحقق) بس بتفشل في آخر الاستيراد
+    with gzip.open(backup, "rb") as src, gzip.open(bad, "wb") as dst:
+        while True:
+            chunk = src.read(1 << 20)
+            if not chunk:
+                break
+            dst.write(chunk)
+        dst.write(b"\nINSERT INTO nosuchtable VALUES (1);\n")
     print("bad backup =", os.path.basename(bad), os.path.getsize(bad), "bytes")
 
     db_before_bad = read_conf().get("db_name")
@@ -160,6 +183,22 @@ def main():
     check(not leftover, "مفيش قاعدة مؤقتة اتسابت", leftover)
     try:
         os.remove(bad)
+    except OSError:
+        pass
+
+    # ---------- ب-٢) نسخة ناقصة جداول: تترفض قبل أي لمس ----------
+    print("\n== ب-٢) نسخة ناقصة (لازم تترفض قبل اللمس) ==")
+    incomplete = os.path.join(SITE_DIR, "private", "backups", "zz-incomplete-database.sql.gz")
+    with gzip.open(incomplete, "wb") as f:
+        f.write(b"CREATE TABLE tabSingles (x int);\n")
+    db_before_inc = read_conf().get("db_name")
+    dbs_before_inc = set(mysql_root("SHOW DATABASES;"))
+    status = run_one(incomplete)
+    check(status in ("فشل", "الملف غير صالح"), "النسخة الناقصة اترفضت", status)
+    check(read_conf().get("db_name") == db_before_inc, "db_name ماتغيّرش مع النسخة الناقصة")
+    check(set(mysql_root("SHOW DATABASES;")) == dbs_before_inc, "مفيش قاعدة اتلمست مع النسخة الناقصة")
+    try:
+        os.remove(incomplete)
     except OSError:
         pass
 

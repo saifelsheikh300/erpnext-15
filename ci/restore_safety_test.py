@@ -14,6 +14,8 @@ import json
 import os
 import subprocess
 import sys
+import time
+import uuid
 
 BENCH = os.path.expanduser("~/frappe/frappe-bench")
 SITE = "site1.local"
@@ -106,32 +108,48 @@ def reinit():
         pass
     frappe.init(site=SITE, sites_path=os.path.join(BENCH, "sites"))
     frappe.connect()
+    frappe.set_user("Administrator")
     frappe.conf.enable_database_restore_ui = 1
 
 
-def run_one(backup_path):
-    """بيعمل مستند استرجاع وينفّذه بشكل متزامن، وبيرجع حالته."""
-    from restore_app.restore_app.doctype.database_restore.database_restore import run_restore
+def run_one(backup_path, timeout=1500):
+    """بيعمل مستند استرجاع وبيشغّله من نفس المسار اللي زرار الشاشة بيستخدمه
+    (enqueue_restore)، وبيستنى النتيجة بمهلة. بيرجع (الحالة، الثواني)."""
+    from restore_app.restore_app.doctype.database_restore.database_restore import enqueue_restore
 
     reinit()
-
     doc = frappe.get_doc({"doctype": "Database Restore", "database_file": os.path.basename(backup_path)})
-    doc.insert(ignore_permissions=True)
+    # اسم فريد — النسخة المسترجعة ممكن يكون فيها DR-0001 من نسخة الأمان
+    doc.insert(ignore_permissions=True, set_name="DR-T%s" % uuid.uuid4().hex[:8].upper())
     frappe.db.commit()
-    run_restore(doc.name)
-    frappe.db.commit()
-    status = frappe.db.get_value("Database Restore", doc.name, "status")
+
+    started = time.time()
+    enqueue_restore(doc.name)
+    first = frappe.db.get_value("Database Restore", doc.name, "status")
+    print("  بعد enqueue: status=%s (%.1fs)" % (first, time.time() - started))
+
+    final = ("نجح", "فشل", "نجح مع ملاحظات", "الملف غير صالح")
+    check(first in final or first == "جاري", "الحالة «جاري» بعد الطلب مباشرة", first)
+    status = first
+    while time.time() - started < timeout:
+        frappe.db.rollback()  # نقرا من غير snapshot قديم
+        status = frappe.db.get_value("Database Restore", doc.name, "status")
+        if status in final:
+            break
+        time.sleep(5)
+    elapsed = time.time() - started
+
     reason = frappe.db.get_value("Database Restore", doc.name, "reason")
-    print("  DR=%s status=%s reason=%s" % (doc.name, status, (reason or "")[:300]))
+    print("  DR=%s status=%s بعد %.0f ثانية reason=%s" % (doc.name, status, elapsed, (reason or "")[:300]))
     log = frappe.db.get_value("Database Restore", doc.name, "log") or ""
     tail = log[-6000:]
-    keys = ("error", "traceback", "خطأ", "فشل", "returned", "denied", "exception", "مقدرت")
+    keys = ("error", "traceback", "خطأ", "فشل", "returned", "denied", "exception", "مقدرت", "علّق")
     picked = [ln for ln in tail.splitlines() if any(k in ln.lower() for k in keys)]
     print("  --- أهم سطور اللوج ---")
     for line in picked[-40:]:
         print("    " + line)
     print("  --- /أهم سطور اللوج ---")
-    report = "### %s — %s\n\n```\n%s\n```\n\n" % (doc.name, status, tail)
+    report = "### %s — %s (%.0f ثانية)\n\n```\n%s\n```\n\n" % (doc.name, status, elapsed, tail)
     for target in (os.environ.get("GITHUB_STEP_SUMMARY"), REPORT_PATH):
         if not target:
             continue
@@ -140,7 +158,7 @@ def run_one(backup_path):
                 f.write(report)
         except Exception:
             pass
-    return status
+    return status, elapsed
 
 
 def main():
@@ -171,7 +189,8 @@ def main():
 
     # ---------- أ) استرجاع ناجح ----------
     print("\n== أ) استرجاع ناجح ==")
-    status = run_one(backup)
+    status, elapsed = run_one(backup)
+    check(elapsed < 900, "الاسترجاع خلص في وقت معقول (أقل من ١٥ دقيقة)", "%.0f ثانية" % elapsed)
     conf_after = read_conf()
     new_db = conf_after.get("db_name")
     check(status in ("نجح", "نجح مع ملاحظات"), "الحالة نجح", status)
@@ -201,7 +220,7 @@ def main():
 
     db_before_bad = read_conf().get("db_name")
     dbs_before = set(mysql_root("SHOW DATABASES;"))
-    status = run_one(bad)
+    status, _ = run_one(bad)
     conf_after_bad = read_conf()
     db_after_bad = conf_after_bad.get("db_name")
     dbs_after = set(mysql_root("SHOW DATABASES;"))
@@ -224,7 +243,7 @@ def main():
         f.write(b"CREATE TABLE tabSingles (x int);\n")
     db_before_inc = read_conf().get("db_name")
     dbs_before_inc = set(mysql_root("SHOW DATABASES;"))
-    status = run_one(incomplete)
+    status, _ = run_one(incomplete)
     check(status in ("فشل", "الملف غير صالح"), "النسخة الناقصة اترفضت", status)
     check(read_conf().get("db_name") == db_before_inc, "db_name ماتغيّرش مع النسخة الناقصة")
     check(set(mysql_root("SHOW DATABASES;")) == dbs_before_inc, "مفيش قاعدة اتلمست مع النسخة الناقصة")
@@ -246,7 +265,8 @@ def main():
         old_backup = old_files[0]
         print("old backup =", os.path.basename(old_backup), os.path.getsize(old_backup), "bytes")
         db_before_old = read_conf().get("db_name")
-        status = run_one(old_backup)
+        status, elapsed_old = run_one(old_backup)
+        check(elapsed_old < 900, "استرجاع النسخة القديمة خلص في وقت معقول", "%.0f ثانية" % elapsed_old)
         check(status in ("نجح", "نجح مع ملاحظات"), "حالة استرجاع النسخة القديمة", status)
 
         # بعد الاسترجاع: الخطوات التلقائية لازم تكون بنت الجداول ورتّبت السايدبار وعرّبت

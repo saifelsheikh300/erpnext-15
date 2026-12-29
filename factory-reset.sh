@@ -91,12 +91,28 @@ DB_PASS=$(python3 -c "import json;print(json.load(open('$SITE_CONF')).get('db_pa
 if [ -z "$DB_USER" ]; then DB_USER="$DB_NAME"; fi
 MYSQL_BIN=$(command -v mariadb 2>/dev/null || command -v mysql 2>/dev/null)
 say "داتابيز الموقع: ${DB_NAME:-غير معروف} / ${DB_USER:-غير معروف}"
+SQL="select password from tabUser where name = 'Administrator'"
 ADMIN_HASH=""
-if [ -n "$MYSQL_BIN" ] && [ -n "$DB_NAME" ] && [ -n "$DB_USER" ]; then
-    ADMIN_HASH=$("$MYSQL_BIN" -h 127.0.0.1 -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" -N -B -e "select password from tabUser where name = 'Administrator'" 2>/dev/null | head -1)
+if [ -n "$MYSQL_BIN" ] && [ -n "$DB_NAME" ]; then
+    OUT1=$("$MYSQL_BIN" -h 127.0.0.1 -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" -N -B -e "$SQL" 2>&1 | tail -1)
+    case "$OUT1" in
+        *ERROR*|*denied*|*Denied*) bad "mysql 127.0.0.1: $OUT1" ;;
+        *) ADMIN_HASH="$OUT1" ;;
+    esac
+fi
+if [ -z "$ADMIN_HASH" ] && [ -n "$MYSQL_BIN" ] && [ -n "$DB_NAME" ]; then
+    OUT2=$("$MYSQL_BIN" -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" -N -B -e "$SQL" 2>&1 | tail -1)
+    case "$OUT2" in
+        *ERROR*|*denied*|*Denied*) bad "mysql socket: $OUT2" ;;
+        *) ADMIN_HASH="$OUT2" ;;
+    esac
 fi
 if [ -z "$ADMIN_HASH" ]; then
-    ADMIN_HASH=$("$BENCH_BIN" --site "$SITE" mariadb -N -B -e "select password from tabUser where name = 'Administrator'" 2>/dev/null | head -1)
+    OUT3=$("$BENCH_BIN" --site "$SITE" mariadb -N -B -e "$SQL" 2>&1 | tail -1)
+    case "$OUT3" in
+        *ERROR*|*Error*|*Traceback*|*denied*) bad "bench mariadb: $OUT3" ;;
+        *) ADMIN_HASH="$OUT3" ;;
+    esac
 fi
 if [ -z "$ADMIN_HASH" ]; then
     bad "مقدرتش أقرا كلمة سر Administrator — مش هكمل عشان متقفلش على نفسك الباب."

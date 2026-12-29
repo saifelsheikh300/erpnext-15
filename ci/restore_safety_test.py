@@ -1,0 +1,173 @@
+"""اختبار أمان الاسترجاع — بيتشغل في CI بعد ما السايت يتركب.
+
+بيتأكد من حاجتين:
+  أ) استرجاع ناجح: القاعدة الجديدة فيها البيانات، وdb_name اتحوّل بعد التحقق.
+  ب) استرجاع فاشل متعمد: db_name رجع زي ما كان، القاعدة الأصلية لسه موجودة،
+     والقاعدة المؤقتة اتشالت.
+
+بيخرج بكود 1 لو أي تأكيد فشل.
+"""
+
+import glob
+import gzip
+import json
+import os
+import subprocess
+import sys
+
+BENCH = os.path.expanduser("~/frappe/frappe-bench")
+SITE = "site1.local"
+SITE_DIR = os.path.join(BENCH, "sites", SITE)
+CONF_PATH = os.path.join(SITE_DIR, "site_config.json")
+
+os.chdir(BENCH)
+sys.path.insert(0, os.path.join(BENCH, "sites"))
+sys.path.insert(0, os.path.join(BENCH, "apps"))
+
+import frappe  # noqa: E402
+
+failures = []
+
+
+def check(cond, label, extra=""):
+    print(("PASS  " if cond else "FAIL  ") + label + ((" | " + str(extra)) if extra else ""))
+    if not cond:
+        failures.append(label)
+
+
+def root_pw():
+    with open(os.path.join(BENCH, "sites", "common_site_config.json")) as f:
+        return (json.load(f) or {}).get("root_password") or ""
+
+
+def mysql_root(sql):
+    proc = subprocess.run(
+        ["mysql", "-uroot", "-p%s" % root_pw(), "-N", "-B", "-e", sql],
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.strip() or "mysql failed")
+    return [line for line in proc.stdout.splitlines() if line.strip()]
+
+
+def read_conf():
+    with open(CONF_PATH) as f:
+        return json.load(f)
+
+
+def db_exists(name):
+    rows = mysql_root(
+        "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='%s';" % name
+    )
+    return rows and rows[0] == "1"
+
+
+def table_count(db):
+    rows = mysql_root(
+        "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='%s';" % db
+    )
+    return int(rows[0]) if rows else 0
+
+
+def run_one(backup_path):
+    """بيعمل مستند استرجاع وينفّذه بشكل متزامن، وبيرجع حالته."""
+    from restore_app.restore_app.doctype.database_restore.database_restore import run_restore
+
+    doc = frappe.get_doc({"doctype": "Database Restore", "database_file": os.path.basename(backup_path)})
+    doc.insert(ignore_permissions=True)
+    frappe.db.commit()
+    run_restore(doc.name)
+    frappe.db.commit()
+    status = frappe.db.get_value("Database Restore", doc.name, "status")
+    reason = frappe.db.get_value("Database Restore", doc.name, "reason")
+    print("  DR=%s status=%s reason=%s" % (doc.name, status, (reason or "")[:200]))
+    return status
+
+
+def main():
+    frappe.init(site=SITE, sites_path=os.path.join(BENCH, "sites"))
+    frappe.connect()
+
+    conf_before = read_conf()
+    original_db = conf_before.get("db_name")
+    print("original db_name =", original_db)
+    check(bool(original_db), "site_config فيه db_name")
+    check(db_exists(original_db), "القاعدة الأصلية موجودة قبل الاختبار", original_db)
+
+    users_before = mysql_root("SELECT COUNT(*) FROM `%s`.`tabUser`;" % original_db)[0]
+    print("tabUser before =", users_before)
+
+    # الزرار متعطّل افتراضيًا — بنفتحه للاختبار
+    frappe.conf.enable_database_restore_ui = 1
+
+    backups = sorted(
+        glob.glob(os.path.join(SITE_DIR, "private", "backups", "*-database.sql.gz")),
+        key=os.path.getmtime,
+    )
+    check(bool(backups), "فيه نسخة احتياطية على القرص")
+    if not backups:
+        return
+    backup = backups[-1]
+    print("backup =", os.path.basename(backup), os.path.getsize(backup), "bytes")
+
+    # ---------- أ) استرجاع ناجح ----------
+    print("\n== أ) استرجاع ناجح ==")
+    status = run_one(backup)
+    conf_after = read_conf()
+    new_db = conf_after.get("db_name")
+    check(status == "نجح", "الحالة نجح", status)
+    check(new_db and new_db != original_db, "db_name اتحوّل لقاعدة جديدة", new_db)
+    if new_db and new_db != original_db:
+        check(db_exists(new_db), "القاعدة الجديدة موجودة", new_db)
+        check(table_count(new_db) > 50, "القاعدة الجديدة فيها جداول", table_count(new_db))
+        users_after = mysql_root("SELECT COUNT(*) FROM `%s`.`tabUser`;" % new_db)[0]
+        check(users_after == users_before, "عدد المستخدمين زي ما هو", "%s == %s" % (users_after, users_before))
+        check(db_exists(original_db), "القاعدة الأصلية لسه موجودة بعد النجاح", original_db)
+    check(conf_after.get("db_password") == conf_before.get("db_password"), "db_password ماتغيّرش")
+    check(conf_after.get("encryption_key") == conf_before.get("encryption_key"), "encryption_key ماتغيّرش")
+    check(not os.path.exists(CONF_PATH + ".pre-restore"), "ملف .pre-restore اتشال بعد النجاح")
+
+    # ---------- ب) استرجاع فاشل متعمد ----------
+    print("\n== ب) استرجاع فاشل متعمد ==")
+    bad = os.path.join(SITE_DIR, "private", "backups", "zz-bad-backup-database.sql.gz")
+    with gzip.open(bad, "wb") as f:
+        # gzip سليم + SQL بيفتكر إنه ERPNext بس بيفشل في النص
+        f.write(b"CREATE TABLE tabSingles (x int);\nINSERT INTO nosuchtable VALUES (1);\n")
+    print("bad backup =", os.path.basename(bad), os.path.getsize(bad), "bytes")
+
+    db_before_bad = read_conf().get("db_name")
+    dbs_before = set(mysql_root("SHOW DATABASES;"))
+    status = run_one(bad)
+    conf_after_bad = read_conf()
+    db_after_bad = conf_after_bad.get("db_name")
+    dbs_after = set(mysql_root("SHOW DATABASES;"))
+
+    check(status in ("فشل", "الملف غير صالح"), "الحالة فشل", status)
+    check(db_after_bad == db_before_bad, "db_name رجع زي ما كان", "%s == %s" % (db_after_bad, db_before_bad))
+    check(db_exists(db_before_bad), "قاعدة السايت لسه موجودة بعد الفشل", db_before_bad)
+    check(not os.path.exists(CONF_PATH + ".pre-restore"), "ملف .pre-restore اتشال بعد الفشل")
+    leftover = sorted(d for d in (dbs_after - dbs_before) if d.startswith("_") or "_rst_" in d)
+    check(not leftover, "مفيش قاعدة مؤقتة اتسابت", leftover)
+    try:
+        os.remove(bad)
+    except OSError:
+        pass
+
+    print("\n== النتيجة ==")
+    if failures:
+        print("FAILED: %d تأكيد فشل:" % len(failures))
+        for f in failures:
+            print("  -", f)
+        sys.exit(1)
+    print("ALL_RESTORE_SAFETY_CHECKS_PASSED")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        import traceback
+
+        traceback.print_exc()
+        sys.exit(1)

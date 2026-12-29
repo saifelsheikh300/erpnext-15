@@ -70,6 +70,8 @@ jobs:
           cd "$HOME/frappe/frappe-bench"
           bench get-app erpnext --branch version-15
           bench new-site site1.local --mariadb-root-password root --admin-password admin --no-mariadb-socket
+          # bench v15 مش بيحفظ باسورد root — بنحفظه زي أي تركيب سليم عشان الاسترجاع يقدر ينشئ قاعدة جديدة
+          bench set-config -g root_password root
           bench --site site1.local install-app erpnext
 
       - name: ٥) داتا حقيقية معروفة (شركة + أصناف + فاتورة)

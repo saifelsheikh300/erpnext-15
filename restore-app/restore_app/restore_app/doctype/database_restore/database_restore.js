@@ -26,7 +26,9 @@ function start_restore_ui(frm) {
     frappe.show_alert({ message: __("بدأنا تنفيذ الطلب…"), indicator: "blue" });
 
     frappe.confirm(
-        __("الاسترجاع بيمسح الداتابيز الحالية ويحط النسخة مكانها. هنعمل نسخة أمان الأول. نكمل؟"),
+        __(
+            "الاسترجاع هيعمل قاعدة جديدة ويستورد النسخة فيها، وموقعك الحالي هيفضل زي ما هو لحد ما نتأكد إن النسخة سليمة. هنعمل نسخة أمان الأول كمان. نكمل؟"
+        ),
         () => {
             frappe.dom.freeze(__("بجهّز الطلب…"));
             frappe
@@ -74,18 +76,25 @@ function watch_status(frm) {
             .get_value("Database Restore", frm.doc.name, "status")
             .then((r) => {
                 const status = r && r.message && r.message.status;
-                if (status === "نجح" || status === "فشل" || status === "الملف غير صالح") {
+                const finished =
+                    status === "نجح" ||
+                    status === "نجح مع ملاحظات" ||
+                    status === "فشل" ||
+                    status === "الملف غير صالح";
+                if (finished) {
                     frm.__eo_restore_watch = false;
-                    frappe.show_alert(
-                        {
-                            message:
-                                status === "نجح"
-                                    ? __("الاسترجاع خلص بنجاح")
-                                    : __("الاسترجاع خلص بحالة: ") + status,
-                            indicator: status === "نجح" ? "green" : "red",
-                        },
-                        10
-                    );
+                    let message = __("الاسترجاع خلص بحالة: ") + status;
+                    let indicator = "red";
+                    if (status === "نجح") {
+                        message = __("الاسترجاع خلص بنجاح");
+                        indicator = "green";
+                    } else if (status === "نجح مع ملاحظات") {
+                        message = __(
+                            "الاسترجاع تم، بس فيه خطوات محتاجة تدخل — شوف الـLog في المستند"
+                        );
+                        indicator = "orange";
+                    }
+                    frappe.show_alert({ message: message, indicator: indicator }, 12);
                     frm.reload_doc();
                     return;
                 }

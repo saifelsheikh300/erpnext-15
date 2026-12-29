@@ -226,6 +226,43 @@ jobs:
           grep -q 'items: 40' /tmp/items.log || { echo "::error::مش 40 صنف"; exit 1; }
           echo "✔ 21 فئة + 40 صنف"
 
+      - name: "٥ب) تعريب السايت + التأكد إن القوايم عربي"
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$BENCH"
+          bench --site "$SITE" set-config language ar
+          bench --site "$SITE" execute frappe.db.set_single_value --args '["System Settings","language","ar"]'
+          bench --site "$SITE" clear-cache
+          cat > apps/plex_theme/plex_theme/ci_check_ar.py <<'PYAR'
+          import frappe
+
+
+          def run():
+              lang = frappe.db.get_single_value("System Settings", "language")
+              print("LANG=" + str(lang))
+              from frappe.translate import get_all_translations
+
+              tr = get_all_translations("ar") or {}
+              print("TRANSLATIONS=" + str(len(tr)))
+              keys = ["Item", "Item Group", "Sales Invoice", "Customer", "Home", "Save", "Search"]
+              found = 0
+              for key in keys:
+                  value = tr.get(key) or ""
+                  print("TR: %s => %s" % (key, value or "MISSING"))
+                  if value and value != key:
+                      found += 1
+              print("AR_FOUND=%d/%d" % (found, len(keys)))
+              print("AR_OK" if lang == "ar" and found >= 3 else "AR_FAIL")
+          PYAR
+          bench --site "$SITE" execute plex_theme.ci_check_ar.run 2>&1 | tee /tmp/ar.log
+          {
+            echo "## التعريب"
+            echo '```'
+            cat /tmp/ar.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -q "AR_OK" /tmp/ar.log
       - name: "٦) تشغيل السايت + نفق عام"
         run: |
           set +e

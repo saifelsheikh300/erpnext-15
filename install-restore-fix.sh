@@ -52,16 +52,27 @@ fi
 ok "bench والموقع والتطبيق موجودين"
 
 echo "== ٢) نسخة احتياطية كاملة قبل أي حاجة =="
-BACKUP_OUT=$(cd "$BENCH_DIR" && bench --site "$SITE" backup --with-files 2>&1)
-BACKUP_RC=$?
-if [ $BACKUP_RC -ne 0 ]; then
-    bad "النسخة الاحتياطية فشلت — مش هكمل التركيب."
-    echo "$BACKUP_OUT" | tail -8
-    exit 1
+BK_DIR="$BENCH_DIR/sites/$SITE/private/backups"
+FRESH_DB=$(find "$BK_DIR" -maxdepth 1 -name '*-database.sql.gz' -mmin -5 2>/dev/null | sort | tail -1)
+FRESH_FILES=$(find "$BK_DIR" -maxdepth 1 -name '*-files.tar' -mmin -5 2>/dev/null | sort | tail -1)
+if [ -n "$FRESH_DB" ] && [ -n "$FRESH_FILES" ] && [ -f "$FRESH_DB" ]; then
+    ok "فيه نسخة احتياطية حديثة (أقل من ٥ دقايق): $FRESH_DB"
+    say "مش هعمل نسخة جديدة — هستخدم دي"
+    DB_FILE="$FRESH_DB"
+    CFG_FILE=$(find "$BK_DIR" -maxdepth 1 -name '*-site_config_backup.json' -mmin -5 2>/dev/null | sort | tail -1)
+else
+    BACKUP_OUT=$(cd "$BENCH_DIR" && bench --site "$SITE" backup --with-files 2>&1)
+    BACKUP_RC=$?
+    if [ $BACKUP_RC -ne 0 ]; then
+        bad "النسخة الاحتياطية فشلت — مش هكمل التركيب."
+        echo "$BACKUP_OUT" | tail -8
+        exit 1
+    fi
+    # بناخد المسار من السطر اللي فيه اسم ملف الداتابيز (المسار ممكن يكون نسبي لـsites)
+    DB_FILE=$(echo "$BACKUP_OUT" | grep -oE '[^[:space:]]*-database\.sql\.gz' | tail -1)
+    CFG_FILE=$(echo "$BACKUP_OUT" | grep -oE '[^[:space:]]*-site_config_backup\.json' | tail -1)
 fi
-DB_FILE=$(echo "$BACKUP_OUT" | awk '/^Database/ {print $NF}' | tail -1)
-CFG_FILE=$(echo "$BACKUP_OUT" | awk '/^Config/ {print $NF}' | tail -1)
-# المسارات في مخرجات bench نسبية لمجلد sites/
+
 DB_PATH=""
 for cand in "$DB_FILE" "$BENCH_DIR/sites/$DB_FILE" "$BENCH_DIR/$DB_FILE"; do
     if [ -n "$cand" ] && [ -f "$cand" ]; then
@@ -71,7 +82,8 @@ for cand in "$DB_FILE" "$BENCH_DIR/sites/$DB_FILE" "$BENCH_DIR/$DB_FILE"; do
 done
 if [ -z "$DB_PATH" ]; then
     bad "النسخة الاحتياطية مطلعتش مسار ملف موجود — مش هكمل."
-    echo "$BACKUP_OUT" | tail -8
+    echo "المسار اللي لقيتُه: ${DB_FILE:-مفيش}"
+    ls -la "$BK_DIR" 2>/dev/null | tail -6
     exit 1
 fi
 DB_FILE="$DB_PATH"

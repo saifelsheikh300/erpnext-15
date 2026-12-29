@@ -138,11 +138,11 @@ def install_item_codes(repo_dir=None):
 
     idempotent: تشتغل عشر مرات وتطلع نفس النتيجة، ومش بتغيّر كود مجموعة موجود.
     """
-    repo = repo_dir or os.environ.get("CUSTOMIZATIONS_DIR")
-    if not repo or not os.path.isdir(repo):
-        raise Exception('pass --kwargs {"repo_dir": "/path/to/repo/customizations"}')
+    # من غير أي arguments: النصوص مدمجة في التطبيق، والفئات بتتقرا من القاعدة.
+    # repo_dir اختياري بس لو عايز ملف ترتيب مخصص من الريبو.
+    repo = repo_dir or os.environ.get("CUSTOMIZATIONS_DIR") or ""
     enabled = enable_server_scripts()
-    override = load_group_codes(repo)
+    override = load_group_codes(repo) if repo and os.path.isdir(repo) else {}
     gres = groups(override)
     out = {
         "server_scripts": enabled,
@@ -242,19 +242,43 @@ def fields():
     return n
 
 
-def scripts(repo):
-    def rd(p):
-        with open(os.path.join(repo, "item-codes", p), encoding="utf-8") as h:
-            return h.read()
-    jobs = [("Item Code Auto Hierarchical", "Server Script", {"script_type": "DocType Event", "doctype_event": "Before Insert", "reference_doctype": "Item", "script": rd("server_script.py")}),
-            ("Item Code Auto From Group", "Client Script", {"dt": "Item", "view": "Form", "script": rd("client_script.js")}),
-            ("Item Group Code Hint", "Client Script", {"dt": "Item Group", "view": "Form", "script": rd("item_group_client.js")})]
+def _bundled_scripts():
+    """نصوص السكربتات المدمجة جوه التطبيق (plex_theme/item_codes_assets.py)."""
+    from plex_theme.item_codes_assets import (
+        CLIENT_SCRIPT_ITEM,
+        CLIENT_SCRIPT_ITEM_GROUP,
+        SERVER_SCRIPT,
+    )
+    return SERVER_SCRIPT, CLIENT_SCRIPT_ITEM, CLIENT_SCRIPT_ITEM_GROUP
+
+
+def scripts(repo=None):
+    """بيركّب/يحدّث الـServer Script وسكربتات الكلاينت.
+
+    النصوص بتيجي مدمجة جوه التطبيق، فالدالة تشتغل من غير أي ملفات خارجية:
+        bench --site site1.local execute plex_theme.setup.install_item_codes
+    ولو التطبيق قديم ومفيهوش الملف المدمج، بنقرا من الريبو لو repo_dir اتمرّر.
+    """
+    try:
+        server, client, group = _bundled_scripts()
+        source = "مدمج في التطبيق"
+    except Exception:
+        if not repo:
+            raise Exception("نصوص السكربتات مش موجودة في التطبيق — مرّر repo_dir")
+        def rd(p):
+            with open(os.path.join(repo, "item-codes", p), encoding="utf-8") as h:
+                return h.read()
+        server, client, group = rd("server_script.py"), rd("client_script.js"), rd("item_group_client.js")
+        source = repo
+    jobs = [("Item Code Auto Hierarchical", "Server Script", {"script_type": "DocType Event", "doctype_event": "Before Insert", "reference_doctype": "Item", "script": server}),
+            ("Item Code Auto From Group", "Client Script", {"dt": "Item", "view": "Form", "script": client}),
+            ("Item Group Code Hint", "Client Script", {"dt": "Item Group", "view": "Form", "script": group})]
     for name, dt, payload in jobs:
         if frappe.db.exists(dt, name):
             d = frappe.get_doc(dt, name); d.update(payload); d.flags.ignore_permissions = True; d.save()
         else:
             d = frappe.new_doc(dt); d.name = name; d.update(payload); d.insert(ignore_permissions=True)
-    return len(jobs)
+    return {"count": len(jobs), "source": source}
 
 
 def groups(override=None):

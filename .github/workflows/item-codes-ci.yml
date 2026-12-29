@@ -72,8 +72,9 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           cd "$BENCH"
           cat > /tmp/seed_groups.py <<'PY'
+          import os
           import frappe
-          frappe.init(site="site1.local", sites_path="sites")
+          frappe.init(site="site1.local", sites_path=__import__("os").path.abspath("sites"))
           frappe.connect()
           frappe.set_user("Administrator")
           MAIN = ["مشروبات", "ألبان وأجبان", "مواد غذائية", "مخبوزات وحلويات", "منظفات وعناية"]
@@ -129,8 +130,9 @@ jobs:
           cd "$BENCH"
           cat > /tmp/import40.py <<'PY'
           import json, re, sys
+          import os
           import frappe
-          frappe.init(site="site1.local", sites_path="sites")
+          frappe.init(site="site1.local", sites_path=__import__("os").path.abspath("sites"))
           frappe.connect()
           frappe.set_user("Administrator")
           sub = "عصائر"   # فرعية تحت مشروبات (03) — المتوقع 03 + 01
@@ -166,8 +168,9 @@ jobs:
           grep -q 'كان موجود 2' /tmp/ic2.log
           grep -q 'فئات كان ليها كود' /tmp/ic2.log
           cat > /tmp/after2.py <<'PY'
+          import os
           import frappe
-          frappe.init(site="site1.local", sites_path="sites")
+          frappe.init(site="site1.local", sites_path=__import__("os").path.abspath("sites"))
           frappe.connect()
           frappe.set_user("Administrator")
           fields = frappe.get_all("Custom Field", filters={"fieldname": ["in", ["custom_item_group_code", "custom_item_code_mode"]]}, pluck="name")
@@ -198,8 +201,9 @@ jobs:
               sys.exit("✖ server_script_enabled مش في common_site_config")
           PY
           cat > /tmp/newitems.py <<'PY'
+          import os
           import frappe
-          frappe.init(site="site1.local", sites_path="sites")
+          frappe.init(site="site1.local", sites_path=__import__("os").path.abspath("sites"))
           frappe.connect()
           frappe.set_user("Administrator")
           made = []

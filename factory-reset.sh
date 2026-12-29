@@ -81,8 +81,19 @@ say "مجلد النسخ الاحتياطية مش هيتلمس: $BK_DIR"
 
 echo
 echo "== ٣) حفظ كلمة سر Administrator =="
-ADMIN_HASH=$("$BENCH_BIN" --site "$SITE" execute frappe.db.get_value --args '["User", "Administrator", "password"]' 2>/dev/null | tr -d '"' | head -1)
-if [ -z "$ADMIN_HASH" ] || [ "$ADMIN_HASH" = "None" ] || [ "$ADMIN_HASH" = "null" ]; then
+# بنقرا من الداتابيز مباشرة ببيانات الموقع نفسه (bench mariadb / bench execute
+# مش مضمونين على كل نسخة — واحد بيرجّع فاضي والتاني بيبلع الاستثناء).
+SITE_CONF="sites/$SITE/site_config.json"
+DB_NAME=$(python3 -c "import json;print(json.load(open('$SITE_CONF')).get('db_name',''))" 2>/dev/null)
+DB_USER=$(python3 -c "import json;print(json.load(open('$SITE_CONF')).get('db_user',''))" 2>/dev/null)
+DB_PASS=$(python3 -c "import json;print(json.load(open('$SITE_CONF')).get('db_password',''))" 2>/dev/null)
+MYSQL_BIN=$(command -v mariadb 2>/dev/null || command -v mysql 2>/dev/null)
+say "داتابيز الموقع: ${DB_NAME:-غير معروف} / ${DB_USER:-غير معروف}"
+ADMIN_HASH=""
+if [ -n "$MYSQL_BIN" ] && [ -n "$DB_NAME" ] && [ -n "$DB_USER" ]; then
+    ADMIN_HASH=$("$MYSQL_BIN" -h 127.0.0.1 -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" -N -B -e "select password from tabUser where name = 'Administrator'" 2>/dev/null | head -1)
+fi
+if [ -z "$ADMIN_HASH" ]; then
     ADMIN_HASH=$("$BENCH_BIN" --site "$SITE" mariadb -N -B -e "select password from tabUser where name = 'Administrator'" 2>/dev/null | head -1)
 fi
 if [ -z "$ADMIN_HASH" ]; then
@@ -115,10 +126,14 @@ ok "السايت اتعاد تثبيته"
 
 echo
 echo "== ٥) إرجاع كلمة سر Administrator =="
-"$BENCH_BIN" --site "$SITE" execute frappe.db.set_value --args "['User', 'Administrator', 'password', '$ADMIN_HASH']" >/dev/null 2>&1
-"$BENCH_BIN" --site "$SITE" execute frappe.db.set_value --args "['User', 'Administrator', 'enabled', 1]" >/dev/null 2>&1
-if [ -z "$("$BENCH_BIN" --site "$SITE" execute frappe.db.get_value --args '["User", "Administrator", "password"]' 2>/dev/null | tr -d '"' | head -1)" ]; then
+if [ -n "$MYSQL_BIN" ] && [ -n "$DB_NAME" ] && [ -n "$DB_USER" ]; then
+    "$MYSQL_BIN" -h 127.0.0.1 -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" -e "update tabUser set password = '$ADMIN_HASH', enabled = 1 where name = 'Administrator'" >/dev/null 2>&1
+else
     "$BENCH_BIN" --site "$SITE" mariadb -e "update tabUser set password = '$ADMIN_HASH', enabled = 1 where name = 'Administrator'" >/dev/null 2>&1
+fi
+NEW_HASH=$("$MYSQL_BIN" -h 127.0.0.1 -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" -N -B -e "select password from tabUser where name = 'Administrator'" 2>/dev/null | head -1)
+if [ -n "$NEW_HASH" ] && [ "$NEW_HASH" != "$ADMIN_HASH" ]; then
+    bad "كلمة السر متغيرتش زي ما هي — راجعها بنفسك"
 fi
 "$BENCH_BIN" --site "$SITE" clear-cache >/dev/null 2>&1
 ok "كلمة السر رجعت زي ما كانت"

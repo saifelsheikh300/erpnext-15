@@ -195,6 +195,29 @@ bench --site "$SITE" set-config dev_server 1 >/dev/null 2>&1 \
   || warn "مقدرتش أضبط dev_server — الرد المباشر ممكن يفضل مش شغال"
 bench --site "$SITE" clear-cache >/dev/null 2>&1 && ok "الكاش اتصفّر" || warn "clear-cache رجّع تحذير"
 
+say "3-ب) التعريب: ترجمة الواجهة كاملة"
+# frappe v15 بيقرأ الترجمات من ملفات .mo (مش .po). من غير compile-po-to-mo
+# الشاشات بتفضل إنجليزي حتى لو لغة السايت عربي.
+if bench compile-po-to-mo --locale ar > /tmp/update-apps-i18n.log 2>&1; then
+  ok "ملفات الترجمة العربية اتبنت (compile-po-to-mo --locale ar)"
+else
+  warn "compile-po-to-mo رجّع خطأ (/tmp/update-apps-i18n.log)"
+  tail -5 /tmp/update-apps-i18n.log
+fi
+_AR_MO=$(find sites/assets/locale -path "*/ar/*" -name "*.mo" 2>/dev/null | wc -l)
+ok "ملفات ar.mo: $_AR_MO"
+bench --site "$SITE" set-config lang ar >/dev/null 2>&1 \
+  && ok "لغة السايت = ar" \
+  || warn "مقدرتش أضبط لغة السايت"
+bench --site "$SITE" execute frappe.db.set_single_value --args '["System Settings","language","ar"]' >/dev/null 2>&1 \
+  && ok "System Settings.language = ar" \
+  || warn "مقدرتش أضبط System Settings.language"
+# أي مستخدم لغته فاضية أو إنجليزي يتحول عربي — ده اللي بيخلي الشاشات عربي له
+bench --site "$SITE" mariadb -e "update tabUser set language='ar' where ifnull(language,'') in ('','en','en-US','en_US','en-GB')" >/dev/null 2>&1 \
+  && ok "كل المستخدمين لغتهم ar" \
+  || warn "مقدرتش أحدّث لغة المستخدمين"
+bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
+
 say "4) خدمتين دائميتين: التحديث المباشر (socketio) و AI (flow-server)"
 write_unit() { # $1=file $2=description $3=script-path $4=RestartSec
   sudo tee "$1" >/dev/null <<UNIT

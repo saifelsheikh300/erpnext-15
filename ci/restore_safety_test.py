@@ -112,7 +112,7 @@ def reinit():
     frappe.conf.enable_database_restore_ui = 1
 
 
-def run_one(backup_path, timeout=1500):
+def run_one(backup_path, timeout=600):
     """بيعمل مستند استرجاع وبيشغّله من نفس المسار اللي زرار الشاشة بيستخدمه
     (enqueue_restore)، وبيستنى النتيجة بمهلة. بيرجع (الحالة، الثواني)."""
     from restore_app.restore_app.doctype.database_restore.database_restore import enqueue_restore
@@ -124,6 +124,7 @@ def run_one(backup_path, timeout=1500):
     frappe.db.commit()
 
     started = time.time()
+    print("::notice::DR %s: بدأ الاسترجاع (%s)" % (doc.name, os.path.basename(backup_path)))
     enqueue_restore(doc.name)
     try:
         first = frappe.db.get_value("Database Restore", doc.name, "status") or "جاري"
@@ -145,6 +146,12 @@ def run_one(backup_path, timeout=1500):
                 reinit()
             except Exception:
                 pass
+        poll_count = locals().get("poll_count", 0) + 1
+        if poll_count % 6 == 0:
+            print(
+                "::notice::DR %s: %s بعد %.0f ثانية"
+                % (doc.name, status, time.time() - started)
+            )
         if status in final:
             break
         time.sleep(5)

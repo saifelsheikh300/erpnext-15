@@ -213,9 +213,22 @@ bench --site "$SITE" execute frappe.db.set_single_value --args '["System Setting
   && ok "System Settings.language = ar" \
   || warn "مقدرتش أضبط System Settings.language"
 # أي مستخدم لغته فاضية أو إنجليزي يتحول عربي — ده اللي بيخلي الشاشات عربي له
-bench --site "$SITE" mariadb -e "update tabUser set language='ar' where ifnull(language,'') in ('','en','en-US','en_US','en-GB')" >/dev/null 2>&1 \
-  && ok "كل المستخدمين لغتهم ar" \
-  || warn "مقدرتش أحدّث لغة المستخدمين"
+_ar_ok=0
+bench --site "$SITE" mariadb -e "set sql_safe_updates=0; update tabUser set language='ar' where ifnull(language,'') in ('','en','en-US','en_US','en-GB')" >/tmp/update-apps-lang.log 2>&1 \
+  && _ar_ok=1
+if [ "$_ar_ok" = "0" ]; then
+  warn "تحديث اللغة دفعة واحدة فشل — بجرب مستخدم واحد واحد"
+  tail -3 /tmp/update-apps-lang.log | sed 's/^/  /'
+  for _u in $(bench --site "$SITE" mariadb -N -e "select name from tabUser where ifnull(language,'') in ('','en','en-US','en_US','en-GB')" 2>/dev/null); do
+    bench --site "$SITE" execute frappe.db.set_value --args "[\"User\", \"$_u\", \"language\", \"ar\"]" >/dev/null 2>&1 && _ar_ok=$((_ar_ok + 1))
+  done
+fi
+_AR_LANG=$(bench --site "$SITE" mariadb -N -e "select count(*) from tabUser where language='ar'" 2>/dev/null | tr -d '[:space:]')
+if [ -n "$_AR_LANG" ] && [ "$_AR_LANG" != "0" ]; then
+  ok "المستخدمين لغتهم ar: $_AR_LANG"
+else
+  warn "مقدرتش أحدّث لغة المستخدمين (شوف /tmp/update-apps-lang.log)"
+fi
 bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
 
 say "4) خدمتين دائميتين: التحديث المباشر (socketio) و AI (flow-server)"

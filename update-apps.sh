@@ -186,7 +186,19 @@ if ! bench --site "$SITE" migrate > /tmp/update-apps-migrate.log 2>&1; then
   exit 1
 fi
 ok "migrate خلص"
-bench build > /tmp/update-apps-build.log 2>&1 && ok "build خلص" || warn "build رجّع تحذير (/tmp/update-apps-build.log)"
+BUILD_FAILED=0
+if bench build > /tmp/update-apps-build.log 2>&1; then
+  ok "build خلص"
+else
+  warn "build فشل — بجرب مرة تانية"
+  if bench build > /tmp/update-apps-build.log 2>&1; then
+    ok "build خلص في المحاولة التانية"
+  else
+    BUILD_FAILED=1
+    warn "build فشل تاني — الـassets ممكن تفضل قديمة والواجهة تطلع ناقصة"
+    grep -nE "✖|rror|Cannot|failed|ENOENT|Could not|Killed|out of memory|returned non-zero" /tmp/update-apps-build.log | tail -12 | sed 's/^/    /'
+  fi
+fi
 # الـdesk في وضع الإنتاج بيكلم /socket.io/ على نفس الأصل، وإحنا مفيش عندنا proxy،
 # فالرد المباشر مش بيوصل. dev_server=1 بيخلي العميل يتصل بـ<host>:9000 مباشرة.
 # ده مقبول على سايت localhost. ممنوع على سايت مكشوف على النت (بيفتح tracebacks).
@@ -318,3 +330,14 @@ if [ "$code" != "200" ] && [ "$code" != "301" ] && [ "$code" != "302" ]; then
   exit 1
 fi
 ok "الموقع بيرد ($code) — التحديث خلص"
+
+if [ "${BUILD_FAILED:-0}" = "1" ]; then
+  echo ""
+  bad "BUILD FAILED — التحديث كمّل والموقع بيرد، بس الـassets مش مضمونة."
+  echo "  اللوج الكامل: /tmp/update-apps-build.log"
+  echo "  السبب الحقيقي (مش التراس): tail -60 /tmp/update-apps-build.log"
+  echo "  جرّب تطبيق واحد: cd $BENCH_DIR && bench build --app eo_theme 2>&1 | tail -40"
+  echo "  وبعدين: cd $BENCH_DIR && bench build --app frappe 2>&1 | tail -40"
+  echo "  بعد ما ينجح: bench --site $SITE clear-cache"
+  exit 1
+fi

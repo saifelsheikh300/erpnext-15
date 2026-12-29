@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+# تركيب إصلاح الاسترجاع (restore_app) على السيرفر.
+# الاستخدام:  bash install-restore-fix.sh
+# من غير أي arguments ومن غير أي تفاعل. تركيب كود بس — مفيش أي لمس لـsite_config
+# ولا لأي قاعدة بيانات، ومفيش أي DROP.
+
+set -u
+
+SITE="site1.local"
+BENCH_DIR="${BENCH_DIR:-$HOME/frappe/frappe-bench}"
+APP_DIR="$BENCH_DIR/apps/restore_app"
+CONF="$BENCH_DIR/sites/$SITE/site_config.json"
+REPO="saifelsheikh300/erpnext-15"
+COMMIT="e70674bcc9f2783309f6a7abb357ecfac2bb3f9d"
+STAMP=$(date +%Y%m%d_%H%M%S)
+TMP=$(mktemp -d /tmp/restore-fix.XXXXXX)
+
+say() { echo "• $*"; }
+ok() { echo "✔ $*"; }
+bad() { echo "✖ $*"; }
+
+cleanup() { rm -rf "$TMP" 2>/dev/null; }
+trap cleanup EXIT
+
+read_db_name() {
+    python3 - "$1" <<'PY' 2>/dev/null
+import json, sys
+try:
+    print(json.load(open(sys.argv[1])).get("db_name") or "")
+except Exception:
+    print("")
+PY
+}
+
+last_number() {
+    echo "$1" | tr -d '|' | awk 'NF && $1 ~ /^[0-9]+$/ {v=$1} END {print v}'
+}
+
+echo "== ١) فحص البيئة =="
+if [ ! -d "$BENCH_DIR" ]; then
+    bad "مش لاقي مجلد bench في $BENCH_DIR"
+    exit 1
+fi
+if [ ! -f "$CONF" ]; then
+    bad "مش لاقي ملف إعدادات الموقع $CONF"
+    exit 1
+fi
+if [ ! -d "$APP_DIR" ]; then
+    bad "مش لاقي تطبيق restore_app في $APP_DIR"
+    exit 1
+fi
+ok "bench والموقع والتطبيق موجودين"
+
+echo "== ٢) نسخة احتياطية كاملة قبل أي حاجة =="
+BACKUP_OUT=$(cd "$BENCH_DIR" && bench --site "$SITE" backup --with-files 2>&1)
+BACKUP_RC=$?
+if [ $BACKUP_RC -ne 0 ]; then
+    bad "النسخة الاحتياطية فشلت — مش هكمل التركيب."
+    echo "$BACKUP_OUT" | tail -8
+    exit 1
+fi
+DB_FILE=$(echo "$BACKUP_OUT" | awk '/^Database/ {print $NF}' | tail -1)
+CFG_FILE=$(echo "$BACKUP_OUT" | awk '/^Config/ {print $NF}' | tail -1)
+# المسارات في مخرجات bench نسبية لمجلد sites/
+DB_PATH=""
+for cand in "$DB_FILE" "$BENCH_DIR/sites/$DB_FILE" "$BENCH_DIR/$DB_FILE"; do
+    if [ -n "$cand" ] && [ -f "$cand" ]; then
+        DB_PATH="$cand"
+        break
+    fi
+done
+if [ -z "$DB_PATH" ]; then
+    bad "النسخة الاحتياطية مطلعتش مسار ملف موجود — مش هكمل."
+    echo "$BACKUP_OUT" | tail -8
+    exit 1
+fi
+DB_FILE="$DB_PATH"
+ok "النسخة الاحتياطية: $DB_FILE"
+say "ملف الإعدادات: ${CFG_FILE:-غير معروف}"
+
+echo "== ٣) تحميل نسخة الإصلاح من الكوميت المثبّت =="
+say "الكوميت: $COMMIT"
+TARBALL="$TMP/repo.tar.gz"
+if ! curl -fsSL --max-time 300 "https://codeload.github.com/$REPO/tar.gz/$COMMIT" -o "$TARBALL"; then
+    bad "مش قادر أنزّل الكوميت من GitHub — اتأكد من الإنترنت ومش هكمل."
+    exit 1
+fi
+mkdir -p "$TMP/x"
+if ! tar -xzf "$TARBALL" -C "$TMP/x"; then
+    bad "فك ضغط الملف فشل — مش هكمل."
+    exit 1
+fi
+NEW_APP=$(find "$TMP/x" -maxdepth 2 -type d -name "restore_app" -path "*/restore-app/*" | head -1)
+if [ -z "$NEW_APP" ] || [ ! -f "$NEW_APP/hooks.py" ]; then
+    bad "مش لاقي مجلد restore_app جوه النسخة اللي نزلت — مش هكمل."
+    exit 1
+fi
+ok "التطبيق نزل: $NEW_APP"
+
+echo "== ٤) استبدال التطبيق (مع الاحتفاظ بالقديم) =="
+if [ -d "$APP_DIR/.git" ]; then
+    LOCAL_CHANGES=$(cd "$APP_DIR" && git status --porcelain 2>/dev/null | head -5)
+    if [ -n "$LOCAL_CHANGES" ]; then
+        say "فيه تعديلات محلية غير محفوظة في restore_app — بحفظها في stash:"
+        echo "$LOCAL_CHANGES"
+        (cd "$APP_DIR" && git stash push -u -m "before-install-restore-fix-$STAMP") || {
+            bad "مقدرتش أعمل stash — مش هكمل."
+            exit 1
+        }
+    fi
+else
+    say "restore_app مش مستودع git — بنستبدله بنسخة كاملة من الكوميت"
+fi
+
+OLD_APP="$APP_DIR.bak_$STAMP"
+if ! mv "$APP_DIR" "$OLD_APP"; then
+    bad "مقدرتش أحرّك التطبيق القديم — مش هكمل."
+    exit 1
+fi
+if ! cp -a "$NEW_APP" "$APP_DIR"; then
+    bad "نسخ التطبيق الجديد فشل — برجّع القديم."
+    rm -rf "$APP_DIR"
+    mv "$OLD_APP" "$APP_DIR"
+    exit 1
+fi
+ok "التطبيق اتحدّث (القديم محفوظ في $OLD_APP)"
+
+echo "== ٥) migrate + build + clear-cache + restart =="
+MIG_RC=0
+(cd "$BENCH_DIR" && bench --site "$SITE" migrate) 2>&1 | tail -12 || MIG_RC=1
+if [ $MIG_RC -ne 0 ]; then
+    bad "migrate رجع خطأ — راجع المخرجات فوق. التطبيق الجديد سايبه في مكانه."
+else
+    ok "migrate خلص"
+fi
+
+(cd "$BENCH_DIR" && bench build --app restore_app) 2>&1 | tail -5 || true
+say "لو build مالوش assets لـrestore_app، ده طبيعي"
+(cd "$BENCH_DIR" && bench --site "$SITE" clear-cache) 2>&1 | tail -3 || true
+ok "الكاش اتمسح"
+(cd "$BENCH_DIR" && bench restart) 2>&1 | tail -5 || true
+say "لو restart محتاج sudo، ده مش بيوقف التركيب"
+
+echo "== ٦) تحقق نهائي =="
+sleep 5
+DB_NAME=$(read_db_name "$CONF")
+echo "db_name الحالي: ${DB_NAME:-غير معروف}"
+DB_OK=1
+case "$DB_NAME" in
+"" | *_rst_*)
+    DB_OK=0
+    bad "db_name مش سليم"
+    ;;
+*)
+    ok "db_name سليم"
+    ;;
+esac
+
+OUT=$(cd "$BENCH_DIR" && bench --site "$SITE" mariadb -N -B -e "SELECT COUNT(*) FROM tabItem;" 2>&1)
+RC=$?
+if [ $RC -ne 0 ]; then
+    ITEMS="فشل"
+    bad "مش قادر أقرا من القاعدة:"
+    echo "$OUT" | tail -5
+else
+    ITEMS=$(last_number "$OUT")
+    [ -z "$ITEMS" ] && ITEMS="غير معروف"
+    ok "عدد الأصناف: $ITEMS"
+fi
+
+PORT=$(python3 - "$BENCH_DIR/sites/common_site_config.json" <<'PYEOF2' 2>/dev/null
+import json, sys
+try:
+    conf = json.load(open(sys.argv[1])) or {}
+except Exception:
+    conf = {}
+print(conf.get("webserver_port") or conf.get("http_port") or 8000)
+PYEOF2
+)
+[ -z "$PORT" ] && PORT=8000
+HTTP=$(curl -s -o /dev/null -m 10 -w "%{http_code}" "http://127.0.0.1:$PORT/api/method/ping" 2>/dev/null)
+echo "رد الموقع على 127.0.0.1:$PORT: ${HTTP:-فشل}"
+HTTP_OK=1
+case "$HTTP" in
+2* | 3*) ok "الموقع بيرد" ;;
+*) HTTP_OK=0; bad "الموقع مش بيرد على البورت $PORT" ;;
+esac
+
+echo
+echo "== الملخص =="
+echo "النسخة الاحتياطية: $DB_FILE"
+echo "التطبيق القديم محفوظ في: $OLD_APP"
+echo "الكوميت المركّب: $COMMIT"
+echo "db_name: ${DB_NAME:-غير معروف}"
+echo "عدد الأصناف: $ITEMS"
+echo "رد الموقع: ${HTTP:-فشل}"
+if [ "$DB_OK" -eq 1 ] && [ "$HTTP_OK" -eq 1 ] && [ "$ITEMS" != "فشل" ] && [ "$ITEMS" != "غير معروف" ] && [ "$MIG_RC" -eq 0 ]; then
+    echo "النتيجة: التركيب تمام — الإصلاح مركّب والموقع شغال"
+    exit 0
+fi
+echo "النتيجة: فيه خطوة محتاجة مراجعة (شوف فوق) — النسخة الاحتياطية موجودة والقديم محفوظ"
+exit 1

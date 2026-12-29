@@ -222,6 +222,10 @@ jobs:
             echo "WS_EO=$(bench --site site1.local mariadb -e "select name,module,is_hidden,public from \`tabWorkspace\` where name like '%أوردرز%'" 2>&1 | tr '\n' ' ')"
             echo "WS_NAMED=$(bench --site site1.local mariadb -e "select name,is_hidden from \`tabWorkspace\` where name in ('Data','Tools','Integrations','Home')" 2>&1 | tr '\n' ' ')"
             echo "WS_LINKS_EO=$(bench --site site1.local mariadb -e "select count(*) from \`tabWorkspace Link\` where parent like '%أوردرز%'" 2>&1 | tail -1)"
+            echo "WS_DATA_LINKS_START"
+            bench --site site1.local mariadb -e "select label, link_type, link_to from \`tabWorkspace Link\` where parent='Data'" 2>&1 | head -30
+            echo "WS_DATA_LINKS_END"
+            echo "WS_LIST=$(bench --site site1.local mariadb -e "select name, is_hidden, public from \`tabWorkspace\` order by name" 2>&1 | tr '\n' ' ' | head -c 600)"
             echo "=== SERVICES ==="
             for u in erpnext-socketio erpnext-flow-server; do
               echo "SVC_$u=$(systemctl is-active $u 2>&1 | tr '\n' ' ')"

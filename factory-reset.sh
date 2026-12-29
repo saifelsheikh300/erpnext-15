@@ -87,6 +87,8 @@ SITE_CONF="sites/$SITE/site_config.json"
 DB_NAME=$(python3 -c "import json;print(json.load(open('$SITE_CONF')).get('db_name',''))" 2>/dev/null)
 DB_USER=$(python3 -c "import json;print(json.load(open('$SITE_CONF')).get('db_user',''))" 2>/dev/null)
 DB_PASS=$(python3 -c "import json;print(json.load(open('$SITE_CONF')).get('db_password',''))" 2>/dev/null)
+# مستخدم الداتابيز في bench افتراضيًا = اسم الداتابيز نفسه
+if [ -z "$DB_USER" ]; then DB_USER="$DB_NAME"; fi
 MYSQL_BIN=$(command -v mariadb 2>/dev/null || command -v mysql 2>/dev/null)
 say "داتابيز الموقع: ${DB_NAME:-غير معروف} / ${DB_USER:-غير معروف}"
 ADMIN_HASH=""

@@ -64,7 +64,7 @@ jobs:
           bench new-site "$SITE" --mariadb-root-password root --admin-password admin --no-mariadb-socket
           bench --site "$SITE" install-app erpnext
           # frappe بيكتب لوجاته في $HOME/frappe/logs و sites/<site>/logs — لازم يكونوا موجودين
-          mkdir -p "$HOME/frappe/logs" "sites/$SITE/logs"
+          mkdir -p "$HOME/frappe/logs" "$BENCH/logs" "$BENCH/sites/$SITE/logs" "$BENCH/$SITE/logs" "sites/$SITE/logs"
 
       - name: "٤) فئات عربي زي فئات سيف"
         run: |
@@ -74,7 +74,10 @@ jobs:
           cat > /tmp/seed_groups.py <<'PY'
           import os
           import frappe
-          frappe.init(site="site1.local", sites_path=__import__("os").path.abspath("sites"))
+          _sites = __import__("os").path.abspath("sites")
+          frappe.init(site="site1.local", sites_path=_sites)
+          frappe.local.sites_path = _sites
+          frappe.local.site_path = __import__("os").path.join(_sites, "site1.local")
           frappe.connect()
           frappe.set_user("Administrator")
           MAIN = ["مشروبات", "ألبان وأجبان", "مواد غذائية", "مخبوزات وحلويات", "منظفات وعناية"]
@@ -132,7 +135,10 @@ jobs:
           import json, re, sys
           import os
           import frappe
-          frappe.init(site="site1.local", sites_path=__import__("os").path.abspath("sites"))
+          _sites = __import__("os").path.abspath("sites")
+          frappe.init(site="site1.local", sites_path=_sites)
+          frappe.local.sites_path = _sites
+          frappe.local.site_path = __import__("os").path.join(_sites, "site1.local")
           frappe.connect()
           frappe.set_user("Administrator")
           sub = "عصائر"   # فرعية تحت مشروبات (03) — المتوقع 03 + 01
@@ -170,7 +176,10 @@ jobs:
           cat > /tmp/after2.py <<'PY'
           import os
           import frappe
-          frappe.init(site="site1.local", sites_path=__import__("os").path.abspath("sites"))
+          _sites = __import__("os").path.abspath("sites")
+          frappe.init(site="site1.local", sites_path=_sites)
+          frappe.local.sites_path = _sites
+          frappe.local.site_path = __import__("os").path.join(_sites, "site1.local")
           frappe.connect()
           frappe.set_user("Administrator")
           fields = frappe.get_all("Custom Field", filters={"fieldname": ["in", ["custom_item_group_code", "custom_item_code_mode"]]}, pluck="name")
@@ -203,7 +212,10 @@ jobs:
           cat > /tmp/newitems.py <<'PY'
           import os
           import frappe
-          frappe.init(site="site1.local", sites_path=__import__("os").path.abspath("sites"))
+          _sites = __import__("os").path.abspath("sites")
+          frappe.init(site="site1.local", sites_path=_sites)
+          frappe.local.sites_path = _sites
+          frappe.local.site_path = __import__("os").path.join(_sites, "site1.local")
           frappe.connect()
           frappe.set_user("Administrator")
           made = []

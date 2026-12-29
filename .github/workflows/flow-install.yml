@@ -89,6 +89,18 @@ jobs:
           if [ -z "$BK" ]; then echo "DEMO_BACKUP=none" >> /tmp/finstall.txt; echo "--- backups dir ---" >> /tmp/finstall.txt; ls -la sites/site1.local/private/backups 2>&1 | tail -5 >> /tmp/finstall.txt; tail -25 /tmp/demo-backup.log >> /tmp/finstall.txt; exit 0; fi
           SIZE=$(stat -c%s "$BK")
           NAME=$(basename "$BK")
+          # تحقق إن النسخة كاملة قبل أي رفع — مفيش نسخة ناقصة تترفع
+          TABLES=$(zcat "$BK" | grep -c '^CREATE TABLE')
+          MISSING=""
+          for _t in tabDocType tabSingles tabUser tabCompany "tabWeb Form"; do
+            zcat "$BK" | grep -q "CREATE TABLE \`$_t\`" || MISSING="$MISSING $_t"
+          done
+          echo "DEMO_BACKUP_TABLES=$TABLES" >> /tmp/finstall.txt
+          if [ -n "$MISSING" ] || [ "${TABLES:-0}" -lt 300 ]; then
+            echo "::error::النسخة ناقصة — مش هترفع. جداول=$TABLES ناقص:$MISSING"
+            echo "DEMO_BACKUP_REJECTED=1 MISSING=$MISSING TABLES=$TABLES" >> /tmp/finstall.txt
+            exit 1
+          fi
           BK="$PWD/$BK"
           cd "$GITHUB_WORKSPACE" || exit 0
           gh release view demo-backup --repo saifelsheikh300/erpnext-15 >/dev/null 2>&1 || gh release create demo-backup --repo saifelsheikh300/erpnext-15 --title "Demo data backup (شركة النور للملابس)" --notes "نسخة قاعدة بيانات سايت تجريبي فيها بيانات الشركة الوهمية. بعد الاسترجاع: bench --site site1.local set-admin-password --logout-all-sessions"

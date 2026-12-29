@@ -98,9 +98,22 @@ def table_count(db):
     return int(rows[0]) if rows else 0
 
 
+def reinit():
+    """نقرا site_config من جديد — الاسترجاع بيغيّر db_name وباسورده."""
+    try:
+        frappe.destroy()
+    except Exception:
+        pass
+    frappe.init(site=SITE, sites_path=os.path.join(BENCH, "sites"))
+    frappe.connect()
+    frappe.conf.enable_database_restore_ui = 1
+
+
 def run_one(backup_path):
     """بيعمل مستند استرجاع وينفّذه بشكل متزامن، وبيرجع حالته."""
     from restore_app.restore_app.doctype.database_restore.database_restore import run_restore
+
+    reinit()
 
     doc = frappe.get_doc({"doctype": "Database Restore", "database_file": os.path.basename(backup_path)})
     doc.insert(ignore_permissions=True)
@@ -243,6 +256,7 @@ def main():
             mod = importlib.import_module(
                 "restore_app.restore_app.doctype.database_restore.database_restore"
             )
+            reinit()
             info = mod.verify_after_restore()
             print("  verify:", info)
             check(info.get("tabDatabase Restore", -1) > 0, "tabDatabase Restore اتبنى بعد migrate", info.get("tabDatabase Restore"))

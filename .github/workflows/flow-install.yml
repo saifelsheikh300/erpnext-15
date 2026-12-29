@@ -277,6 +277,7 @@ jobs:
           {
             bench --site site1.local mariadb -e "update \`tabInstalled Application\` set is_setup_complete=1 where app_name in ('frappe','erpnext')"
             bench --site site1.local mariadb -e "select app_name, is_setup_complete from \`tabInstalled Application\` where app_name in ('frappe','erpnext')"
+            bench --site site1.local execute frappe.db.set_single_value --args '["System Settings","language","ar"]'
             bench --site site1.local execute frappe.db.set_single_value --args '["System Settings","time_zone","Africa/Cairo"]'
             bench --site site1.local execute frappe.db.set_single_value --args '["System Settings","country","Egypt"]'
             bench --site site1.local execute frappe.db.set_single_value --args '["System Settings","currency","EGP"]'

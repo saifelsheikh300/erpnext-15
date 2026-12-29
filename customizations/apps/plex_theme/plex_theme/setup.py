@@ -1,4 +1,4 @@
-import importlib.util, os
+import importlib.util, json, os, tempfile
 import frappe
 
 
@@ -19,6 +19,155 @@ STANDARD_GROUPS = [
 ]
 
 ROOT_GROUP = "All Item Groups"
+
+# ملف ترتيب أكواد الفئات الرئيسية: item-codes/group_codes.json
+# الشكل: {"groups": [{"en": "Products", "ar": "المنتجات", "code": "01"}, ...]}
+# ده المصدر الوحيد للترتيب — تعدّله قبل الاستيراد والسكربت بيطبّقه زي ما هو.
+GROUP_CODES_FILE = "group_codes.json"
+
+
+def load_group_codes(repo):
+    """ترتيب أكواد الفئات من item-codes/group_codes.json، ولو مش موجود نرجع للقائمة القديمة."""
+    path = os.path.join(repo or "", "item-codes", GROUP_CODES_FILE)
+    if repo and os.path.exists(path):
+        with open(path, encoding="utf-8") as h:
+            data = json.load(h)
+        rows = data.get("groups") if isinstance(data, dict) else data
+        out, seen = [], set()
+        for row in rows or []:
+            if isinstance(row, dict):
+                en, ar, code = row.get("en") or row.get("name"), row.get("ar") or row.get("name"), row.get("code")
+            elif isinstance(row, (list, tuple)) and len(row) >= 3:
+                en, ar, code = row[0], row[1], row[2]
+            else:
+                continue
+            code = str(code or "").strip()
+            if not en or not code:
+                continue
+            if not (len(code) == 2 and code.isdigit()):
+                print("⚠ كود مش من رقمين واتخطّى: " + str(en) + " = " + code)
+                continue
+            if code in seen:
+                print("⚠ كود مكرر واتخطّى: " + code + " (" + str(en) + ")")
+                continue
+            seen.add(code)
+            out.append((en, ar or en, code))
+        if out:
+            return out
+    return list(STANDARD_GROUPS)
+
+
+def _common_site_config_path():
+    try:
+        from frappe.utils import get_bench_path
+        return os.path.join(get_bench_path(), "sites", "common_site_config.json")
+    except Exception:
+        return os.path.abspath(os.path.join(frappe.get_site_path(), "..", "common_site_config.json"))
+
+
+def enable_server_scripts():
+    """server_script_enabled = 1 في common_site_config.json (مش site_config).
+
+    من غير السطر ده الـServer Scripts مش بتشتغل خالص وسكربت توليد كود الصنف
+    ما بيحصلش. الملف ده هو اللي كل المواقع بتقراه، فبيكفي إنه يتكتب مرة واحدة.
+    """
+    path = _common_site_config_path()
+    conf = {}
+    if os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as h:
+                conf = json.load(h) or {}
+        except Exception as e:
+            raise Exception("مش قادر أقرا common_site_config.json: " + str(e))
+    before = conf.get("server_script_enabled")
+    conf["server_script_enabled"] = 1
+    if before == 1 and os.path.exists(path):
+        changed = False
+    else:
+        changed = True
+        d = os.path.dirname(path)
+        fd, tmp = tempfile.mkstemp(dir=d, prefix=".common_site_config.")
+        with os.fdopen(fd, "w", encoding="utf-8") as h:
+            json.dump(conf, h, indent=1, sort_keys=True, ensure_ascii=False)
+            h.write("\n")
+        os.replace(tmp, path)
+    # نفس العملية الحالية لازم تشوف القيمة من غير restart
+    try:
+        frappe.conf.server_script_enabled = 1
+    except Exception:
+        pass
+    return {"path": path, "changed": changed, "previous": before}
+
+
+def verify_item_codes():
+    """فحص إن كل حاجة التكويد الهرمي موجودة وشغالة، وبيرجع dict واضح."""
+    conf_path = _common_site_config_path()
+    common_val = None
+    try:
+        with open(conf_path, encoding="utf-8") as h:
+            common_val = (json.load(h) or {}).get("server_script_enabled")
+    except Exception:
+        common_val = None
+    ss = None
+    if frappe.db.exists("Server Script", "Item Code Auto Hierarchical"):
+        ss = frappe.db.get_value(
+            "Server Script", "Item Code Auto Hierarchical",
+            ["script_type", "doctype_event", "reference_doctype", "disabled"], as_dict=True)
+    rows = frappe.get_all("Item Group", fields=["name", "custom_item_group_code"])
+    coded = {r["name"]: r["custom_item_group_code"] for r in rows if r.get("custom_item_group_code")}
+    out = {
+        "server_script_enabled_common": common_val,
+        "server_script_enabled_effective": int(bool(frappe.conf.get("server_script_enabled"))),
+        "field_item_group_code": bool(frappe.db.exists("Custom Field", "Item Group-custom_item_group_code")),
+        "field_item_code_mode": bool(frappe.db.exists("Custom Field", "Stock Settings-custom_item_code_mode")),
+        "server_script_exists": bool(ss),
+        "server_script_disabled": int(ss.get("disabled") or 0) if ss else None,
+        "server_script_event": (ss.get("doctype_event") if ss else None),
+        "server_script_doctype": (ss.get("reference_doctype") if ss else None),
+        "groups_with_code": coded,
+        "groups_without_code": sorted(r["name"] for r in rows if not r.get("custom_item_group_code") and r["name"] != ROOT_GROUP),
+    }
+    out["ok"] = bool(
+        str(common_val) in ("1", "True", "true")
+        and out["field_item_group_code"] and out["field_item_code_mode"]
+        and out["server_script_exists"] and out["server_script_disabled"] == 0
+        and out["server_script_event"] == "Before Insert"
+        and out["server_script_doctype"] == "Item"
+    )
+    return out
+
+
+def install_item_codes(repo_dir=None):
+    """خطوة التكويد الهرمي كاملة: تفعيل السكربتات + الحقول + السكربتات + أكواد الفئات + الفحص.
+
+    idempotent: تشتغل عشر مرات وتطلع نفس النتيجة، ومش بتغيّر كود مجموعة موجود.
+    """
+    repo = repo_dir or os.environ.get("CUSTOMIZATIONS_DIR")
+    if not repo or not os.path.isdir(repo):
+        raise Exception('pass --kwargs {"repo_dir": "/path/to/repo/customizations"}')
+    enabled = enable_server_scripts()
+    order = load_group_codes(repo)
+    out = {
+        "server_scripts": enabled,
+        "fields_created": fields(),
+        "scripts_upserted": scripts(repo),
+        "groups": groups(order),
+        "group_order": [{"code": c, "en": en, "ar": ar} for en, ar, c in order],
+    }
+    frappe.db.commit()
+    frappe.clear_cache()
+    out["verify"] = verify_item_codes()
+    print("== التكويد الهرمي ==")
+    print("server_script_enabled في common_site_config: " + str(out["verify"]["server_script_enabled_common"]) + (" (اتكتب دلوقتي)" if enabled.get("changed") else " (كان موجود)"))
+    print("الترتيب اللي اتطبق: " + ", ".join(c + "=" + (ar or en) for en, ar, c in order))
+    print("مجموعات ليها كود: " + str(len(out["verify"]["groups_with_code"])) + " / من غير كود: " + str(len(out["verify"]["groups_without_code"])))
+    if out["verify"]["ok"]:
+        print("✔ Server Script «Item Code Auto Hierarchical» موجود ومفعّل (DocType Event / Item / Before Insert)")
+        print("✔ التكويد الهرمي جاهز للاستيراد")
+    else:
+        print("✖ التكويد الهرمي مش مكتمل — راجع القيم فوق")
+    return out
+
 
 # أسماء عربية للـWorkspaces اللي بتيجي جاهزة من hrms.
 # الـWorkspace الجاي من تطبيق تاني بيتكتب بالإنجليزي، وبيرجع إنجليزي مع كل migrate،
@@ -109,7 +258,7 @@ def scripts(repo):
     return len(jobs)
 
 
-def groups():
+def groups(order=None):
     """تأكيد إن المجموعات الأساسية موجودة، وإن كل واحدة ليها كود.
 
     التثبيت الجديد بيعمل المجموعات بالأسماء الإنجليزية، والموقع الشغال بالأسماء
@@ -117,7 +266,7 @@ def groups():
     بننشئ المجموعة بالإنجليزي. الكود بيتحط مرة واحدة بس ومش بيتمسح ولا بيتغيّر.
     """
     created, coded, untouched = [], [], []
-    for en, ar, code in STANDARD_GROUPS:
+    for en, ar, code in (order or STANDARD_GROUPS):
         name = None
         for cand in (ar, en):
             if frappe.db.exists("Item Group", cand):
@@ -137,7 +286,8 @@ def groups():
         other = en if name == ar else ar
         if other != name and frappe.db.exists("Item Group", other):
             untouched.append(other)
-    return {"created": created, "coded": coded, "same_code_left_alone": untouched}
+    return {"created": created, "coded": coded, "same_code_left_alone": untouched,
+            "applied_order": [{"code": c, "en": en, "ar": ar} for en, ar, c in (order or STANDARD_GROUPS)]}
 
 
 def _has_arabic(text):
@@ -486,6 +636,8 @@ def check():
         "field_item_group_code": bool(frappe.db.exists("Custom Field", "Item Group-custom_item_group_code")),
         "field_item_code_mode": bool(frappe.db.exists("Custom Field", "Stock Settings-custom_item_code_mode")),
         "server_script": bool(frappe.db.exists("Server Script", "Item Code Auto Hierarchical")),
+        "server_script_disabled": frappe.db.get_value("Server Script", "Item Code Auto Hierarchical", "disabled") if frappe.db.exists("Server Script", "Item Code Auto Hierarchical") else None,
+        "server_script_enabled_common": verify_item_codes().get("server_script_enabled_common"),
         "client_script_item": bool(frappe.db.exists("Client Script", "Item Code Auto From Group")),
         "client_script_item_group": bool(frappe.db.exists("Client Script", "Item Group Code Hint")),
         "groups_with_code": coded,
@@ -508,7 +660,7 @@ def run(repo_dir=None):
             backup_guide = {"ok": False, "error": str(e)}
     except Exception as e:
         guide = {"ok": False, "error": str(e)}
-    out = {"fields": fields(), "scripts": scripts(repo), "groups": groups(), "workspaces": apply_workspaces(), "languages": languages(), "guide": guide, "backup_guide": backup_guide, "translations": translations(repo), "ui_strings": ui_strings()}
+    out = {"item_codes": install_item_codes(repo), "workspaces": apply_workspaces(), "languages": languages(), "guide": guide, "backup_guide": backup_guide, "translations": translations(repo), "ui_strings": ui_strings()}
     frappe.db.commit(); frappe.clear_cache(); print(out)
     return out
 

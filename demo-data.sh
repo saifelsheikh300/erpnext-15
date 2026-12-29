@@ -214,6 +214,8 @@ def ensure_invoices(company, items):
             "doctype": "Sales Invoice",
             "company": company.name,
             "customer": customers[i % len(customers)],
+            "currency": CURRENCY,
+            "conversion_rate": 1,
             "posting_date": add_days(nowdate(), -i),
             "set_posting_time": 1,
             "update_stock": 1,
@@ -237,6 +239,8 @@ def ensure_invoices(company, items):
             "doctype": "Purchase Invoice",
             "company": company.name,
             "supplier": suppliers[i % len(suppliers)],
+            "currency": CURRENCY,
+            "conversion_rate": 1,
             "posting_date": add_days(nowdate(), -10 - i),
             "set_posting_time": 1,
             "update_stock": 1,
@@ -332,7 +336,7 @@ fi
 cp "$PY" "$TARGET"
 export DEMO_MODE="$MODE"
 export DEMO_AUTORUN=1
-echo "DEMO_SCRIPT=envpython-v8"
+echo "DEMO_SCRIPT=envpython-v9"
 # مجلدات اللوج بتاعة frappe لازم تكون موجودة قبل أي اتصال بالداتابيز:
 # bench logs في <parent>/logs، ولوج السايت في sites/<site>/logs — bench بيعملها، env/bin/python لأ.
 mkdir -p "$BENCH_DIR/logs" "$(dirname "$BENCH_DIR")/logs" "$BENCH_DIR/sites/$SITE/logs" "$BENCH_DIR/$SITE/logs" 2>/dev/null || true

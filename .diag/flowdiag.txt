@@ -1,0 +1,342 @@
+== logs dir
+total 2196
+drwxr-xr-x  2 runner runner   4096 Dec 29 16:18 .
+drwxr-xr-x 10 runner runner   4096 Dec 29 12:31 ..
+-rw-r--r--  1 runner runner      0 Dec 29 16:05 accounting_extras.backup.log
+-rw-r--r--  1 runner runner 378933 Dec 29 16:48 bench.log
+-rw-r--r--  1 runner runner  83688 Dec 29 16:48 database.log
+-rw-r--r--  1 runner runner  99534 Dec 29 16:18 database.log.1
+-rw-r--r--  1 runner runner  99236 Dec 29 12:24 database.log.10
+-rw-r--r--  1 runner runner  99526 Dec 29 12:24 database.log.11
+-rw-r--r--  1 runner runner  98805 Dec 29 12:24 database.log.12
+-rw-r--r--  1 runner runner  99770 Dec 29 12:23 database.log.13
+-rw-r--r--  1 runner runner  97245 Dec 29 12:23 database.log.14
+-rw-r--r--  1 runner runner  99702 Dec 29 12:23 database.log.15
+-rw-r--r--  1 runner runner  99584 Dec 29 12:23 database.log.16
+-rw-r--r--  1 runner runner  98767 Dec 29 15:57 database.log.2
+-rw-r--r--  1 runner runner  98434 Dec 29 15:11 database.log.3
+-rw-r--r--  1 runner runner  99997 Dec 29 14:46 database.log.4
+-rw-r--r--  1 runner runner  98832 Dec 29 13:24 database.log.5
+-rw-r--r--  1 runner runner  99729 Dec 29 13:01 database.log.6
+-rw-r--r--  1 runner runner  99846 Dec 29 12:47 database.log.7
+-rw-r--r--  1 runner runner  98331 Dec 29 12:27 database.log.8
+-rw-r--r--  1 runner runner  99994 Dec 29 12:25 database.log.9
+-rw-r--r--  1 runner runner  54033 Dec 29 16:48 flow-server-unit.log
+-rw-r--r--  1 runner runner  47492 Dec 29 16:48 flow-server.log
+-rwxr-xr-x  1 runner runner   1856 Dec 29 16:48 flow_proxy.js
+-rw-r--r--  1 runner runner     19 Dec 29 16:48 flow_proxy.log
+-rw-r--r--  1 runner runner      0 Dec 29 12:29 scheduler.log
+-rw-r--r--  1 runner runner     49 Dec 29 16:48 socketio.log
+== flow logs
+--- logs/flow-server-unit.log
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+[unit] start
+already running; `bench flow-server restart` loads new extensions
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+--- logs/flow-server.log
+16:37:20  - "GET /healthz HTTP/1.1" 200
+16:37:23  - "GET /healthz HTTP/1.1" 200
+16:37:25 warning Redis connection cleanup failed (AttributeError)
+16:37:26  - "GET /healthz HTTP/1.1" 200
+16:37:27  - "GET /healthz HTTP/1.1" 200
+16:37:29  - "GET /healthz HTTP/1.1" 200
+16:37:35  - "GET /healthz HTTP/1.1" 200
+16:37:40  - "GET /healthz HTTP/1.1" 200
+16:38:06  - "GET /healthz HTTP/1.1" 200
+16:38:36  - "GET /healthz HTTP/1.1" 200
+16:39:07  - "GET /healthz HTTP/1.1" 200
+16:39:37  - "GET /healthz HTTP/1.1" 200
+16:40:07  - "GET /healthz HTTP/1.1" 200
+16:40:38  - "GET /healthz HTTP/1.1" 200
+16:41:08  - "GET /healthz HTTP/1.1" 200
+16:41:39  - "GET /healthz HTTP/1.1" 200
+16:42:09  - "GET /healthz HTTP/1.1" 200
+16:42:39  - "GET /healthz HTTP/1.1" 200
+16:43:10  - "GET /healthz HTTP/1.1" 200
+16:43:40  - "GET /healthz HTTP/1.1" 200
+16:44:11  - "GET /healthz HTTP/1.1" 200
+16:44:41  - "GET /healthz HTTP/1.1" 200
+16:45:11  - "GET /healthz HTTP/1.1" 200
+16:45:42  - "GET /healthz HTTP/1.1" 200
+16:46:12  - "GET /healthz HTTP/1.1" 200
+16:46:43  - "GET /healthz HTTP/1.1" 200
+16:47:13  - "GET /healthz HTTP/1.1" 200
+16:47:43  - "GET /healthz HTTP/1.1" 200
+16:48:14  - "GET /healthz HTTP/1.1" 200
+16:48:28  - "GET /healthz HTTP/1.1" 200
+16:48:28  - "GET /healthz HTTP/1.1" 200
+16:48:36  - "GET /healthz HTTP/1.1" 200
+16:48:42  - "GET /healthz HTTP/1.1" 200
+16:48:44  - "GET /healthz HTTP/1.1" 200
+16:48:44  - "GET /healthz HTTP/1.1" 200
+16:48:44  - "GET /healthz HTTP/1.1" 200
+16:48:47  - "GET /healthz HTTP/1.1" 200
+16:48:47 warning Redis connection cleanup failed (AttributeError)
+16:48:50  - "GET /healthz HTTP/1.1" 200
+16:48:51  - "GET /healthz HTTP/1.1" 200
+--- logs/flow_proxy.js
+	const h = {
+		...req.headers, // Host and Origin pass through, so Frappe's origin check stays on
+		"x-frappe-site-name": SITE,
+		"x-forwarded-proto": req.headers["x-forwarded-proto"] || "http",
+	};
+	// frappe's realtime rejects a socket whose Origin hostname != Host hostname
+	// ("Invalid origin"). Behind the tunnel/desktop proxy the browser may send no
+	// Origin at all, so pin it to the Host we already forward.
+	if (is_socket(req.url)) {
+		h.origin = "http://" + (req.headers.host || SITE);
+	}
+	return h;
+};
+
+const server = http.createServer((req, res) => {
+	const up = http.request(
+		{ host: "127.0.0.1", port: target(req.url), method: req.method, path: req.url, headers: headers(req) },
+		(r) => {
+			res.writeHead(r.statusCode, r.headers);
+			r.pipe(res);
+		}
+	);
+	up.on("error", () => (res.headersSent ? res.destroy() : res.writeHead(502).end("upstream down")));
+	res.on("close", () => up.destroy());
+	req.pipe(up);
+});
+
+server.on("upgrade", (req, socket, head) => {
+	const up = net.connect(target(req.url), "127.0.0.1", () => {
+		const h = Object.entries(headers(req)).map(([k, v]) => `${k}: ${v}`);
+		up.write(`${req.method} ${req.url} HTTP/1.1\r\n${h.join("\r\n")}\r\n\r\n`);
+		up.write(head);
+		up.pipe(socket).pipe(up);
+	});
+	up.on("error", () => socket.destroy());
+	socket.on("error", () => up.destroy());
+});
+
+server.requestTimeout = 0;
+server.listen(PORT, () => console.log(`flow proxy on ${PORT}`));
+--- logs/flow_proxy.log
+flow proxy on 8080
+--- logs/accounting_extras.backup.log
+--- logs/bench.log
+2026-12-29 16:44:10,864 INFO /home/runner/.local/bin/bench flow-server status
+2026-12-29 16:44:41,250 INFO /home/runner/.local/bin/bench flow-server status
+2026-12-29 16:45:11,644 INFO /home/runner/.local/bin/bench flow-server status
+2026-12-29 16:45:27,681 INFO /home/runner/.local/bin/bench --site site1.local execute accounting_extras.backup.get_settings
+2026-12-29 16:45:42,043 INFO /home/runner/.local/bin/bench flow-server status
+2026-12-29 16:46:12,432 INFO /home/runner/.local/bin/bench flow-server status
+2026-12-29 16:46:42,831 INFO /home/runner/.local/bin/bench flow-server status
+2026-12-29 16:47:13,228 INFO /home/runner/.local/bin/bench flow-server status
+2026-12-29 16:47:43,618 INFO /home/runner/.local/bin/bench flow-server status
+2026-12-29 16:47:48,870 INFO /home/runner/.local/bin/bench build
+2026-12-29 16:48:12,651 INFO /home/runner/.local/bin/bench --site site1.local migrate
+2026-12-29 16:48:14,020 INFO /home/runner/.local/bin/bench flow-server status
+2026-12-29 16:48:18,931 INFO /home/runner/.local/bin/bench --site site1.local mariadb -N -e SELECT COUNT(*) FROM `tabFlow Tool`;
+2026-12-29 16:48:19,209 INFO /home/runner/.local/bin/bench --site site1.local mariadb -N -e SELECT COUNT(*) FROM `tabFlow Agent`;
+2026-12-29 16:48:19,502 INFO /home/runner/.local/bin/bench --site site1.local execute frappe.flow.v15_install.post_install
+2026-12-29 16:48:20,212 INFO /home/runner/.local/bin/bench --site site1.local clear-cache
+2026-12-29 16:48:21,036 INFO /home/runner/.local/bin/bench serve --port 8000
+2026-12-29 16:48:27,743 INFO /home/runner/.local/bin/bench --site site1.local execute frappe.flow.daemon.lifecycle.provision_site
+2026-12-29 16:48:28,140 INFO /home/runner/.local/bin/bench flow-server setup
+2026-12-29 16:48:28,549 INFO /home/runner/.local/bin/bench flow-server status
+2026-12-29 16:48:28,955 INFO /home/runner/.local/bin/bench --site site1.local list-apps
+2026-12-29 16:48:29,918 INFO /home/runner/.local/bin/bench set-config -g webserver_port 8000
+2026-12-29 16:48:30,240 INFO /home/runner/.local/bin/bench set-config -g webserver_host 127.0.0.1
+2026-12-29 16:48:31,595 INFO /home/runner/.local/bin/bench set-config -g socketio_port 9000
+2026-12-29 16:48:36,065 INFO /home/runner/.local/bin/bench flow-server status
+2026-12-29 16:48:36,465 INFO /home/runner/.local/bin/bench --site site1.local list-apps
+2026-12-29 16:48:36,948 INFO /home/runner/.local/bin/bench --site site1.local list-apps
+2026-12-29 16:48:37,429 INFO /home/runner/.local/bin/bench --site site1.local execute restore_app.panel.ensure_panel
+2026-12-29 16:48:38,228 INFO /home/runner/.local/bin/bench build --app restore_app
+2026-12-29 16:48:39,252 INFO /home/runner/.local/bin/bench --site site1.local clear-cache
+2026-12-29 16:48:39,999 INFO /home/runner/.local/bin/bench --site site1.local execute frappe.db.exists --args ["Page", "backup"]
+2026-12-29 16:48:40,474 INFO /home/runner/.local/bin/bench --site site1.local reload-doc core page backup
+2026-12-29 16:48:40,795 INFO /home/runner/.local/bin/bench --site site1.local execute frappe.db.exists --args ["Page", "backup"]
+2026-12-29 16:48:41,265 INFO /home/runner/.local/bin/bench --site site1.local clear-cache
+2026-12-29 16:48:42,015 INFO /home/runner/.local/bin/bench flow-server restart
+2026-12-29 16:48:44,409 INFO /home/runner/.local/bin/bench flow-server start
+2026-12-29 16:48:44,467 INFO /home/runner/.local/bin/bench flow-server status
+2026-12-29 16:48:47,410 INFO /home/runner/.local/bin/bench flow-server status
+2026-12-29 16:48:49,821 INFO /home/runner/.local/bin/bench flow-server start
+2026-12-29 16:48:55,830 INFO /home/runner/.local/bin/bench --site site1.local execute restore_app.flowcfg.ensure_flow
+--- logs/database.log
+2026-12-29 16:48:13,131 WARNING database DDL Query made to DB:
+alter table `tabDocType` add column if not exists migration_hash varchar(140)
+2026-12-29 16:48:13,552 WARNING database DDL Query made to DB:
+ALTER TABLE `tabPrint Heading` DROP INDEX `print_heading`
+2026-12-29 16:48:14,002 WARNING database DDL Query made to DB:
+ALTER TABLE `tabPrint Heading` ADD UNIQUE INDEX IF NOT EXISTS print_heading (`print_heading`)
+2026-12-29 16:48:14,211 WARNING database DDL Query made to DB:
+ALTER TABLE `tabShipment` MODIFY `pickup_to` time(6) default '17:00', MODIFY `shipment_amount` decimal(21,9) not null default 0, MODIFY `status` varchar(140), MODIFY `value_of_goods` decimal(21,9) not null default 0, MODIFY `pickup_from` time(6) default '09:00', MODIFY `total_weight` decimal(21,9) not null default 0
+2026-12-29 16:48:14,423 WARNING database DDL Query made to DB:
+ALTER TABLE `tabShipment` MODIFY `weight` decimal(21,9) not null default 0, MODIFY `invoice_value` decimal(21,9) not null default 0, MODIFY `cost` decimal(21,9) not null default 0, MODIFY `status` varchar(140) default 'In transit'
+2026-12-29 16:48:15,357 WARNING database DDL Query made to DB:
+ALTER TABLE `tabSales Invoice` MODIFY `grand_total` decimal(21,9) not null default 0, MODIFY `change_amount` decimal(21,9) not null default 0, MODIFY `total_commission` decimal(21,9) not null default 0, MODIFY `total_advance` decimal(21,9) not null default 0, MODIFY `total_billing_hours` decimal(21,9) not null default 0, MODIFY `plc_conversion_rate` decimal(21,9) not null default 0, MODIFY `base_discount_amount` decimal(21,9) not null default 0, MODIFY `paid_amount` decimal(21,9) not null default 0, MODIFY `rounded_total` decimal(21,9) not null default 0, MODIFY `write_off_amount` decimal(21,9) not null default 0, MODIFY `conversion_rate` decimal(21,9) not null default 0, MODIFY `commission_rate` decimal(21,9) not null default 0, MODIFY `discount_amount` decimal(21,9) not null default 0, MODIFY `base_rounding_adjustment` decimal(21,9) not null default 0, MODIFY `rounding_adjustment` decimal(21,9) not null default 0, MODIFY `total_qty` decimal(21,9) not null default 0, MODIFY `total_net_weight` decimal(21,9) not null default 0, MODIFY `base_grand_total` decimal(21,9) not null default 0, MODIFY `net_total` decimal(21,9) not null default 0, MODIFY `loyalty_amount` decimal(21,9) not null default 0, MODIFY `total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `base_paid_amount` decimal(21,9) not null default 0, MODIFY `base_change_amount` decimal(21,9) not null default 0, MODIFY `base_total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `base_total` decimal(21,9) not null default 0, MODIFY `total` decimal(21,9) not null default 0, MODIFY `additional_discount_percentage` decimal(21,9) not null default 0, MODIFY `amount_eligible_for_commission` decimal(21,9) not null default 0, MODIFY `outstanding_amount` decimal(21,9) not null default 0, MODIFY `base_write_off_amount` decimal(21,9) not null default 0, MODIFY `base_rounded_total` decimal(21,9) not null default 0, MODIFY `base_net_total` decimal(21,9) not null default 0
+2026-12-29 16:48:15,478 WARNING database DDL Query made to DB:
+ALTER TABLE `tabSales Invoice` MODIFY `conversion_rate` decimal(21,9) not null default 0, MODIFY `total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `base_discount_amount` decimal(21,9) not null default 0, MODIFY `amount_eligible_for_commission` decimal(21,9) not null default 0, MODIFY `rounded_total` decimal(21,9) not null default 0, MODIFY `base_change_amount` decimal(21,9) not null default 0, MODIFY `plc_conversion_rate` decimal(21,9) not null default 0, MODIFY `total_advance` decimal(21,9) not null default 0, MODIFY `loyalty_amount` decimal(21,9) not null default 0, MODIFY `base_grand_total` decimal(21,9) not null default 0, MODIFY `base_net_total` decimal(21,9) not null default 0, MODIFY `base_rounding_adjustment` decimal(21,9) not null default 0, MODIFY `base_total` decimal(21,9) not null default 0, MODIFY `total_net_weight` decimal(21,9) not null default 0, MODIFY `discount_amount` decimal(21,9) not null default 0, MODIFY `rounding_adjustment` decimal(21,9) not null default 0, MODIFY `additional_discount_percentage` decimal(21,9) not null default 0, MODIFY `base_rounded_total` decimal(21,9) not null default 0, MODIFY `total` decimal(21,9) not null default 0, MODIFY `total_qty` decimal(21,9) not null default 0, MODIFY `paid_amount` decimal(21,9) not null default 0, MODIFY `commission_rate` decimal(21,9) not null default 0, MODIFY `net_total` decimal(21,9) not null default 0, MODIFY `total_commission` decimal(21,9) not null default 0, MODIFY `write_off_amount` decimal(21,9) not null default 0, MODIFY `base_paid_amount` decimal(21,9) not null default 0, MODIFY `base_write_off_amount` decimal(21,9) not null default 0, MODIFY `total_billing_hours` decimal(21,9) not null default 0, MODIFY `outstanding_amount` decimal(21,9) not null default 0, MODIFY `base_total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `grand_total` decimal(21,9) not null default 0, MODIFY `change_amount` decimal(21,9) not null default 0
+2026-12-29 16:48:15,563 WARNING database DDL Query made to DB:
+ALTER TABLE `tabSales Invoice` MODIFY `loyalty_amount` decimal(21,9) not null default 0, MODIFY `additional_discount_percentage` decimal(21,9) not null default 0, MODIFY `rounding_adjustment` decimal(21,9) not null default 0, MODIFY `discount_amount` decimal(21,9) not null default 0, MODIFY `conversion_rate` decimal(21,9) not null default 0, MODIFY `total_billing_hours` decimal(21,9) not null default 0, MODIFY `base_total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `rounded_total` decimal(21,9) not null default 0, MODIFY `base_total` decimal(21,9) not null default 0, MODIFY `total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `total_advance` decimal(21,9) not null default 0, MODIFY `total_qty` decimal(21,9) not null default 0, MODIFY `outstanding_amount` decimal(21,9) not null default 0, MODIFY `base_grand_total` decimal(21,9) not null default 0, MODIFY `base_write_off_amount` decimal(21,9) not null default 0, MODIFY `amount_eligible_for_commission` decimal(21,9) not null default 0, MODIFY `base_rounding_adjustment` decimal(21,9) not null default 0, MODIFY `base_paid_amount` decimal(21,9) not null default 0, MODIFY `commission_rate` decimal(21,9) not null default 0, MODIFY `total_net_weight` decimal(21,9) not null default 0, MODIFY `base_rounded_total` decimal(21,9) not null default 0, MODIFY `paid_amount` decimal(21,9) not null default 0, MODIFY `base_change_amount` decimal(21,9) not null default 0, MODIFY `change_amount` decimal(21,9) not null default 0, MODIFY `grand_total` decimal(21,9) not null default 0, MODIFY `write_off_amount` decimal(21,9) not null default 0, MODIFY `total_commission` decimal(21,9) not null default 0, MODIFY `base_discount_amount` decimal(21,9) not null default 0, MODIFY `plc_conversion_rate` decimal(21,9) not null default 0, MODIFY `base_net_total` decimal(21,9) not null default 0, MODIFY `total` decimal(21,9) not null default 0, MODIFY `net_total` decimal(21,9) not null default 0
+2026-12-29 16:48:15,639 WARNING database DDL Query made to DB:
+ALTER TABLE `tabSales Invoice` MODIFY `base_write_off_amount` decimal(21,9) not null default 0, MODIFY `rounding_adjustment` decimal(21,9) not null default 0, MODIFY `total_qty` decimal(21,9) not null default 0, MODIFY `base_net_total` decimal(21,9) not null default 0, MODIFY `rounded_total` decimal(21,9) not null default 0, MODIFY `total_billing_hours` decimal(21,9) not null default 0, MODIFY `total_advance` decimal(21,9) not null default 0, MODIFY `base_rounding_adjustment` decimal(21,9) not null default 0, MODIFY `outstanding_amount` decimal(21,9) not null default 0, MODIFY `base_total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `base_paid_amount` decimal(21,9) not null default 0, MODIFY `base_discount_amount` decimal(21,9) not null default 0, MODIFY `net_total` decimal(21,9) not null default 0, MODIFY `base_grand_total` decimal(21,9) not null default 0, MODIFY `loyalty_amount` decimal(21,9) not null default 0, MODIFY `discount_amount` decimal(21,9) not null default 0, MODIFY `paid_amount` decimal(21,9) not null default 0, MODIFY `grand_total` decimal(21,9) not null default 0, MODIFY `base_rounded_total` decimal(21,9) not null default 0, MODIFY `base_change_amount` decimal(21,9) not null default 0, MODIFY `change_amount` decimal(21,9) not null default 0, MODIFY `total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `amount_eligible_for_commission` decimal(21,9) not null default 0, MODIFY `commission_rate` decimal(21,9) not null default 0, MODIFY `total_net_weight` decimal(21,9) not null default 0, MODIFY `write_off_amount` decimal(21,9) not null default 0, MODIFY `total_commission` decimal(21,9) not null default 0, MODIFY `additional_discount_percentage` decimal(21,9) not null default 0, MODIFY `plc_conversion_rate` decimal(21,9) not null default 0, MODIFY `total` decimal(21,9) not null default 0, MODIFY `conversion_rate` decimal(21,9) not null default 0, MODIFY `base_total` decimal(21,9) not null default 0
+2026-12-29 16:48:15,714 WARNING database DDL Query made to DB:
+ALTER TABLE `tabSales Invoice` MODIFY `paid_amount` decimal(21,9) not null default 0, MODIFY `loyalty_amount` decimal(21,9) not null default 0, MODIFY `additional_discount_percentage` decimal(21,9) not null default 0, MODIFY `total_qty` decimal(21,9) not null default 0, MODIFY `base_total` decimal(21,9) not null default 0, MODIFY `total` decimal(21,9) not null default 0, MODIFY `base_total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `discount_amount` decimal(21,9) not null default 0, MODIFY `base_change_amount` decimal(21,9) not null default 0, MODIFY `base_grand_total` decimal(21,9) not null default 0, MODIFY `plc_conversion_rate` decimal(21,9) not null default 0, MODIFY `total_advance` decimal(21,9) not null default 0, MODIFY `outstanding_amount` decimal(21,9) not null default 0, MODIFY `base_paid_amount` decimal(21,9) not null default 0, MODIFY `rounding_adjustment` decimal(21,9) not null default 0, MODIFY `commission_rate` decimal(21,9) not null default 0, MODIFY `grand_total` decimal(21,9) not null default 0, MODIFY `total_billing_hours` decimal(21,9) not null default 0, MODIFY `write_off_amount` decimal(21,9) not null default 0, MODIFY `amount_eligible_for_commission` decimal(21,9) not null default 0, MODIFY `rounded_total` decimal(21,9) not null default 0, MODIFY `change_amount` decimal(21,9) not null default 0, MODIFY `total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `base_write_off_amount` decimal(21,9) not null default 0, MODIFY `total_net_weight` decimal(21,9) not null default 0, MODIFY `total_commission` decimal(21,9) not null default 0, MODIFY `net_total` decimal(21,9) not null default 0, MODIFY `base_net_total` decimal(21,9) not null default 0, MODIFY `base_discount_amount` decimal(21,9) not null default 0, MODIFY `conversion_rate` decimal(21,9) not null default 0, MODIFY `base_rounding_adjustment` decimal(21,9) not null default 0, MODIFY `base_rounded_total` decimal(21,9) not null default 0
+2026-12-29 16:48:15,791 WARNING database DDL Query made to DB:
+ALTER TABLE `tabSales Invoice` MODIFY `write_off_amount` decimal(21,9) not null default 0, MODIFY `base_grand_total` decimal(21,9) not null default 0, MODIFY `base_change_amount` decimal(21,9) not null default 0, MODIFY `total` decimal(21,9) not null default 0, MODIFY `grand_total` decimal(21,9) not null default 0, MODIFY `base_write_off_amount` decimal(21,9) not null default 0, MODIFY `net_total` decimal(21,9) not null default 0, MODIFY `base_total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `base_rounding_adjustment` decimal(21,9) not null default 0, MODIFY `rounded_total` decimal(21,9) not null default 0, MODIFY `paid_amount` decimal(21,9) not null default 0, MODIFY `discount_amount` decimal(21,9) not null default 0, MODIFY `total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `total_billing_hours` decimal(21,9) not null default 0, MODIFY `commission_rate` decimal(21,9) not null default 0, MODIFY `base_rounded_total` decimal(21,9) not null default 0, MODIFY `base_total` decimal(21,9) not null default 0, MODIFY `outstanding_amount` decimal(21,9) not null default 0, MODIFY `conversion_rate` decimal(21,9) not null default 0, MODIFY `total_commission` decimal(21,9) not null default 0, MODIFY `total_net_weight` decimal(21,9) not null default 0, MODIFY `plc_conversion_rate` decimal(21,9) not null default 0, MODIFY `base_paid_amount` decimal(21,9) not null default 0, MODIFY `loyalty_amount` decimal(21,9) not null default 0, MODIFY `total_qty` decimal(21,9) not null default 0, MODIFY `base_net_total` decimal(21,9) not null default 0, MODIFY `rounding_adjustment` decimal(21,9) not null default 0, MODIFY `base_discount_amount` decimal(21,9) not null default 0, MODIFY `change_amount` decimal(21,9) not null default 0, MODIFY `amount_eligible_for_commission` decimal(21,9) not null default 0, MODIFY `total_advance` decimal(21,9) not null default 0, MODIFY `additional_discount_percentage` decimal(21,9) not null default 0
+2026-12-29 16:48:15,867 WARNING database DDL Query made to DB:
+ALTER TABLE `tabPOS Invoice` MODIFY `amount_eligible_for_commission` decimal(21,9) not null default 0, MODIFY `base_total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `base_discount_amount` decimal(21,9) not null default 0, MODIFY `plc_conversion_rate` decimal(21,9) not null default 0, MODIFY `base_rounded_total` decimal(21,9) not null default 0, MODIFY `change_amount` decimal(21,9) not null default 0, MODIFY `total_commission` decimal(21,9) not null default 0, MODIFY `commission_rate` decimal(21,9) not null default 0, MODIFY `base_write_off_amount` decimal(21,9) not null default 0, MODIFY `total` decimal(21,9) not null default 0, MODIFY `rounding_adjustment` decimal(21,9) not null default 0, MODIFY `grand_total` decimal(21,9) not null default 0, MODIFY `base_grand_total` decimal(21,9) not null default 0, MODIFY `outstanding_amount` decimal(21,9) not null default 0, MODIFY `paid_amount` decimal(21,9) not null default 0, MODIFY `base_paid_amount` decimal(21,9) not null default 0, MODIFY `base_total` decimal(21,9) not null default 0, MODIFY `total_advance` decimal(21,9) not null default 0, MODIFY `additional_discount_percentage` decimal(21,9) not null default 0, MODIFY `conversion_rate` decimal(21,9) not null default 0, MODIFY `write_off_amount` decimal(21,9) not null default 0, MODIFY `discount_amount` decimal(21,9) not null default 0, MODIFY `loyalty_amount` decimal(21,9) not null default 0, MODIFY `rounded_total` decimal(21,9) not null default 0, MODIFY `base_change_amount` decimal(21,9) not null default 0, MODIFY `total_net_weight` decimal(21,9) not null default 0, MODIFY `total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `net_total` decimal(21,9) not null default 0, MODIFY `base_net_total` decimal(21,9) not null default 0, MODIFY `base_rounding_adjustment` decimal(21,9) not null default 0, MODIFY `total_qty` decimal(21,9) not null default 0
+2026-12-29 16:48:15,937 WARNING database DDL Query made to DB:
+ALTER TABLE `tabPOS Invoice` MODIFY `total` decimal(21,9) not null default 0, MODIFY `base_grand_total` decimal(21,9) not null default 0, MODIFY `base_write_off_amount` decimal(21,9) not null default 0, MODIFY `rounded_total` decimal(21,9) not null default 0, MODIFY `conversion_rate` decimal(21,9) not null default 0, MODIFY `total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `rounding_adjustment` decimal(21,9) not null default 0, MODIFY `change_amount` decimal(21,9) not null default 0, MODIFY `paid_amount` decimal(21,9) not null default 0, MODIFY `base_paid_amount` decimal(21,9) not null default 0, MODIFY `total_net_weight` decimal(21,9) not null default 0, MODIFY `total_commission` decimal(21,9) not null default 0, MODIFY `base_total` decimal(21,9) not null default 0, MODIFY `base_discount_amount` decimal(21,9) not null default 0, MODIFY `discount_amount` decimal(21,9) not null default 0, MODIFY `grand_total` decimal(21,9) not null default 0, MODIFY `base_change_amount` decimal(21,9) not null default 0, MODIFY `outstanding_amount` decimal(21,9) not null default 0, MODIFY `base_rounded_total` decimal(21,9) not null default 0, MODIFY `additional_discount_percentage` decimal(21,9) not null default 0, MODIFY `net_total` decimal(21,9) not null default 0, MODIFY `plc_conversion_rate` decimal(21,9) not null default 0, MODIFY `write_off_amount` decimal(21,9) not null default 0, MODIFY `commission_rate` decimal(21,9) not null default 0, MODIFY `base_rounding_adjustment` decimal(21,9) not null default 0, MODIFY `total_advance` decimal(21,9) not null default 0, MODIFY `loyalty_amount` decimal(21,9) not null default 0, MODIFY `base_total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `total_qty` decimal(21,9) not null default 0, MODIFY `base_net_total` decimal(21,9) not null default 0, MODIFY `amount_eligible_for_commission` decimal(21,9) not null default 0
+2026-12-29 16:48:16,007 WARNING database DDL Query made to DB:
+ALTER TABLE `tabPOS Invoice` MODIFY `total` decimal(21,9) not null default 0, MODIFY `base_paid_amount` decimal(21,9) not null default 0, MODIFY `total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `total_advance` decimal(21,9) not null default 0, MODIFY `outstanding_amount` decimal(21,9) not null default 0, MODIFY `paid_amount` decimal(21,9) not null default 0, MODIFY `base_grand_total` decimal(21,9) not null default 0, MODIFY `base_change_amount` decimal(21,9) not null default 0, MODIFY `amount_eligible_for_commission` decimal(21,9) not null default 0, MODIFY `commission_rate` decimal(21,9) not null default 0, MODIFY `base_total` decimal(21,9) not null default 0, MODIFY `change_amount` decimal(21,9) not null default 0, MODIFY `net_total` decimal(21,9) not null default 0, MODIFY `plc_conversion_rate` decimal(21,9) not null default 0, MODIFY `rounding_adjustment` decimal(21,9) not null default 0, MODIFY `base_rounding_adjustment` decimal(21,9) not null default 0, MODIFY `conversion_rate` decimal(21,9) not null default 0, MODIFY `base_discount_amount` decimal(21,9) not null default 0, MODIFY `base_rounded_total` decimal(21,9) not null default 0, MODIFY `total_commission` decimal(21,9) not null default 0, MODIFY `additional_discount_percentage` decimal(21,9) not null default 0, MODIFY `rounded_total` decimal(21,9) not null default 0, MODIFY `total_net_weight` decimal(21,9) not null default 0, MODIFY `base_total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `base_net_total` decimal(21,9) not null default 0, MODIFY `grand_total` decimal(21,9) not null default 0, MODIFY `write_off_amount` decimal(21,9) not null default 0, MODIFY `base_write_off_amount` decimal(21,9) not null default 0, MODIFY `discount_amount` decimal(21,9) not null default 0, MODIFY `loyalty_amount` decimal(21,9) not null default 0, MODIFY `total_qty` decimal(21,9) not null default 0
+2026-12-29 16:48:16,075 WARNING database DDL Query made to DB:
+ALTER TABLE `tabPOS Invoice` MODIFY `write_off_amount` decimal(21,9) not null default 0, MODIFY `base_total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `base_write_off_amount` decimal(21,9) not null default 0, MODIFY `base_discount_amount` decimal(21,9) not null default 0, MODIFY `total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `additional_discount_percentage` decimal(21,9) not null default 0, MODIFY `discount_amount` decimal(21,9) not null default 0, MODIFY `total_qty` decimal(21,9) not null default 0, MODIFY `base_grand_total` decimal(21,9) not null default 0, MODIFY `rounding_adjustment` decimal(21,9) not null default 0, MODIFY `conversion_rate` decimal(21,9) not null default 0, MODIFY `loyalty_amount` decimal(21,9) not null default 0, MODIFY `total_commission` decimal(21,9) not null default 0, MODIFY `rounded_total` decimal(21,9) not null default 0, MODIFY `base_rounding_adjustment` decimal(21,9) not null default 0, MODIFY `total_advance` decimal(21,9) not null default 0, MODIFY `outstanding_amount` decimal(21,9) not null default 0, MODIFY `net_total` decimal(21,9) not null default 0, MODIFY `base_total` decimal(21,9) not null default 0, MODIFY `base_rounded_total` decimal(21,9) not null default 0, MODIFY `base_net_total` decimal(21,9) not null default 0, MODIFY `total` decimal(21,9) not null default 0, MODIFY `base_paid_amount` decimal(21,9) not null default 0, MODIFY `plc_conversion_rate` decimal(21,9) not null default 0, MODIFY `total_net_weight` decimal(21,9) not null default 0, MODIFY `amount_eligible_for_commission` decimal(21,9) not null default 0, MODIFY `paid_amount` decimal(21,9) not null default 0, MODIFY `commission_rate` decimal(21,9) not null default 0, MODIFY `base_change_amount` decimal(21,9) not null default 0, MODIFY `grand_total` decimal(21,9) not null default 0, MODIFY `change_amount` decimal(21,9) not null default 0
+2026-12-29 16:48:16,145 WARNING database DDL Query made to DB:
+ALTER TABLE `tabPOS Invoice` MODIFY `total` decimal(21,9) not null default 0, MODIFY `loyalty_amount` decimal(21,9) not null default 0, MODIFY `net_total` decimal(21,9) not null default 0, MODIFY `conversion_rate` decimal(21,9) not null default 0, MODIFY `plc_conversion_rate` decimal(21,9) not null default 0, MODIFY `total_net_weight` decimal(21,9) not null default 0, MODIFY `amount_eligible_for_commission` decimal(21,9) not null default 0, MODIFY `commission_rate` decimal(21,9) not null default 0, MODIFY `total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `total_commission` decimal(21,9) not null default 0, MODIFY `base_total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `rounding_adjustment` decimal(21,9) not null default 0, MODIFY `base_paid_amount` decimal(21,9) not null default 0, MODIFY `base_write_off_amount` decimal(21,9) not null default 0, MODIFY `base_discount_amount` decimal(21,9) not null default 0, MODIFY `base_rounded_total` decimal(21,9) not null default 0, MODIFY `base_net_total` decimal(21,9) not null default 0, MODIFY `total_advance` decimal(21,9) not null default 0, MODIFY `additional_discount_percentage` decimal(21,9) not null default 0, MODIFY `rounded_total` decimal(21,9) not null default 0, MODIFY `grand_total` decimal(21,9) not null default 0, MODIFY `paid_amount` decimal(21,9) not null default 0, MODIFY `outstanding_amount` decimal(21,9) not null default 0, MODIFY `base_change_amount` decimal(21,9) not null default 0, MODIFY `base_total` decimal(21,9) not null default 0, MODIFY `base_rounding_adjustment` decimal(21,9) not null default 0, MODIFY `write_off_amount` decimal(21,9) not null default 0, MODIFY `discount_amount` decimal(21,9) not null default 0, MODIFY `base_grand_total` decimal(21,9) not null default 0, MODIFY `change_amount` decimal(21,9) not null default 0, MODIFY `total_qty` decimal(21,9) not null default 0
+2026-12-29 16:48:16,213 WARNING database DDL Query made to DB:
+ALTER TABLE `tabPOS Invoice` MODIFY `total_qty` decimal(21,9) not null default 0, MODIFY `base_total` decimal(21,9) not null default 0, MODIFY `base_discount_amount` decimal(21,9) not null default 0, MODIFY `additional_discount_percentage` decimal(21,9) not null default 0, MODIFY `total_advance` decimal(21,9) not null default 0, MODIFY `outstanding_amount` decimal(21,9) not null default 0, MODIFY `base_net_total` decimal(21,9) not null default 0, MODIFY `total` decimal(21,9) not null default 0, MODIFY `discount_amount` decimal(21,9) not null default 0, MODIFY `change_amount` decimal(21,9) not null default 0, MODIFY `net_total` decimal(21,9) not null default 0, MODIFY `amount_eligible_for_commission` decimal(21,9) not null default 0, MODIFY `base_grand_total` decimal(21,9) not null default 0, MODIFY `conversion_rate` decimal(21,9) not null default 0, MODIFY `write_off_amount` decimal(21,9) not null default 0, MODIFY `base_rounding_adjustment` decimal(21,9) not null default 0, MODIFY `base_rounded_total` decimal(21,9) not null default 0, MODIFY `base_write_off_amount` decimal(21,9) not null default 0, MODIFY `total_commission` decimal(21,9) not null default 0, MODIFY `total_net_weight` decimal(21,9) not null default 0, MODIFY `grand_total` decimal(21,9) not null default 0, MODIFY `total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `loyalty_amount` decimal(21,9) not null default 0, MODIFY `plc_conversion_rate` decimal(21,9) not null default 0, MODIFY `commission_rate` decimal(21,9) not null default 0, MODIFY `base_paid_amount` decimal(21,9) not null default 0, MODIFY `rounding_adjustment` decimal(21,9) not null default 0, MODIFY `base_total_taxes_and_charges` decimal(21,9) not null default 0, MODIFY `rounded_total` decimal(21,9) not null default 0, MODIFY `paid_amount` decimal(21,9) not null default 0, MODIFY `base_change_amount` decimal(21,9) not null default 0
+2026-12-29 16:48:16,274 WARNING database DDL Query made to DB:
+ALTER TABLE `tabItem` MODIFY `last_purchase_rate` decimal(21,9) not null default 0, MODIFY `over_billing_allowance` decimal(21,9) not null default 0, MODIFY `over_delivery_receipt_allowance` decimal(21,9) not null default 0, MODIFY `standard_rate` decimal(21,9) not null default 0, MODIFY `safety_stock` decimal(21,9) not null default 0, MODIFY `weight_per_unit` decimal(21,9) not null default 0, MODIFY `valuation_rate` decimal(21,9) not null default 0, MODIFY `total_projected_qty` decimal(21,9) not null default 0, MODIFY `opening_stock` decimal(21,9) not null default 0, MODIFY `max_discount` decimal(21,9) not null default 0
+2026-12-29 16:48:16,332 WARNING database DDL Query made to DB:
+ALTER TABLE `tabItem` MODIFY `valuation_rate` decimal(21,9) not null default 0, MODIFY `standard_rate` decimal(21,9) not null default 0, MODIFY `opening_stock` decimal(21,9) not null default 0, MODIFY `last_purchase_rate` decimal(21,9) not null default 0, MODIFY `total_projected_qty` decimal(21,9) not null default 0, MODIFY `weight_per_unit` decimal(21,9) not null default 0, MODIFY `over_billing_allowance` decimal(21,9) not null default 0, MODIFY `safety_stock` decimal(21,9) not null default 0, MODIFY `max_discount` decimal(21,9) not null default 0, MODIFY `over_delivery_receipt_allowance` decimal(21,9) not null default 0
+2026-12-29 16:48:16,389 WARNING database DDL Query made to DB:
+ALTER TABLE `tabItem` MODIFY `over_delivery_receipt_allowance` decimal(21,9) not null default 0, MODIFY `last_purchase_rate` decimal(21,9) not null default 0, MODIFY `weight_per_unit` decimal(21,9) not null default 0, MODIFY `standard_rate` decimal(21,9) not null default 0, MODIFY `max_discount` decimal(21,9) not null default 0, MODIFY `valuation_rate` decimal(21,9) not null default 0, MODIFY `total_projected_qty` decimal(21,9) not null default 0, MODIFY `safety_stock` decimal(21,9) not null default 0, MODIFY `opening_stock` decimal(21,9) not null default 0, MODIFY `over_billing_allowance` decimal(21,9) not null default 0
+--- logs/flow-server-unit.log
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+[unit] start
+already running; `bench flow-server restart` loads new extensions
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+--- logs/flow-server.log
+16:37:20  - "GET /healthz HTTP/1.1" 200
+16:37:23  - "GET /healthz HTTP/1.1" 200
+16:37:25 warning Redis connection cleanup failed (AttributeError)
+16:37:26  - "GET /healthz HTTP/1.1" 200
+16:37:27  - "GET /healthz HTTP/1.1" 200
+16:37:29  - "GET /healthz HTTP/1.1" 200
+16:37:35  - "GET /healthz HTTP/1.1" 200
+16:37:40  - "GET /healthz HTTP/1.1" 200
+16:38:06  - "GET /healthz HTTP/1.1" 200
+16:38:36  - "GET /healthz HTTP/1.1" 200
+16:39:07  - "GET /healthz HTTP/1.1" 200
+16:39:37  - "GET /healthz HTTP/1.1" 200
+16:40:07  - "GET /healthz HTTP/1.1" 200
+16:40:38  - "GET /healthz HTTP/1.1" 200
+16:41:08  - "GET /healthz HTTP/1.1" 200
+16:41:39  - "GET /healthz HTTP/1.1" 200
+16:42:09  - "GET /healthz HTTP/1.1" 200
+16:42:39  - "GET /healthz HTTP/1.1" 200
+16:43:10  - "GET /healthz HTTP/1.1" 200
+16:43:40  - "GET /healthz HTTP/1.1" 200
+16:44:11  - "GET /healthz HTTP/1.1" 200
+16:44:41  - "GET /healthz HTTP/1.1" 200
+16:45:11  - "GET /healthz HTTP/1.1" 200
+16:45:42  - "GET /healthz HTTP/1.1" 200
+16:46:12  - "GET /healthz HTTP/1.1" 200
+16:46:43  - "GET /healthz HTTP/1.1" 200
+16:47:13  - "GET /healthz HTTP/1.1" 200
+16:47:43  - "GET /healthz HTTP/1.1" 200
+16:48:14  - "GET /healthz HTTP/1.1" 200
+16:48:28  - "GET /healthz HTTP/1.1" 200
+16:48:28  - "GET /healthz HTTP/1.1" 200
+16:48:36  - "GET /healthz HTTP/1.1" 200
+16:48:42  - "GET /healthz HTTP/1.1" 200
+16:48:44  - "GET /healthz HTTP/1.1" 200
+16:48:44  - "GET /healthz HTTP/1.1" 200
+16:48:44  - "GET /healthz HTTP/1.1" 200
+16:48:47  - "GET /healthz HTTP/1.1" 200
+16:48:47 warning Redis connection cleanup failed (AttributeError)
+16:48:50  - "GET /healthz HTTP/1.1" 200
+16:48:51  - "GET /healthz HTTP/1.1" 200
+--- logs/flow_proxy.log
+flow proxy on 8080
+--- logs/scheduler.log
+--- logs/socketio.log
+Realtime service listening on: ws://0.0.0.0:9000
+== /tmp/flowrestart.log
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+== flow-server dir
+total 12
+drwxr-xr-x  2 runner runner 4096 Dec 29 16:48 .
+drwxr-xr-x 10 runner runner 4096 Dec 29 12:31 ..
+-rw-r--r--  1 runner runner    5 Dec 29 16:48 daemon.pid
+srw-------  1 runner runner    0 Dec 29 16:48 flow.sock
+== error log
+== flow boot
+{"agents": [{"name": "frappe/Flow", "title": "Flow", "model": "Groq gpt-oss-120b"}, {"name": "Flow Fast", "title": "Flow Fast", "model": "Groq gpt-oss-120b"}], "default_agent": "frappe/Flow", "models": [{"name": "Groq gpt-oss-120b", "title": "Groq gpt-oss-120b", "model_id": "groq/openai/gpt-oss-120b", "provider": "groq", "context_window": 131072}], "providers": ["groq"], "site_key": false, "file_types": ["bmp", "csv", "docx", "gif", "htm", "html", "jpeg", "jpg", "json", "log", "markdown", "md", "pdf", "png", "rst", "text", "tif", "tiff", "tsv", "txt", "webp", "xlsx", "yaml", "yml"], "prefs": {}, "unavailable_tools": [], "user": {"name": "Administrator", "full_name": "Administrator", "email": "admin@example.com", "user_image": null}, "permissions": {"Flow Provider": ["read", "write", "creat
+== flow providers
+--------------
+select name, provider_name, model, enabled from `tabFlow Provider`
+--------------
+
+ERROR 1054 (42S22) at line 1: Unknown column 'provider_name' in 'SELECT'

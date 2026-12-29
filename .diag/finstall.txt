@@ -1,0 +1,1046 @@
+INSTALL_RC=0
+├─ workflow_builder.bundle.SITOE2BN.js                      351.85 Kb
+├─ workflow_builder.bundle.HBPAMOJE.css                     11.02 Kb
+    بننزّل تطبيقات الريبو (eo_bridge وrestore-app وeo_theme) من فرع flow-realtime-v2...
+  ✔ اتنسخ eo_bridge من فرع flow-realtime-v2
+  ✔ اتنسخ restore-app من فرع flow-realtime-v2
+  ✔ اتنسخ eo_theme من فرع flow-realtime-v2
+[2m../hrms/public/frontend/[22m[2massets/[22m[35mworkflow-yjIbxtTX.css                         [39m[1m[2m  0.13 kB[22m[1m[22m[2m │ gzip:   0.13 kB[22m
+[2m../hrms/public/frontend/[22m[2massets/[22m[36mworkflow-rPl0qEIe.js                          [39m[1m[2m  5.79 kB[22m[1m[22m[2m │ gzip:   2.60 kB[22m[2m │ map:    12.78 kB[22m
+==> 8/8 Flow (الـAI بتاع frappe v16)
+==>   flow
+   flow + www/flow + discovery + host + launcher + 
+    Flow 
+==> flow_harness
+   flow_harness  env/lib/python3.12/site-packages
+HOOKS ['after_request = (after_request or []) + ["frappe.flow.launcher.add_to_page"]', 'app_include_js = (app_include_js or []) + ["/assets/frappe/js/flow_nav_button.js"]', 'after_migrate = (after_migrate or []) + ["frappe.flow.v15_install.post_install"]', 'app_include_js = (app_include_js or []) + ["/assets/frappe/js/sidebar_smooth.js"]', 'app_include_css = (app_include_css or []) + ["/assets/frappe/css/sidebar_smooth.css"]', 'app_include_js = (app_include_js or []) + ["/assets/frappe/js/desk_light.js"]']
+==>  /flow:  ERPNext +  
+   flow_nav_button.js ( )
+==>  flow 
+ASSETS {'frappe.flow.chat.island.js': '/assets/frappe/dist/flow/frappe.flow.chat.island.CrGAY3wX.js', 'frappe.flow.chat.island.css': '/assets/frappe/dist/flow/frappe.island.3QsnVvBX.css'}
+==> flow icon without its background
+--- installer errors ---
+1704:  ⚠ install-app restore_app فشل — شوف اللوج فوق.
+1824:FAIL: flow seed empty (tools=0 agents=0) - refusing to ship a site with no agent
+1919:FAIL: flow seed empty - build failed (see FLOW_SEED line above)
+2527:  ✖ erpnext: الوحدة مش موجودة على النظام
+2529:  ✖ erpnext-redis: الوحدة مش موجودة على النظام
+2531:  ✖ erpnext-worker: الوحدة مش موجودة على النظام
+2662:  ✖ الوصول من بره (Serve/Funnel)
+2666:  ✖ الوصول من بره (Serve/Funnel)
+2672:       ✖ الوصول من بره (Serve/Funnel)
+2673:       ✖ الوصول من بره (Serve/Funnel)
+--- installer tail ---
+  + erpnext-scheduler مفعّل
+
+  للتأكد (من PowerShell):
+    wsl -d <اسم-التوزيعة> -- curl -s -o /dev/null -w "%{http_code}" http://localhost:8000
+  المتوقع 200. لو مش 200:
+    wsl -d <اسم-التوزيعة> -u root -- systemctl start mariadb erpnext-redis erpnext erpnext-worker erpnext-scheduler
+
+════════════════════════════════════════════════════════
+  16/16  التثبيت خلص، بس فيه بنود محتاجة إيدك (شوف تقرير doctor.sh فوق)
+════════════════════════════════════════════════════════
+
+  التطبيقات المركّبة:
+
+frappe            15.132.1 version-15
+erpnext           15.129.5 version-15
+eo_bridge         0.1.0    UNVERSIONED
+accounting_extras 0.1.0    UNVERSIONED
+shipping_custody  0.1.0    UNVERSIONED
+eta_compliance    0.1.0    UNVERSIONED
+hrms              15.64.14 HEAD
+restore_app       0.0.1    UNVERSIONED
+eo_theme          0.0.1    UNVERSIONED
+plex_theme        0.0.1    UNVERSIONED
+
+
+  فحص eo_bridge:
+"EO Order Link"
+
+  فحص التكويد التلقائي:
+  ⚠ فيه مجموعة أصناف من غير كود؛ راجع نتيجة plex_theme.setup.check قبل الاعتماد على التكويد التلقائي.
+
+════════════════════════════════════════════════════════
+  لينك النظام:            http://localhost:8000
+  المستخدم:               Administrator
+  الباسورد:               ***
+  باسورد MariaDB:         ***
+  (الاتنين محفوظين في:     /home/runner/erpnext-passwords.txt)
+  حالة الخدمة:            active
+  بناء الواجهة:           تم
+  الرام المتاحة:          15.3 جيجا
+  بروفايل الأداء:         افتراضي (الجهاز عنده رام كفاية)
+════════════════════════════════════════════════════════
+
+  أول مرة بس: اقفل الجهاز وافتحه، واستنى دقيقتين، وبعدها افتح
+  http://localhost:8000 من متصفح ويندوز.
+
+  عايز تفتحه من موبايلك وإنت بره البيت؟ شوف README، المحطة 14.
+  عايز تعرف إزاي تشغّل/توقف/تشوف اللوج؟ شوف README، آخر قسم.
+
+  ✔ التثبيت خلص، بس الفحص الذاتي لقى بنود محتاجة إيدك (شوف القايمة فوق).
+    للإصلاح التلقائي: bash ~/doctor.sh
+    للفحص بس:         bash ~/doctor.sh --no-repair
+
+  ✗ فيه 1 بند محتاج مراجعة (القايمة تحت).
+
+  محتاج مراجعة — الأوامر الجاهزة:
+    - restore_app: cd /home/runner/frappe/frappe-bench && bench --site site1.local install-app --force restore_app
+    - الوصول من بره: Tailscale مش متصل — سجّل الدخول وبعدها: sudo tailscale serve --bg 8000
+    - الوصول من بره (Serve/Funnel) — Serve/Funnel مش مفعّل — لو محتاجه: فعّله من https://login.tailscale.com/admin/dns وبعدها: sudo tailscale serve --bg 8000 (أو funnel --bg 8000 للوصول العام)
+
+UPDATE_RC=0
+==> 1) نسخة احتياطية إجبارية قبل أي حاجة
+  ✔ النسخة اتعملت في /home/runner/frappe/frappe-bench/sites/site1.local/private/backups
+  ✔ apps.txt: frappe eta_compliance shipping_custody hrms eo_bridge erpnext accounting_extras restore_app eo_theme plex_theme 
+==> 2-ج) متطلبات الـbuild (node + yarn + node_modules)
+  ✔ PATH للـbuild فيه 2 مجلد .bin
+==> 3) migrate + build + clear-cache
+  ✔ migrate خلص
+  ✔ build خلص
+  ✔ الكاش اتصفّر
+==> 3-ب) التعريب: ترجمة الواجهة كاملة
+  ✔ ملفات الترجمة العربية اتبنت (compile-po-to-mo --locale ar)
+  ✔ ملفات ar.mo: 4
+  ✔ لغة السايت = ar
+  ✔ المستخدمين لغتهم ar: 2
+  ✔ erpnext-socketio شغالة
+  ✔ erpnext-flow-server شغالة
+  HTTP=200
+  ✔ لغة السايت = ar
+  ✔ System Settings.language = ar
+  ✔ المستخدمين لغتهم ar: 2
+
+==> 4) خدمتين دائميتين: التحديث المباشر (socketio) و AI (flow-server)
+  ✔ socketio_port=9000 في common_site_config
+  ✔ الوحدة سليمة: erpnext-socketio.service
+  ✔ الوحدة سليمة: erpnext-flow-server.service
+  ✔ erpnext-socketio شغالة
+  ✔ erpnext-flow-server شغالة
+
+==> 5) فحص
+  HTTP=200
+  flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+  ✔ الموقع بيرد (200) — التحديث خلص
+DEMO_RC=0
+--- demo head ---
+
+==> بيانات تجريبية: create على site1.local
+DEMO_SCRIPT=envpython-v15
+  اتعملت الشركة: شركة النور للملابس (تجريبية) (NOOR)
+  Party Type اتعمل: Customer
+  Party Type اتعمل: Supplier
+  Party Type اتعمل: Employee
+  Party Type اتعمل: Shareholder
+  سنة مالية اتعملت: 2026
+  قوالب الأصناف: 5 جديد
+  متغيرات جديدة: 80
+  أصناف المتغيرات: 80
+  رصيد افتتاحي اتعمل: 80 صنف × 100
+  عملاء جدد: 10 — موردين جدد: 5
+  قائمة أسعار اتعملت: بيع تجريبي
+  قائمة أسعار اتعملت: شراء تجريبي
+  فاتورة بيع 1 اتعملت من غير خصم مخزون (السبب: <strong>3.0</strong> وحدات من  <a href="/app/Form/Item/DEMO-DRESS-XL-3" style="font-weight: bold;">السلعة DEMO-DRESS-XL-3: فستان صيفي XL أزرق</a> لازمة في <a href="/app/Form/Warehouse/Stores%20-%20NOOR" style="font-weight: bold;">المخزن Stores - NOOR</a> لإكمال هذه المعاملة.)
+  فاتورة بيع 2 اتعملت من غير خصم مخزون (السبب: <strong>4.0</strong> وحدات من  <a href="/app/Form/Item/DEMO-DRESS-XL-2" style="font-weight: bold;">السلعة DEMO-DRESS-XL-2: فستان صيفي XL أبيض</a> لازمة في <a href="/app/Form/Warehouse/Stores%20-%20NOOR" style="font-weight: bold;">المخزن Stores - NOOR</a> لإكمال هذه المعاملة.)
+  فاتورة بيع 3 اتعملت من غير خصم مخزون (السبب: <strong>2.0</strong> وحدات من  <a href="/app/Form/Item/DEMO-DRESS-XL-1" style="font-weight: bold;">السلعة DEMO-DRESS-XL-1: فستان صيفي XL أسود</a> لازمة في <a href="/app/Form/Warehouse/Stores%20-%20NOOR" style="font-weight: bold;">المخزن Stores - NOOR</a> لإكمال هذه المعاملة.)
+  فاتورة بيع 4 اتعملت من غير خصم مخزون (السبب: <strong>3.0</strong> وحدات من  <a href="/app/Form/Item/DEMO-DRESS-L-4" style="font-weight: bold;">السلعة DEMO-DRESS-L-4: فستان صيفي L بيج</a> لازمة في <a href="/app/Form/Warehouse/Stores%20-%20NOOR" style="font-weight: bold;">المخزن Stores - NOOR</a> لإكمال هذه المعاملة.)
+  فاتورة بيع 5 اتعملت من غير خصم مخزون (السبب: <strong>4.0</strong> وحدات من  <a href="/app/Form/Item/DEMO-DRESS-L-3" style="font-weight: bold;">السلعة DEMO-DRESS-L-3: فستان صيفي L أزرق</a> لازمة في <a href="/app/Form/Warehouse/Stores%20-%20NOOR" style="font-weight: bold;">المخزن Stores - NOOR</a> لإكمال هذه المعاملة.)
+  فاتورة بيع 6 اتعملت من غير خصم مخزون (السبب: <strong>2.0</strong> وحدات من  <a href="/app/Form/Item/DEMO-DRESS-L-2" style="font-weight: bold;">السلعة DEMO-DRESS-L-2: فستان صيفي L أبيض</a> لازمة في <a href="/app/Form/Warehouse/Stores%20-%20NOOR" style="font-weight: bold;">المخزن Stores - NOOR</a> لإكمال هذه المعاملة.)
+  فاتورة بيع 7 اتعملت من غير خصم مخزون (السبب: <strong>3.0</strong> وحدات من  <a href="/app/Form/Item/DEMO-DRESS-L-1" style="font-weight: bold;">السلعة DEMO-DRESS-L-1: فستان صيفي L أسود</a> لازمة في <a href="/app/Form/Warehouse/Stores%20-%20NOOR" style="font-weight: bold;">المخزن Stores - NOOR</a> لإكمال هذه المعاملة.)
+  فاتورة بيع 8 اتعملت من غير خصم مخزون (السبب: <strong>4.0</strong> وحدات من  <a href="/app/Form/Item/DEMO-DRESS-M-4" style="font-weight: bold;">السلعة DEMO-DRESS-M-4: فستان صيفي M بيج</a> لازمة في <a href="/app/Form/Warehouse/Stores%20-%20NOOR" style="font-weight: bold;">المخزن Stores - NOOR</a> لإكمال هذه المعاملة.)
+  فاتورة بيع 9 اتعملت من غير خصم مخزون (السبب: <strong>2.0</strong> وحدات من  <a href="/app/Form/Item/DEMO-DRESS-M-3" style="font-weight: bold;">السلعة DEMO-DRESS-M-3: فستان صيفي M أزرق</a> لازمة في <a href="/app/Form/Warehouse/Stores%20-%20NOOR" style="font-weight: bold;">المخزن Stores - NOOR</a> لإكمال هذه المعاملة.)
+  فواتير بيع جديدة: 10 — فواتير شراء جديدة: 5
+DEMO_COUNTS {"company": 1, "items": 85, "item_variants": 80, "customers": 10, "suppliers": 5, "sales_invoices": 10, "purchase_invoices": 5}
+  ✔ الأعداد: DEMO_COUNTS {"company": 1, "items": 85, "item_variants": 80, "customers": 10, "suppliers": 5, "sales_invoices": 10, "purchase_invoices": 5}
+--- demo tail ---
+  عملاء جدد: 10 — موردين جدد: 5
+  قائمة أسعار اتعملت: بيع تجريبي
+  قائمة أسعار اتعملت: شراء تجريبي
+  فاتورة بيع 1 اتعملت من غير خصم مخزون (السبب: <strong>3.0</strong> وحدات من  <a href="/app/Form/Item/DEMO-DRESS-XL-3" style="font-weight: bold;">السلعة DEMO-DRESS-XL-3: فستان صيفي XL أزرق</a> لازمة في <a href="/app/Form/Warehouse/Stores%20-%20NOOR" style="font-weight: bold;">المخزن Stores - NOOR</a> لإكمال هذه المعاملة.)
+  فاتورة بيع 2 اتعملت من غير خصم مخزون (السبب: <strong>4.0</strong> وحدات من  <a href="/app/Form/Item/DEMO-DRESS-XL-2" style="font-weight: bold;">السلعة DEMO-DRESS-XL-2: فستان صيفي XL أبيض</a> لازمة في <a href="/app/Form/Warehouse/Stores%20-%20NOOR" style="font-weight: bold;">المخزن Stores - NOOR</a> لإكمال هذه المعاملة.)
+  فاتورة بيع 3 اتعملت من غير خصم مخزون (السبب: <strong>2.0</strong> وحدات من  <a href="/app/Form/Item/DEMO-DRESS-XL-1" style="font-weight: bold;">السلعة DEMO-DRESS-XL-1: فستان صيفي XL أسود</a> لازمة في <a href="/app/Form/Warehouse/Stores%20-%20NOOR" style="font-weight: bold;">المخزن Stores - NOOR</a> لإكمال هذه المعاملة.)
+  فاتورة بيع 4 اتعملت من غير خصم مخزون (السبب: <strong>3.0</strong> وحدات من  <a href="/app/Form/Item/DEMO-DRESS-L-4" style="font-weight: bold;">السلعة DEMO-DRESS-L-4: فستان صيفي L بيج</a> لازمة في <a href="/app/Form/Warehouse/Stores%20-%20NOOR" style="font-weight: bold;">المخزن Stores - NOOR</a> لإكمال هذه المعاملة.)
+  فاتورة بيع 5 اتعملت من غير خصم مخزون (السبب: <strong>4.0</strong> وحدات من  <a href="/app/Form/Item/DEMO-DRESS-L-3" style="font-weight: bold;">السلعة DEMO-DRESS-L-3: فستان صيفي L أزرق</a> لازمة في <a href="/app/Form/Warehouse/Stores%20-%20NOOR" style="font-weight: bold;">المخزن Stores - NOOR</a> لإكمال هذه المعاملة.)
+  فاتورة بيع 6 اتعملت من غير خصم مخزون (السبب: <strong>2.0</strong> وحدات من  <a href="/app/Form/Item/DEMO-DRESS-L-2" style="font-weight: bold;">السلعة DEMO-DRESS-L-2: فستان صيفي L أبيض</a> لازمة في <a href="/app/Form/Warehouse/Stores%20-%20NOOR" style="font-weight: bold;">المخزن Stores - NOOR</a> لإكمال هذه المعاملة.)
+  فاتورة بيع 7 اتعملت من غير خصم مخزون (السبب: <strong>3.0</strong> وحدات من  <a href="/app/Form/Item/DEMO-DRESS-L-1" style="font-weight: bold;">السلعة DEMO-DRESS-L-1: فستان صيفي L أسود</a> لازمة في <a href="/app/Form/Warehouse/Stores%20-%20NOOR" style="font-weight: bold;">المخزن Stores - NOOR</a> لإكمال هذه المعاملة.)
+  فاتورة بيع 8 اتعملت من غير خصم مخزون (السبب: <strong>4.0</strong> وحدات من  <a href="/app/Form/Item/DEMO-DRESS-M-4" style="font-weight: bold;">السلعة DEMO-DRESS-M-4: فستان صيفي M بيج</a> لازمة في <a href="/app/Form/Warehouse/Stores%20-%20NOOR" style="font-weight: bold;">المخزن Stores - NOOR</a> لإكمال هذه المعاملة.)
+  فاتورة بيع 9 اتعملت من غير خصم مخزون (السبب: <strong>2.0</strong> وحدات من  <a href="/app/Form/Item/DEMO-DRESS-M-3" style="font-weight: bold;">السلعة DEMO-DRESS-M-3: فستان صيفي M أزرق</a> لازمة في <a href="/app/Form/Warehouse/Stores%20-%20NOOR" style="font-weight: bold;">المخزن Stores - NOOR</a> لإكمال هذه المعاملة.)
+  فواتير بيع جديدة: 10 — فواتير شراء جديدة: 5
+DEMO_COUNTS {"company": 1, "items": 85, "item_variants": 80, "customers": 10, "suppliers": 5, "sales_invoices": 10, "purchase_invoices": 5}
+  ✔ الأعداد: DEMO_COUNTS {"company": 1, "items": 85, "item_variants": 80, "customers": 10, "suppliers": 5, "sales_invoices": 10, "purchase_invoices": 5}
+DEMO_BACKUP_RC=0
+DEMO_BACKUP_NAME=20261229_180136-site1_local-database.sql.gz
+DEMO_BACKUP_SIZE=1087906
+DEMO_BACKUP_URL=https://github.com/saifelsheikh300/erpnext-15/releases/download/demo-backup/20261229_180136-site1_local-database.sql.gz
+BACKUPS_DIR=ok
+==> patch_flow: plex_theme hooks (stop loading ai_bridge.js globally)
+==> patch_flow: flow diag + groq seed (first thing, before anything can fail)
+DIAG_TOP_BEGIN
+FLOW_DIAG Flow Tool=0 Flow Agent=0 Flow Provider=0 Flow Model=0 last_errors=
+DIAG_TOP_END
+GROQ_SEED_RUN_BEGIN
+SEED=ok groq=Groq gpt-oss-120b chosen=Groq gpt-oss-120b
+GROQ_SEED_RUN_END
+==> patch_flow: retry.py (env/lib/python3.12/site-packages/flow_harness/model/retry.py)
+PATCH: retry.py patched
+==> patch_flow: model pacing (max 12 model calls/min)
+PATCH: pacing added
+PATCH_VERIFY retry.py sha=96c7d413bc68 pacing=True rl_budget=True hint=True
+==> patch_flow: provider_api pacing + verify file
+PATCH: provider_api pacing added
+flow_harness/model/retry.py sha=96c7d413bc68 pacing=True rl_budget=True hint=True
+flow_harness/model/provider_apis/provider_api.py sha=b16098c33656 pacing=True rl_budget=False hint=False
+==> patch_flow: which flow_harness is imported
+flow_harness/model/provider_apis/provider_api.py sha=b16098c33656 pacing=True rl_budget=False hint=False
+IMPORTED_RETRY /home/runner/frappe/frappe-bench/env/lib/python3.12/site-packages/flow_harness/model/retry.py
+IMPORTED_PACE True 5.0
+IMPORTED_SP=env/lib/python3.12/site-packages
+==> patch_flow: Flow Agent tools -> 6
+tools_left
+6
+==> patch_flow: transcript text ()
+PATCH: transcript.js not found
+==> patch_flow: built bundle text
+PATCH: bundle patched sites/assets/frappe/dist/flow/frappe.flow.chat.island.CrGAY3wX.js
+PATCH: live-update subscribe no longer blocks
+PATCH: live-update poll
+==> patch_flow: fiscal year + default
+name	year_start_date	year_end_date
+2026	2026-01-01	2026-12-31
+==> patch_flow: remove the old reload-based poll script
+==> patch_flow: live run errors in Arabic
+PATCH: error text patched
+==> patch_flow: realtime (socketio 9000 + proxy 8080)
+SOCKETIO_LOG Realtime service listening on: ws://0.0.0.0:9000 
+REALTIME=on PROXY=on SOCKET_VIA_PROXY=200 RELAY_FILE=yes NODE=/usr/local/bin/node WIRE=ok SOCKET_9000=200
+::notice::REALTIME=on RELAY_FILE=yes NODE=/usr/local/bin/node WIRE=ok SOCKET_9000=200
+==> patch_flow: realtime diagnostics
+RT_CFG sites/site1.local/site_config.json socketio_port=None redis_cache=None redis_queue=None
+RT_CFG sites/common_site_config.json socketio_port=9000 redis_cache=redis://127.0.0.1:13000 redis_queue=redis://127.0.0.1:11000
+==> patch_flow: flow server process probe
+==> patch_flow: agent instruction (no raw SQL)
+==> patch_flow: server-side item guard (no duplicates, code = name)
+PATCH: item guard registered v2
+==> patch_flow: kill stale flow server before restart
+==> patch_flow: restart flow server + cache
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+PATCH_DONE
+==> patch_flow: item naming = item_code (docname is the user's name)
+field	value
+item_naming_by	Item Code
+defkey	defvalue
+item_naming_by	Item Code
+flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+PATCH_DONE_NAMING
+==> patch_flow: restore test (embedded; runs when RESTORE_RUN changes)
+DIAG_BEFORE_RESTORE_BEGIN
+FLOW_DIAG Flow Tool=25 Flow Agent=1 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_BEFORE_RESTORE_END
+RT_BOOT start=12:32:08Z bench=/home/runner/frappe/frappe-bench site=site1.local
+RT_START items_before=85
+RT_BACKUP rc=0 secs=2 db=1.1M total=1.1M file=20261229_180209-site1_local-database.sql.gz
+RT_ITEM_NAME RT-20261229-123208 created="01010001"
+RT_AFTER_ITEM created="01010001"
+RT_RESTORE rc=0 secs=4
+RT_VERIFY items_after=85 post_backup_item_present=? agent_tools=6 groq_key=1 fiscal_years=1
+RT_RESULT ok
+RT_SUMMARY backup_secs=2 db=1.1M total=1.1M restore_secs=4 items_before=85 items_after=85 post_item=? tools=6 key=1 fy=1 backup_rc=0 restore_rc=0
+RT_END 12:32:25Z
+RT_BOOT start=12:32:08Z bench=/home/runner/frappe/frappe-bench site=site1.local
+RT_START items_before=85
+RT_BACKUP rc=0 secs=2 db=1.1M total=1.1M file=20261229_180209-site1_local-database.sql.gz
+RT_ITEM_NAME RT-20261229-123208 created="01010001"
+RT_AFTER_ITEM created="01010001"
+RT_RESTORE rc=0 secs=4
+RT_VERIFY items_after=85 post_backup_item_present=? agent_tools=6 groq_key=1 fiscal_years=1
+RT_RESULT ok
+RT_SUMMARY backup_secs=2 db=1.1M total=1.1M restore_secs=4 items_before=85 items_after=85 post_item=? tools=6 key=1 fy=1 backup_rc=0 restore_rc=0
+RT_END 12:32:25Z
+DIAG_AFTER_RESTORE_BEGIN
+FLOW_DIAG Flow Tool=25 Flow Agent=1 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_AFTER_RESTORE_END
+==> patch_flow: setup wizard is left to the user (no automatic company, no setup flags touched)
+==> patch_flow: default approval mode = Auto-approve (agent acts, no gate)
+PATCH: approval default -> Auto-approve
+==> patch_flow: seed demo items (only when the site has none)
+"ITEMS_SKIP have=85"
+==> patch_flow: sync flow builtins (system agent + imported tools)
+==> patch_flow: seed flow builtins + default agent if missing
+FLOW_SEED tools=25 agents=1
+==> patch_flow: default agent = Flow Fast (light) + seed it if missing
+PATCH: default agent = Flow Fast in apps/frappe/frappe/flow/api/api.py
+PATCH: api.py not found at env/lib/python3.12/site-packages/frappe/flow/api/api.py
+FLOW_FAST agent=1 tools=6
+==> patch_flow: Flow Fast accuracy rules (exact name, search first, ask)
+FLOW_FAST_RULES=293
+==> patch_flow: flow daemon log tail (read-only)
+FLOWLOG_END
+RT_STATUS marker=/home/runner/work/erpnext-15/erpnext-15/customizations/restore_test.on done=1
+RT_LOG_BEGIN
+RT_BOOT start=12:32:08Z bench=/home/runner/frappe/frappe-bench site=site1.local
+RT_START items_before=85
+RT_BACKUP rc=0 secs=2 db=1.1M total=1.1M file=20261229_180209-site1_local-database.sql.gz
+RT_ITEM_NAME RT-20261229-123208 created="01010001"
+RT_AFTER_ITEM created="01010001"
+RT_RESTORE rc=0 secs=4
+RT_VERIFY items_after=85 post_backup_item_present=? agent_tools=6 groq_key=1 fiscal_years=1
+RT_RESULT ok
+RT_SUMMARY backup_secs=2 db=1.1M total=1.1M restore_secs=4 items_before=85 items_after=85 post_item=? tools=6 key=1 fy=1 backup_rc=0 restore_rc=0
+RT_END 12:32:25Z
+RT_LOG_END
+==> patch_flow: site diag file (proves which bench/site the patch runs on)
+SITE=site1.local
+BENCH=/home/runner/frappe/frappe-bench
+HOST=ip-10-0-137-230
+DB=_0d5df79683a37bed
+ITEMS_DB=85
+CODES_DB=
+FLOWTOOLS=25
+AGENTTOOLS=12
+ITEMS_TOP=
+TUNNEL_PROC=down
+AT=12:32:34Z
+==> patch_flow: keep the cloudflare tunnel alive
+TUNNEL_NO_BINARY
+==> patch_flow: verify every block (fail the run on any regression)
+VERIFY_OK   retry=1
+VERIFY_OK   tools=6(>=6)
+VERIFY_OK   naming=Item Code
+VERIFY_OK   naming_eff=ItemCode
+VERIFY_OK   socket_via_proxy=200
+VERIFY_OK   flow_server=1
+VERIFY_OK   item_guard=1
+VERIFY_OK   before_naming=1
+VERIFY_OK   no_reload_poll=0
+VERIFY_OK   flow_tools=1
+VERIFY_OK   flow_agents=1
+VERIFY_OK   flow_fast_agent=1
+VERIFY_OK   flow_fast_tools=1
+VERIFY_OK   flow_fast_default=1
+VERIFY_SUMMARY retry=1 tools=6 naming=Item Code naming_eff=ItemCode flow_server=1 item_guard=1 before_naming=1 no_reload_poll=0 flow_tools=1 flow_agents=1 flow_fast_agent=1 flow_fast_tools=1 flow_fast_default=1
+PATCH_VERIFY ok
+RT_STATUS marker=/home/runner/work/erpnext-15/erpnext-15/customizations/restore_test.on done=1
+RT_LOG_BEGIN
+RT_BOOT start=12:32:08Z bench=/home/runner/frappe/frappe-bench site=site1.local
+RT_START items_before=85
+RT_BACKUP rc=0 secs=2 db=1.1M total=1.1M file=20261229_180209-site1_local-database.sql.gz
+RT_ITEM_NAME RT-20261229-123208 created="01010001"
+RT_AFTER_ITEM created="01010001"
+RT_RESTORE rc=0 secs=4
+RT_VERIFY items_after=85 post_backup_item_present=? agent_tools=6 groq_key=1 fiscal_years=1
+RT_RESULT ok
+RT_SUMMARY backup_secs=2 db=1.1M total=1.1M restore_secs=4 items_before=85 items_after=85 post_item=? tools=6 key=1 fy=1 backup_rc=0 restore_rc=0
+RT_END 12:32:25Z
+RT_LOG_END
+DIAG_TAIL_BEGIN
+FLOW_DIAG Flow Tool=0 Flow Agent=0 Flow Provider=0 Flow Model=0 last_errors=
+SEED=ok groq=Groq gpt-oss-120b chosen=Groq gpt-oss-120b
+FLOW_DIAG Flow Tool=25 Flow Agent=1 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=1 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+PATCH_RC=0
+SETUP_SINGLE=1
+PROBE is_setup_complete=
+PROBE companies=count(*) 1 
+PROBE syssettings=value 1 
+PROBE installed_apps=app_name	is_setup_complete	has_setup_wizard frappe	0	1 hrms	0	0 plex_theme	0	0 eo_theme	0	0 erpnext	0	1 restore_app	0	0 shipping_custody	0	0 accounting_extras	0	0 eo_bridge	0	0 eta_compliance	0	0 
+PROBE users=name Administrator Guest 
+apps/frappe/frappe/flow
+-rw-r--r-- 1 runner runner  7331 Dec 29 12:25 apps/frappe/frappe/public/images/flow.png
+-rw-r--r-- 1 runner runner 17648 Dec 29 12:25 apps/frappe/frappe/public/js/flow_launcher.bundle.js
+-rw-r--r-- 1 runner runner  5972 Dec 29 12:25 apps/frappe/frappe/public/js/flow_nav_button.js
+total 1468
+drwxr-xr-x 4 runner runner    4096 Dec 28 15:23 .
+drwxr-xr-x 6 runner runner    4096 Dec 29 12:25 ..
+drwxr-xr-x 2 runner runner    4096 Dec 28 15:23 assets
+drwxr-xr-x 2 runner runner    4096 Dec 28 15:23 chunks
+-rwxr-xr-x 1 runner runner 1142113 Dec 29 12:31 frappe.flow.chat.island.CrGAY3wX.js
+20
+BOOT_RC=0
+{"agents": [{"name": "frappe/Flow", "title": "Flow", "model": "Groq gpt-oss-120b"}, {"name": "Flow Fast", "title": "Flow Fast", "model": "Groq gpt-oss-120b"}], "default_agent": "Flow Fast", "models": [{"name": "Groq gpt-oss-120b", "title": "Groq gpt-oss-120b", "model_id": "groq/openai/gpt-oss-120b",
+HTTP_FLOW=301
+HTTP_LOGO=200
+HTTP_NAVJS=200
+HTTP_LAUNCHER=200
+{"name": "Website Settings", "owner": "Administrator", "creation": null, "modified": "2026-12-29 14:32:44.588249", "modified_by": "Administrator", "docstatus": 0, "idx": "0", "home_page": null, "title_prefix": null, "app_name": "Frappe", "disable_signup": 1, "show_footer_on_login": 0, "app_logo": null, "website_theme": "Standard", "website_theme_image_link": null, "banner_image": null, "splash_image": null, "brand_html": null, "favicon": null, "hide_login": 0, "navbar_search": 0, "show_language_picker": 0, "navbar_template": null, "navbar_template_values": null, "call_to_action": null, "call_to_action_url": null, "banner_html": null, "copyright": null, "footer_logo": null, "hide_footer_signup": 0, "address": null, "footer_powered": null, "footer_template": null, "footer_template_values": null, "enable_view_tracking": 0, "enable_google_indexing": 0, "indexing_refresh_token": null, "indexing_refresh_token_secret": null, "indexing_authorization_code": null, "google_analytics_id": null, "google_analytics_anonymize_ip": 1, "auto_account_deletion": 72, "show_account_deletion_link": 0, "subdomain": null, "head_html": null, "robots_txt": null, "doctype": "Website Settings", "route_redirects": [], "footer_items": [], "top_bar_items": []}
+SIGNUP_DISABLED
+=== LANG BEFORE ===
+LANG_SETTING="ar"
+SITE_CONF_LANG="ar"
+USER_LANGS=name	ifnull(language,'NULL') Administrator	ar Guest	ar 
+MO_COUNT=176
+MO_AR=sites/assets/locale/ar/LC_MESSAGES/hrms.mo,sites/assets/locale/ar/LC_MESSAGES/frappe.mo,sites/assets/locale/ar/LC_MESSAGES/erpnext.mo,sites/assets/locale/ar/LC_MESSAGES/eo_bridge.mo,
+TR_RC=0 TR_SIZE=3254400
+{'Recruitment': 'التوظيف', 'Employee Lifecycle': 'دورة حياة الموظف', 'Job Opening': 'وظيفة شاغرة', 'Sales Invoice': 'فاتورة مبيعات', 'Item': 'السلعة'}
+TR_TOTAL 17649
+=== APPLY AR ===
+MO file already up to date at /home/runner/frappe/frappe-bench/sites/assets/locale/ar/LC_MESSAGES/frappe.mo
+MO file already up to date at /home/runner/frappe/frappe-bench/sites/assets/locale/ar/LC_MESSAGES/erpnext.mo
+MO file already up to date at /home/runner/frappe/frappe-bench/sites/assets/locale/ar/LC_MESSAGES/hrms.mo
+MO file already up to date at /home/runner/frappe/frappe-bench/sites/assets/locale/ar/LC_MESSAGES/eo_bridge.mo
+COMPILE_DONE
+MO_AR_AFTER=sites/assets/locale/ar/LC_MESSAGES/hrms.mo,sites/assets/locale/ar/LC_MESSAGES/frappe.mo,sites/assets/locale/ar/LC_MESSAGES/erpnext.mo,sites/assets/locale/ar/LC_MESSAGES/eo_bridge.mo,
+=== LANG AFTER ===
+LANG_SETTING_AFTER="ar"
+USER_LANGS_AFTER=name	ifnull(language,'NULL') Administrator	ar Guest	ar 
+TR_RC=0 TR_SIZE=3254400
+{'Recruitment': 'التوظيف', 'Employee Lifecycle': 'دورة حياة الموظف', 'Job Opening': 'وظيفة شاغرة', 'Sales Invoice': 'فاتورة مبيعات', 'Item': 'السلعة'}
+TR_TOTAL 17649
+HTTP_APP=301
+=== WORKSPACES ===
+WS_EO=name	module	is_hidden	public إيزي أوردرز	EO Bridge	0	1 
+WS_NAMED=name	is_hidden Home	0 Integrations	0 Tools	0 
+WS_LINKS_EO=6
+WS_DATA_LINKS_START
+label	link_type	link_to
+استيراد النسخة الاحتياطية	Page	restore_backups
+1
+WS_DATA_LINKS_END
+USERLANG_AR=2
+WS_LIST=name	is_hidden	public Accounting	0	1 Assets	0	1 Build	0	1 Buying	0	1 CRM	0	1 Employee Lifecycle	0	1 ERPNext Integrations	0	1 ERPNext Settings	0	1 Expense Claims	0	1 Financial Reports	0	1 Flow	0	1 Home	0	1 HR	0	1 Integrations	0	1 Leaves	0	1 Manufacturing	0	1 Payables	0	1 Payroll	0	1 Performance	0	1 Projects	0	1 Quality	0	1 Receivables	0	1 Recruitment	0	1 Salary Payout	0	1 Selling	0	1 Shift & Attendance	0	1 Shipping Custody	0	1 Stock	0	1 Support	0	1 Tax & Benefits	0	1 Tools	0	1 Users	0	1 Website	0	1 Welcome Workspace	0	1 إيزي أوردرز	0	1 النسخ الاحتياطية	1	0 
+=== SERVICES ===
+SVC_erpnext-socketio=inactive 
+Dec 29 12:28:21 ip-10-0-137-230 systemd[1]: Started erpnext-socketio.service - ERPNext realtime (socket.io).
+Dec 29 12:28:22 ip-10-0-137-230 bash[15149]: Realtime service listening on: ws://0.0.0.0:9000
+Dec 29 12:31:07 ip-10-0-137-230 systemd[1]: Stopping erpnext-socketio.service - ERPNext realtime (socket.io)...
+Dec 29 12:31:07 ip-10-0-137-230 systemd[1]: erpnext-socketio.service: Deactivated successfully.
+Dec 29 12:31:07 ip-10-0-137-230 systemd[1]: Stopped erpnext-socketio.service - ERPNext realtime (socket.io).
+Dec 29 12:31:07 ip-10-0-137-230 systemd[1]: Started erpnext-socketio.service - ERPNext realtime (socket.io).
+Dec 29 12:31:07 ip-10-0-137-230 bash[17834]: Realtime service listening on: ws://0.0.0.0:9000
+Dec 29 12:31:46 ip-10-0-137-230 systemd[1]: Stopping erpnext-socketio.service - ERPNext realtime (socket.io)...
+Dec 29 12:31:46 ip-10-0-137-230 systemd[1]: erpnext-socketio.service: Deactivated successfully.
+Dec 29 12:31:46 ip-10-0-137-230 systemd[1]: Stopped erpnext-socketio.service - ERPNext realtime (socket.io).
+SVC_erpnext-flow-server=active 
+Dec 29 12:28:21 ip-10-0-137-230 systemd[1]: Started erpnext-flow-server.service - ERPNext Flow AI server.
+Dec 29 12:28:22 ip-10-0-137-230 bash[15191]: already running; `bench flow-server restart` loads new extensions
+Dec 29 12:28:22 ip-10-0-137-230 bash[15191]: flow server running on /home/runner/frappe/frappe-bench/flow-server/flow.sock · sites: site1.local
+Dec 29 12:31:07 ip-10-0-137-230 systemd[1]: Stopping erpnext-flow-server.service - ERPNext Flow AI server...
+Dec 29 12:31:07 ip-10-0-137-230 systemd[1]: erpnext-flow-server.service: Deactivated successfully.
+Dec 29 12:31:07 ip-10-0-137-230 systemd[1]: Stopped erpnext-flow-server.service - ERPNext Flow AI server.
+Dec 29 12:31:07 ip-10-0-137-230 systemd[1]: erpnext-flow-server.service: Consumed 2.861s CPU time, 45.1M memory peak, 0B memory swap peak.
+Dec 29 12:31:07 ip-10-0-137-230 systemd[1]: Started erpnext-flow-server.service - ERPNext Flow AI server.
+=== APPS.TXT ===
+frappe
+eta_compliance
+shipping_custody
+hrms
+plex_theme
+eo_bridge
+eo_theme
+erpnext
+restore_app
+accounting_extrasAPPS_DIR=accounting_extras eo_bridge eo_theme erpnext eta_compliance frappe hrms plex_theme restore_app shipping_custody 
+INSTALLED_APPS= frappe            15.132.1 version-15 erpnext           15.129.5 version-15 eo_bridge         0.1.0    UNVERSIONED accounting_extras 0.1.0    UNVERSIONED shipping_custody  0.1.0    UNVERSIONED eta_compliance    0.1.0    UNVERSIONED hrms              15.64.14 HEAD restore_app       0.0.1    UNVERSIONED eo_theme          0.0.1    UNVERSIONED plex_theme        0.0.1    UNVERSIONED  
+=== ERRORS ===
+ERRLIST_START
+ERRLIST_END
+--------------
+update `tabInstalled Application` set is_setup_complete=1 where app_name in ('frappe','erpnext')
+--------------
+
+ERROR 1175 (HY000) at line 1: You are using safe update mode and you tried to update a table without a WHERE that uses a KEY column
+app_name	is_setup_complete
+frappe	0
+erpnext	0
+DESK_READY=1
+CF_DOWNLOAD=ok
+TUNNEL_PORT=8080
+TUNNEL=<tunnel>
+TUNNEL_HOST=health-installed-likewise-acres.trycloudflare.com
+TUNNEL_END_UTC=2026-12-29T17:33:26Z
+=== RELOAD 12:35 5a8d94d40250591bb78f46d26b025e4d3ed171c6
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+RT_END 12:32:25Z
+RT_LOG_END
+DIAG_TAIL_BEGIN
+FLOW_DIAG Flow Tool=0 Flow Agent=0 Flow Provider=0 Flow Model=0 last_errors=
+SEED=ok groq=Groq gpt-oss-120b chosen=Groq gpt-oss-120b
+FLOW_DIAG Flow Tool=25 Flow Agent=1 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=1 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 12:43 bc3babbd3444400c8870274e379032b865c74498
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=ok groq=Groq gpt-oss-120b chosen=Groq gpt-oss-120b
+FLOW_DIAG Flow Tool=25 Flow Agent=1 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=1 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 12:47 1cb6c777772385a10d139289fe78cb83a50c0da8
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 12:53 ef7daa1762577fdb4e6fe2d849973b8ae8bb872f
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 12:56 c9319ca127086c375c0eb80fb7c6c1095426f3f8
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 13:00 4c6405b646c842868a67e747810c2f3990218c3b
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 13:06 5354d30dbf47fc65d4b2c982434571fcfea8c742
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 13:16 d8cdb493151227b0f674793e001e2daaf535a9de
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 13:20 e05dab2fe54e89720ed05e44329e1755f229608e
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 13:24 e3a5189426300fa578ecda8c744ad24cc8e07992
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 13:43 f342e5653d01f26fab0f488ef9df241ae614690d
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 13:59 b05f76852db99e45284e455c448e2860abf4ff0e
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 14:33 44f529067855acb171f1ddbcce2e4100c91b10f7
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 14:45 232ede16ce376056a4f5d70518d7826cafe6ba9e
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 14:55 194695473056cfcb3c57796c46d4773b830086db
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 15:01 6177afb44a8b02e24660bcb5a4eb41d997d6af25
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 15:11 1d686e5935c98fd904ff23b9903ea5800020bdf2
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 15:21 e987c5adc4fa657749d25d97efe37b6213792a72
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 15:28 e2da3c5845da678bbae5dbcdb8267753efde8ce8
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 15:34 cb92d988e98bbced9532b91ca4eda3083993df1f
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 15:56 f2f695c6d4f1e1b7d0ad38b7bb2af2d992ec766f
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 16:08 ac1d977ac45f90f32cbd4ed99bdae9188ebde25d
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 16:14 72ac1610229118d3dc955502420741d74f6633c9
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 16:18 0b09784014b913a52bc59be3e159736019b1b928
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 16:24 955ff558245d56e08a78b8046cbfc674095e4575
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 16:35 a6e0c39c2de79b90977e806f274b91c894a4049e
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END
+=== RELOAD 16:47 7bd6321ac859ba1ebf9f930af66a4855e2cd32e5
+FLOW_SEED tools=25 agents=2
+RELOAD_RC=0
+FLOWLS=daemon.pid,flow.sock,
+FLOWLOG=
+
+==> ملخص الاختبارات (آخر سطور التشغيل)
+SUMMARY_CYCLES=
+SUMMARY_END
+PATCH_RC=0
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+SEED=no key in env
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+FLOW_DIAG Flow Tool=25 Flow Agent=2 Flow Provider=1 Flow Model=1 last_errors=
+DIAG_TAIL_END

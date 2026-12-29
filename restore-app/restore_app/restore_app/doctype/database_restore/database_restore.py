@@ -25,6 +25,8 @@ def _free_name():
     return "DR-%04d" % n
 
 
+_expected_tables = 0
+
 RESTORE_DISABLED_MSG = (
     "الاسترجاع من الواجهة متوقف على السايت ده (disable_database_restore_ui) — "
     "استخدم bench restore من السيرفر."
@@ -182,6 +184,33 @@ def _sql_head(path, limit=2 * 1024 * 1024):
         return f.read(limit).decode("utf-8", "replace")
 
 
+REQUIRED_TABLES = ("tabDocType", "tabSingles", "tabUser", "tabCompany", "tabWeb Form")
+MIN_TABLES = 300
+
+
+def _dump_tables(path):
+    """بيعدّ جداول الـdump (CREATE TABLE) ويشوف الجداول الأساسية موجودة ولا لأ.
+    بيرجع (عدد الجداول، مجموعة أسماء الجداول) أو (None, None) لو الملف مش مقروء."""
+    import re
+
+    names = set()
+    pattern = re.compile(rb"CREATE TABLE `([^`]+)`")
+    try:
+        with gzip.open(path, "rb") as f:
+            tail = b""
+            while True:
+                chunk = f.read(4 * 1024 * 1024)
+                if not chunk:
+                    break
+                data = tail + chunk
+                for match in pattern.finditer(data):
+                    names.add(match.group(1).decode("utf-8", "replace"))
+                tail = data[-200:]
+        return len(names), names
+    except Exception:
+        return None, None
+
+
 def _validate_inputs(db_file, pub_file, priv_file):
     """بيرجع سبب الرفض (نص) لو الملف مش صالح، أو None لو كله تمام.
     بيتنادى قبل أي لمس للسايت — مفيش نسخة أمان ولا استرجاع قبل كده."""
@@ -196,6 +225,16 @@ def _validate_inputs(db_file, pub_file, priv_file):
         return "محتوى الملف مش SQL dump (مفيش CREATE TABLE ولا INSERT INTO)."
     if "tabdoctype" not in low and "tabitem" not in low and "tabsingles" not in low:
         return "الملف مش نسخة ERPNext (مفيش أي جدول من جداول ERPNext زي tabItem أو tabDocType)."
+    count, names = _dump_tables(db_file)
+    if count is not None:
+        missing = [t for t in REQUIRED_TABLES if t not in names]
+        if missing:
+            return "الملف ناقص — مش نسخة كاملة (جداول ناقصة: %s)." % "، ".join(missing)
+        if count < MIN_TABLES:
+            return "الملف ناقص — مش نسخة كاملة (فيه %s جدول بس، والحد الأدنى %s)." % (
+                count,
+                MIN_TABLES,
+            )
     for label, path in (("ملف المرفقات العامة", pub_file), ("ملف المرفقات الخاصة", priv_file)):
         if not path:
             continue
@@ -406,6 +445,16 @@ def _verify_restored_db():
         ("tabCompany", "الشركات", 1),
         ("tabSingles", "إعدادات النظام", 1),
     )
+    try:
+        expected = _expected_tables
+    except NameError:
+        expected = 0
+    if expected and tables < int(expected * 0.95):
+        ok = False
+        lines.append(
+            "القاعدة المسترجعة فيها %s جدول، والمتوقع ~%s من الملف — الاستيراد ناقص."
+            % (tables, expected)
+        )
     for table, label, minimum in checks:
         try:
             count = frappe.db.sql("select count(*) from `%s`" % table)[0][0]
@@ -554,6 +603,15 @@ def run_restore(docname):
         _reconnect()
         if code != 0:
             raise RuntimeError("الاسترجاع رجع كود %s" % code)
+
+        global _expected_tables
+        _expected_tables = 0
+        try:
+            _count, _names = _dump_tables(db_file)
+            _expected_tables = _count or 0
+            log.append("جداول الملف: %s" % _expected_tables)
+        except Exception:
+            pass
 
         log.append("\n== تحقق من القاعدة المسترجعة ==")
         verified, detail = _verify_restored_db()

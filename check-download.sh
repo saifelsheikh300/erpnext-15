@@ -95,7 +95,7 @@ echo "== ٤) تشغيل خدمة الموقع (لو مش شغالة) =="
 STARTED=0
 if ! curl -sf -o /dev/null -m 5 "http://127.0.0.1:$PORT/api/method/ping"; then
     say "مفيش خدمة على البورت $PORT — بشغّلها مؤقتًا"
-    nohup "$BENCH_BIN" serve --port "$PORT" > "$TMP/serve.log" 2>&1 &
+    nohup "$BENCH_BIN" --site "$SITE" serve --port "$PORT" > "$TMP/serve.log" 2>&1 &
     STARTED=1
     for i in $(seq 1 40); do
         curl -sf -o /dev/null -m 5 "http://127.0.0.1:$PORT/api/method/ping" && break

@@ -142,11 +142,14 @@ def install_item_codes(repo_dir=None):
     # repo_dir اختياري بس لو عايز ملف ترتيب مخصص من الريبو.
     repo = repo_dir or os.environ.get("CUSTOMIZATIONS_DIR") or ""
     enabled = enable_server_scripts()
+    # الحقول الأول: groups() بيقرا custom_item_group_code من الداتابيز،
+    # فلو الحقل لسه مش موجود (سايت جديد) الاستعلام بيفشل.
+    fields_created = fields()
     override = load_group_codes(repo) if repo and os.path.isdir(repo) else {}
     gres = groups(override)
     out = {
         "server_scripts": enabled,
-        "fields_created": fields(),
+        "fields_created": fields_created,
         "scripts_upserted": scripts(repo),
         "groups": gres,
         "group_order": gres.get("applied_order", []),
@@ -235,10 +238,19 @@ OLD_EXTRA_WORKSPACES = ("Cheques", "Equity")
 
 def fields():
     n = 0
+    doctypes = []
     for f in FIELDS:
+        if f["dt"] not in doctypes:
+            doctypes.append(f["dt"])
         if frappe.db.exists("Custom Field", f["dt"] + "-" + f["fieldname"]):
             continue
         d = frappe.new_doc("Custom Field"); d.update(f); d.insert(ignore_permissions=True); n += 1
+    # ضمان إن العمود موجود في الداتابيز فعلًا (مش بس الـCustom Field) قبل أي SELECT عليه.
+    frappe.db.commit()
+    for dt in doctypes:
+        frappe.clear_cache(doctype=dt)
+        frappe.db.updatedb(dt)
+    frappe.db.commit()
     return n
 
 

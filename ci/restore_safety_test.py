@@ -187,6 +187,67 @@ def main():
     backup = backups[-1]
     print("backup =", os.path.basename(backup), os.path.getsize(backup), "bytes")
 
+    # ---------- ٠) استرجاع اتقطع في النص: لازم يرجع لوحده ----------
+    print("\n== ٠) استرجاع اتقطع في النص ==")
+    from restore_app.restore_app.doctype.database_restore.database_restore import (
+        _kill_temp_connections,
+        recover_if_stuck,
+    )
+
+    good_conf = read_conf()
+    good_db = good_conf.get("db_name")
+    zombie_db = "site1_local_rst_zombie"
+    root_pw = "root"
+    try:
+        with open(os.path.join(BENCH, "sites", "common_site_config.json")) as f:
+            root_pw = (json.load(f) or {}).get("root_password") or "root"
+    except Exception:
+        pass
+
+    import pymysql
+
+    root_conn = pymysql.connect(host="127.0.0.1", user="root", password=root_pw, autocommit=True)
+    with root_conn.cursor() as cur:
+        cur.execute("CREATE DATABASE IF NOT EXISTS `%s`" % zombie_db)
+    zombie = pymysql.connect(host="127.0.0.1", user="root", password=root_pw, database=zombie_db)
+    with zombie.cursor() as cur:
+        cur.execute("select 1")
+
+    # نعمل كأن الاسترجاع اتقطع: site_config على قاعدة مؤقتة + علامة .pre-restore
+    with open(CONF_PATH + ".pre-restore", "w") as f:
+        json.dump(good_conf, f)
+    bad_conf = dict(good_conf)
+    bad_conf["db_name"] = "site1_local_rst_killed"
+    with open(CONF_PATH, "w") as f:
+        json.dump(bad_conf, f)
+
+    try:
+        frappe.destroy()
+    except Exception:
+        pass
+    frappe.init(site=SITE, sites_path=os.path.join(BENCH, "sites"))  # من غير connect
+
+    recovered = recover_if_stuck()
+    check(recovered, "الاسترجاع اللي اتقطع اترجّع لوحده", recovered)
+    check(read_conf().get("db_name") == good_db, "db_name رجع للأصلي", read_conf().get("db_name"))
+    check(not os.path.exists(CONF_PATH + ".pre-restore"), "علامة .pre-restore اتشالت")
+
+    killed = _kill_temp_connections(root_pw)
+    print("  اتصالات مؤقتة اتقفلت:", killed)
+    try:
+        zombie.ping()
+        still_open = True
+    except Exception:
+        still_open = False
+    check(not still_open, "الاتصالات السايبة على القاعدة المؤقتة اتقفلت")
+    try:
+        with root_conn.cursor() as cur:
+            cur.execute("DROP DATABASE IF EXISTS `%s`" % zombie_db)
+        root_conn.close()
+    except Exception:
+        pass
+    reinit()
+
     # ---------- أ) استرجاع ناجح ----------
     print("\n== أ) استرجاع ناجح ==")
     status, elapsed = run_one(backup)

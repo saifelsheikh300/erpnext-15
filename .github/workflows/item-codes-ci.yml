@@ -75,7 +75,8 @@ jobs:
           import os
           import frappe
           _sites = __import__("os").path.abspath("sites")
-          frappe.init(site="site1.local", sites_path=_sites)
+          __import__("os").makedirs(__import__("os").path.join(_sites, "site1.local", "logs"), exist_ok=True)
+          frappe.init(site="site1.local", sites_path=_sites, init_db=False)
           frappe.local.sites_path = _sites
           frappe.local.site_path = __import__("os").path.join(_sites, "site1.local")
           frappe.connect()
@@ -136,7 +137,8 @@ jobs:
           import os
           import frappe
           _sites = __import__("os").path.abspath("sites")
-          frappe.init(site="site1.local", sites_path=_sites)
+          __import__("os").makedirs(__import__("os").path.join(_sites, "site1.local", "logs"), exist_ok=True)
+          frappe.init(site="site1.local", sites_path=_sites, init_db=False)
           frappe.local.sites_path = _sites
           frappe.local.site_path = __import__("os").path.join(_sites, "site1.local")
           frappe.connect()
@@ -177,7 +179,8 @@ jobs:
           import os
           import frappe
           _sites = __import__("os").path.abspath("sites")
-          frappe.init(site="site1.local", sites_path=_sites)
+          __import__("os").makedirs(__import__("os").path.join(_sites, "site1.local", "logs"), exist_ok=True)
+          frappe.init(site="site1.local", sites_path=_sites, init_db=False)
           frappe.local.sites_path = _sites
           frappe.local.site_path = __import__("os").path.join(_sites, "site1.local")
           frappe.connect()
@@ -213,7 +216,8 @@ jobs:
           import os
           import frappe
           _sites = __import__("os").path.abspath("sites")
-          frappe.init(site="site1.local", sites_path=_sites)
+          __import__("os").makedirs(__import__("os").path.join(_sites, "site1.local", "logs"), exist_ok=True)
+          frappe.init(site="site1.local", sites_path=_sites, init_db=False)
           frappe.local.sites_path = _sites
           frappe.local.site_path = __import__("os").path.join(_sites, "site1.local")
           frappe.connect()

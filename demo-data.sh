@@ -27,6 +27,8 @@ import frappe
 from frappe.utils import add_days, nowdate
 
 COMPANY = "شركة النور للملابس (تجريبية)"
+SELLING_PL = "بيع تجريبي"
+BUYING_PL = "شراء تجريبي"
 ABBR = "NOOR"
 CURRENCY = "EGP"
 
@@ -182,6 +184,43 @@ def ensure_parties(company):
     log("عملاء جدد: %d — موردين جدد: %d" % (made_c, made_s))
 
 
+def ensure_fiscal_year():
+    today = nowdate()
+    if frappe.db.exists("Fiscal Year", {"year_start_date": ["<=", today], "year_end_date": [">=", today]}):
+        return
+    y = int(today[:4])
+    try:
+        frappe.get_doc({
+            "doctype": "Fiscal Year",
+            "year": str(y),
+            "year_start_date": "%d-01-01" % y,
+            "year_end_date": "%d-12-31" % y,
+        }).insert(ignore_permissions=True)
+        frappe.db.commit()
+        log("سنة مالية اتعملت: %d" % y)
+    except Exception as e:
+        log("سنة مالية فشلت: %s" % e)
+
+
+def ensure_price_list(name, buying=0):
+    if frappe.db.exists("Price List", name):
+        return name
+    try:
+        frappe.get_doc({
+            "doctype": "Price List",
+            "price_list_name": name,
+            "currency": CURRENCY,
+            "buying": buying,
+            "selling": 0 if buying else 1,
+            "enabled": 1,
+        }).insert(ignore_permissions=True)
+        frappe.db.commit()
+        log("قائمة أسعار اتعملت: %s" % name)
+    except Exception as e:
+        log("قائمة أسعار فشلت %s: %s" % (name, e))
+    return name
+
+
 def ensure_warehouse():
     name = "Stores - " + ABBR
     if frappe.db.exists("Warehouse", name):
@@ -202,6 +241,9 @@ def ensure_invoices(company, items):
     if not items:
         log("مفيش أصناف — الفواتير هتتخطى")
         return 0, 0
+    ensure_fiscal_year()
+    ensure_price_list(SELLING_PL, 0)
+    ensure_price_list(BUYING_PL, 1)
     customers = [c["name"] for c in frappe.get_all("Customer", fields=["name"], limit=10)]
     suppliers = [s["name"] for s in frappe.get_all("Supplier", fields=["name"], limit=5)]
     warehouse = ensure_warehouse()
@@ -216,6 +258,9 @@ def ensure_invoices(company, items):
             "customer": customers[i % len(customers)],
             "currency": CURRENCY,
             "conversion_rate": 1,
+            "selling_price_list": SELLING_PL,
+            "price_list_currency": CURRENCY,
+            "plc_conversion_rate": 1,
             "posting_date": add_days(nowdate(), -i),
             "set_posting_time": 1,
             "update_stock": 1,
@@ -241,6 +286,9 @@ def ensure_invoices(company, items):
             "supplier": suppliers[i % len(suppliers)],
             "currency": CURRENCY,
             "conversion_rate": 1,
+            "buying_price_list": BUYING_PL,
+            "price_list_currency": CURRENCY,
+            "plc_conversion_rate": 1,
             "posting_date": add_days(nowdate(), -10 - i),
             "set_posting_time": 1,
             "update_stock": 1,
@@ -336,7 +384,7 @@ fi
 cp "$PY" "$TARGET"
 export DEMO_MODE="$MODE"
 export DEMO_AUTORUN=1
-echo "DEMO_SCRIPT=envpython-v9"
+echo "DEMO_SCRIPT=envpython-v10"
 # مجلدات اللوج بتاعة frappe لازم تكون موجودة قبل أي اتصال بالداتابيز:
 # bench logs في <parent>/logs، ولوج السايت في sites/<site>/logs — bench بيعملها، env/bin/python لأ.
 mkdir -p "$BENCH_DIR/logs" "$(dirname "$BENCH_DIR")/logs" "$BENCH_DIR/sites/$SITE/logs" "$BENCH_DIR/$SITE/logs" 2>/dev/null || true

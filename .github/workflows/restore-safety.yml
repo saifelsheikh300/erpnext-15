@@ -130,6 +130,15 @@ jobs:
           bench --site site1.local migrate
           bench --site site1.local execute frappe.db.count --args '["DocType"]'
 
+      - name: ٦-ب) نزّل نسخة قديمة حقيقية (الديمو) للاختبار
+        run: |
+          set -e
+          cd "$HOME/frappe/frappe-bench"
+          D=sites/site1.local/private/backups
+          curl -fsSL -o "$D/old-demo-database.sql.gz" \
+            "https://github.com/saifelsheikh300/erpnext-15/releases/download/demo-backup/20261229_092637-site1_local-database.sql.gz"
+          ls -l "$D/old-demo-database.sql.gz"
+
       - name: ٧) نسخة احتياطية بالملفات (الملف الحقيقي للاختبار)
         run: |
           set -e

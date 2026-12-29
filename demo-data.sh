@@ -260,6 +260,7 @@ def ensure_stock(items):
         doc = frappe.get_doc({
             "doctype": "Stock Entry",
             "stock_entry_type": "Material Receipt",
+            "purpose": "Material Receipt",
             "company": COMPANY,
             "remarks": "DEMO-OPENING",
             "items": [{"item_code": it, "qty": 100, "t_warehouse": wh, "basic_rate": 100} for it in items],
@@ -421,7 +422,7 @@ fi
 cp "$PY" "$TARGET"
 export DEMO_MODE="$MODE"
 export DEMO_AUTORUN=1
-echo "DEMO_SCRIPT=envpython-v12"
+echo "DEMO_SCRIPT=envpython-v13"
 # مجلدات اللوج بتاعة frappe لازم تكون موجودة قبل أي اتصال بالداتابيز:
 # bench logs في <parent>/logs، ولوج السايت في sites/<site>/logs — bench بيعملها، env/bin/python لأ.
 mkdir -p "$BENCH_DIR/logs" "$(dirname "$BENCH_DIR")/logs" "$BENCH_DIR/sites/$SITE/logs" "$BENCH_DIR/$SITE/logs" 2>/dev/null || true

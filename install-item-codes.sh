@@ -187,7 +187,9 @@ def main():
     # بننشئ مجلدات اللوج في كل الأماكن اللي frappe ممكن يحسبها، لأن frappe بيفتح
     # لوج الداتابيز أول ما يتصل ويفشل لو المجلد مش موجود (زي بيئات CI).
     for d in (os.path.join(SITES, SITE, "logs"), os.path.join(SITES, "logs"),
-              os.path.join(os.getcwd(), SITE, "logs"), os.path.join(os.getcwd(), "logs")):
+              os.path.join(os.getcwd(), SITE, "logs"), os.path.join(os.getcwd(), "logs"),
+              os.path.join(os.path.dirname(os.getcwd()), "logs"),
+              os.path.expanduser("~/frappe/logs"), os.path.expanduser("~/frappe/frappe-bench/logs")):
         try:
             os.makedirs(d, exist_ok=True)
         except Exception:

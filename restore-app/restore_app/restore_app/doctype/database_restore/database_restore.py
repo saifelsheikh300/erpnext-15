@@ -275,6 +275,24 @@ def _dump_tables(path):
         return None, None
 
 
+def _dump_has_rows(path, table):
+    """هل الجدول ده فيه بيانات فعلًا جوه الـdump؟"""
+    needle = ("INSERT INTO `%s`" % table).encode()
+    try:
+        with gzip.open(path, "rb") as f:
+            tail = b""
+            while True:
+                chunk = f.read(4 * 1024 * 1024)
+                if not chunk:
+                    break
+                if needle in tail + chunk:
+                    return True
+                tail = chunk[-200:]
+        return False
+    except Exception:
+        return False
+
+
 def _validate_inputs(db_file, pub_file, priv_file):
     """بيرجع سبب الرفض (نص) لو الملف مش صالح، أو None لو كله تمام.
     بيتنادى قبل أي لمس للسايت — مفيش نسخة أمان ولا استرجاع قبل كده."""
@@ -332,6 +350,21 @@ def _last_backup_file(bench_path, site):
         return None
     files.sort(key=os.path.getmtime)
     return files[-1]
+
+
+def _hard_reinit(site, sites_path):
+    """بعد الاسترجاع: db_name وباسورد الداتابيز بيتغيّروا على القرص، فلازم نقرا
+    site_config من جديد. من غير كده التحقق كان بيقرا القاعدة القديمة ويقول ناقص."""
+    try:
+        frappe.destroy()
+    except Exception:
+        pass
+    try:
+        frappe.init(site=site, sites_path=sites_path)
+        frappe.connect()
+        return True
+    except Exception:
+        return False
 
 
 def _reconnect():
@@ -494,8 +527,14 @@ def _temp_db_name(site):
     return "%s_rst_%s" % (base, digest)
 
 
-def _verify_restored_db():
+def _verify_restored_db(db_name=None):
     """يتأكد إن القاعدة اللي اترجعت فيها الجداول والبيانات الأساسية قبل التبديل."""
+    try:
+        current = frappe.db.sql("select database()")[0][0]
+        if db_name and current != db_name:
+            return False, "الاتصال على قاعدة غلط: %s بدل %s" % (current, db_name)
+    except Exception as exc:
+        return False, "مش قادر أعرف القاعدة الحالية: %s" % exc
     try:
         tables = frappe.db.sql(
             "select count(*) from information_schema.tables where table_schema = database()"
@@ -506,11 +545,13 @@ def _verify_restored_db():
         return False, "القاعدة المسترجعة فيها 0 جدول."
     lines = ["عدد الجداول: %s" % tables]
     ok = True
-    checks = (
+    checks = [
         ("tabUser", "المستخدمين", 1),
-        ("tabCompany", "الشركات", 1),
         ("tabSingles", "إعدادات النظام", 1),
-    )
+    ]
+    if _expect_companies:
+        # الشركات مطلوبة بس لو النسخة نفسها فيها شركات
+        checks.append(("tabCompany", "الشركات", 1))
     try:
         expected = _expected_tables
     except NameError:
@@ -531,6 +572,10 @@ def _verify_restored_db():
             lines.append("%s: الجدول مش موجود" % label)
             ok = False
     return ok, "\n".join(lines)
+
+
+_expected_tables = 0
+_expect_companies = 0
 
 
 def _root_conn(root_pw):
@@ -611,6 +656,7 @@ def run_restore(docname):
 
     bench_path = frappe.utils.get_bench_path()
     site = frappe.local.site
+    sites_path = frappe.local.sites_path
     site_config_path = os.path.join(frappe.utils.get_site_path(), "site_config.json")
     bench = _bench(bench_path)
     root_pw, root_src = _detect_root_password(bench_path)
@@ -712,21 +758,24 @@ def run_restore(docname):
         log.append("$ " + " ".join([bench] + args))
         code, out = _restore(bench, bench_path, args, root_pw)
         add(out)
-        _reconnect()
+        # الاسترجاع بيعيد كتابة site_config (اسم القاعدة وباسوردها) — نقراه من جديد
+        _hard_reinit(site, sites_path)
         if code != 0:
             raise RuntimeError("الاسترجاع رجع كود %s" % code)
 
-        global _expected_tables
+        global _expected_tables, _expect_companies
         _expected_tables = 0
+        _expect_companies = 0
         try:
             _count, _names = _dump_tables(db_file)
             _expected_tables = _count or 0
+            _expect_companies = 1 if _dump_has_rows(db_file, "tabCompany") else 0
             log.append("جداول الملف: %s" % _expected_tables)
         except Exception:
             pass
 
         log.append("\n== تحقق من القاعدة المسترجعة ==")
-        verified, detail = _verify_restored_db()
+        verified, detail = _verify_restored_db(temp_db)
         add(detail)
         if not verified:
             raise RuntimeError("التحقق فشل — القاعدة المسترجعة ناقصة، مش بنبدّل.")
@@ -794,7 +843,7 @@ def run_restore(docname):
         try:
             _write_site_config(site_config_path, original_conf, original_db)
             frappe.conf.db_name = original_db
-            _reconnect()
+            _hard_reinit(site, sites_path)
             _run([bench, "--site", site, "clear-cache"], bench_path, check=False)
             log.append("site_config رجع زي ما كان: db_name = %s" % original_db)
         except Exception:

@@ -88,7 +88,9 @@ app_license = "mit"
 # بعد كل migrate: تسمية الـWorkspaces الجاهزة بالعربي (الموارد البشرية، الرواتب...)
 # وضم الشيكات وتوزيع الأرباح جوه بند «المحاسبة».
 after_migrate = [
-    "plex_theme.setup.apply_workspaces",
+    # الشكل كامل (الورشسبيسات، الترجمة، اللغة، اللوجو) + التكويد الهرمي — بعد كل migrate
+    # أو استرجاع داتابيز، من غير أي خطوة يدوية.
+    "plex_theme.setup.after_migrate",
     "plex_theme.guide.refresh",
     "plex_theme.guide.refresh_backup",
 ]

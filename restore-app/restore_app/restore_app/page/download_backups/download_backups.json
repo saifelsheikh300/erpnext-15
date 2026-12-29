@@ -1,0 +1,11 @@
+{
+ "content": null,
+ "doctype": "Page",
+ "module": "Restore App",
+ "name": "download_backups",
+ "page_name": "download_backups",
+ "roles": [],
+ "standard": "Yes",
+ "system_page": 0,
+ "title": "تحميل النسخ"
+}

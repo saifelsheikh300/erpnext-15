@@ -26,6 +26,11 @@ except Exception:
 PY
 }
 
+# بياخد آخر قيمة رقمية من مخرجات mariadb (سواء فيها header أو لأ)
+last_number() {
+    echo "$1" | tr -d '|' | awk 'NF && $1 ~ /^[0-9]+$/ {v=$1} END {print v}'
+}
+
 echo "== ١) فحص الموقع والإعدادات =="
 if [ ! -d "$BENCH_DIR" ]; then
     bad "مش لاقي مجلد bench في $BENCH_DIR"
@@ -92,7 +97,7 @@ PY
 esac
 
 echo "== ٣) التحقق إن القاعدة فيها بيانات =="
-OUT=$(cd "$BENCH_DIR" && bench --site "$SITE" mariadb -e "SELECT COUNT(*) FROM tabItem;" 2>&1)
+OUT=$(cd "$BENCH_DIR" && bench --site "$SITE" mariadb -N -B -e "SELECT COUNT(*) FROM tabItem;" 2>&1)
 RC=$?
 if [ $RC -ne 0 ]; then
     bad "مش قادر أقرا من القاعدة — دي آخر رسالة:"
@@ -100,7 +105,7 @@ if [ $RC -ne 0 ]; then
     ITEMS="فشل"
     PROBLEM=1
 else
-    ITEMS=$(echo "$OUT" | grep -E '^\|' | grep -oE '[0-9]+' | tail -1)
+    ITEMS=$(last_number "$OUT")
     if [ -z "$ITEMS" ]; then
         bad "قرأت القاعدة بس مقدرتش أطلع العدد — دي المخرجات:"
         echo "$OUT" | tail -8
@@ -121,6 +126,18 @@ fi
 echo "== ٥) إعادة تشغيل الخدمات =="
 (cd "$BENCH_DIR" && bench restart) 2>&1 | tail -6 || true
 say "لو restart محتاج صلاحية sudo، ده مش بيوقف الإصلاح"
+
+echo "== ٦) قواعد مؤقتة موجودة على السيرفر (قراءة فقط — مفيش حذف) =="
+TEMPS=$(cd "$BENCH_DIR" && bench --site "$SITE" mariadb -N -B \
+    -e "SELECT schema_name FROM information_schema.schemata WHERE INSTR(schema_name,'_rst_') > 0 ORDER BY schema_name;" 2>/dev/null)
+if [ -z "$TEMPS" ]; then
+    ok "مفيش قواعد مؤقتة متراكمة"
+else
+    echo "$TEMPS" | while read -r db; do
+        [ -n "$db" ] && echo "   - $db"
+    done
+    say "دي متسابة من محاولات قديمة. للحذف استخدم clean-temp-dbs.sh (بيسأل تأكيد قبل أي حذف)."
+fi
 
 echo
 echo "== الملخص =="

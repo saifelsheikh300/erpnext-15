@@ -101,6 +101,7 @@ def item_group():
 
 def ensure_items(company):
     group = item_group()
+    wh = ensure_warehouse()
     made = 0
     for label, code, price in GARMENTS:
         template_code = "DEMO-" + code
@@ -117,12 +118,39 @@ def ensure_items(company):
                 {"attribute": "المقاس"},
                 {"attribute": "اللون"},
             ],
-            "item_defaults": [{"company": company.name, "default_warehouse": "Stores - " + ABBR}],
+            "item_defaults": [{"company": company.name, "default_warehouse": wh}],
         })
         doc.insert(ignore_permissions=True)
         made += 1
     frappe.db.commit()
     log("قوالب الأصناف: %d جديد" % made)
+    # القوالب لوحدها مش بتعمل متغيرات — لازم نعملها بنفسنا
+    made_v = 0
+    for label, code, price in GARMENTS:
+        template_code = "DEMO-" + code
+        for size in SIZES:
+            for color in COLORS:
+                vcode = "%s-%s-%s" % (template_code, size, str(COLORS.index(color) + 1))
+                if frappe.db.exists("Item", vcode):
+                    continue
+                try:
+                    frappe.get_doc({
+                        "doctype": "Item",
+                        "item_code": vcode,
+                        "item_name": "%s %s %s" % (label, size, color),
+                        "item_group": group,
+                        "stock_uom": "Nos",
+                        "variant_of": template_code,
+                        "attributes": [
+                            {"attribute": "المقاس", "attribute_value": size},
+                            {"attribute": "اللون", "attribute_value": color},
+                        ],
+                    }).insert(ignore_permissions=True)
+                    made_v += 1
+                except Exception as e:
+                    log("متغير فشل %s: %s" % (vcode, e))
+    frappe.db.commit()
+    log("متغيرات جديدة: %d" % made_v)
     variants = frappe.get_all("Item", filters={"variant_of": ["in", ["DEMO-" + g[1] for g in GARMENTS]]}, fields=["name"])
     log("أصناف المتغيرات: %d" % len(variants))
     return [v["name"] for v in variants]
@@ -147,12 +175,29 @@ def ensure_parties(company):
     log("عملاء جدد: %d — موردين جدد: %d" % (made_c, made_s))
 
 
+def ensure_warehouse():
+    name = "Stores - " + ABBR
+    if frappe.db.exists("Warehouse", name):
+        return name
+    try:
+        frappe.get_doc({
+            "doctype": "Warehouse",
+            "warehouse_name": "Stores",
+            "company": COMPANY,
+        }).insert(ignore_permissions=True)
+        frappe.db.commit()
+    except Exception as e:
+        log("مستودع فشل: %s" % e)
+    return name
+
+
 def ensure_invoices(company, items):
     if not items:
+        log("مفيش أصناف — الفواتير هتتخطى")
         return 0, 0
     customers = [c["name"] for c in frappe.get_all("Customer", fields=["name"], limit=10)]
     suppliers = [s["name"] for s in frappe.get_all("Supplier", fields=["name"], limit=5)]
-    warehouse = "Stores - " + ABBR
+    warehouse = ensure_warehouse()
     si = pi = 0
 
     existing_si = frappe.db.count("Sales Invoice", {"company": company.name})
@@ -170,9 +215,13 @@ def ensure_invoices(company, items):
                 "warehouse": warehouse,
             }],
         })
-        doc.insert(ignore_permissions=True)
-        doc.submit()
-        si += 1
+        try:
+            doc.insert(ignore_permissions=True)
+            doc.submit()
+            si += 1
+        except Exception as e:
+            frappe.db.rollback()
+            log("فاتورة بيع فشلت %d: %s" % (i, e))
 
     existing_pi = frappe.db.count("Purchase Invoice", {"company": company.name})
     for i in range(existing_pi, 5):
@@ -189,9 +238,13 @@ def ensure_invoices(company, items):
                 "warehouse": warehouse,
             }],
         })
-        doc.insert(ignore_permissions=True)
-        doc.submit()
-        pi += 1
+        try:
+            doc.insert(ignore_permissions=True)
+            doc.submit()
+            pi += 1
+        except Exception as e:
+            frappe.db.rollback()
+            log("فاتورة شراء فشلت %d: %s" % (i, e))
 
     frappe.db.commit()
     log("فواتير بيع جديدة: %d — فواتير شراء جديدة: %d" % (si, pi))
@@ -272,7 +325,7 @@ fi
 cp "$PY" "$TARGET"
 export DEMO_MODE="$MODE"
 export DEMO_AUTORUN=1
-echo "DEMO_SCRIPT=envpython-v6"
+echo "DEMO_SCRIPT=envpython-v7"
 # مجلدات اللوج بتاعة frappe لازم تكون موجودة قبل أي اتصال بالداتابيز:
 # bench logs في <parent>/logs، ولوج السايت في sites/<site>/logs — bench بيعملها، env/bin/python لأ.
 mkdir -p "$BENCH_DIR/logs" "$(dirname "$BENCH_DIR")/logs" "$BENCH_DIR/sites/$SITE/logs" "$BENCH_DIR/$SITE/logs" 2>/dev/null || true

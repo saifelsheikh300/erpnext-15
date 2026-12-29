@@ -89,8 +89,10 @@ jobs:
           if [ -z "$BK" ]; then echo "DEMO_BACKUP=none" >> /tmp/finstall.txt; echo "--- backups dir ---" >> /tmp/finstall.txt; ls -la sites/site1.local/private/backups 2>&1 | tail -5 >> /tmp/finstall.txt; tail -25 /tmp/demo-backup.log >> /tmp/finstall.txt; exit 0; fi
           SIZE=$(stat -c%s "$BK")
           NAME=$(basename "$BK")
-          gh release view demo-backup >/dev/null 2>&1 || gh release create demo-backup --title "Demo data backup (شركة النور للملابس)" --notes "نسخة قاعدة بيانات سايت تجريبي فيها بيانات الشركة الوهمية. بعد الاسترجاع: bench --site site1.local set-admin-password --logout-all-sessions"
-          gh release upload demo-backup "$BK" --clobber > /tmp/demo-upload.log 2>&1
+          BK="$PWD/$BK"
+          cd "$GITHUB_WORKSPACE" || exit 0
+          gh release view demo-backup --repo saifelsheikh300/erpnext-15 >/dev/null 2>&1 || gh release create demo-backup --repo saifelsheikh300/erpnext-15 --title "Demo data backup (شركة النور للملابس)" --notes "نسخة قاعدة بيانات سايت تجريبي فيها بيانات الشركة الوهمية. بعد الاسترجاع: bench --site site1.local set-admin-password --logout-all-sessions"
+          gh release upload demo-backup "$BK" --clobber --repo saifelsheikh300/erpnext-15 > /tmp/demo-upload.log 2>&1
           echo "DEMO_BACKUP_RC=$?" >> /tmp/finstall.txt
           echo "DEMO_BACKUP_NAME=$NAME" >> /tmp/finstall.txt
           echo "DEMO_BACKUP_SIZE=$SIZE" >> /tmp/finstall.txt

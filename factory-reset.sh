@@ -81,32 +81,46 @@ say "مجلد النسخ الاحتياطية مش هيتلمس: $BK_DIR"
 
 echo
 echo "== ٣) حفظ كلمة سر Administrator =="
-# بنقرا من الداتابيز مباشرة ببيانات الموقع نفسه (bench mariadb / bench execute
-# مش مضمونين على كل نسخة — واحد بيرجّع فاضي والتاني بيبلع الاستثناء).
 SITE_CONF="sites/$SITE/site_config.json"
 DB_NAME=$(python3 -c "import json;print(json.load(open('$SITE_CONF')).get('db_name',''))" 2>/dev/null)
 DB_USER=$(python3 -c "import json;print(json.load(open('$SITE_CONF')).get('db_user',''))" 2>/dev/null)
 DB_PASS=$(python3 -c "import json;print(json.load(open('$SITE_CONF')).get('db_password',''))" 2>/dev/null)
-# مستخدم الداتابيز في bench افتراضيًا = اسم الداتابيز نفسه
-if [ -z "$DB_USER" ]; then DB_USER="$DB_NAME"; fi
+[ -z "$DB_USER" ] && DB_USER="$DB_NAME"
 MYSQL_BIN=$(command -v mariadb 2>/dev/null || command -v mysql 2>/dev/null)
 say "داتابيز الموقع: ${DB_NAME:-غير معروف} / ${DB_USER:-غير معروف}"
-# frappe v15 بينقل الباسورد لجدول __Auth ومش في tabUser — بنستخدم API frappe
-# نفسه (get_decrypted_password / update_password) عشان السكربت ما يعتمدش على schema داخلي.
-ADMIN_HASH=$("$BENCH_BIN" --site "$SITE" execute frappe.utils.password.get_decrypted_password --args '["User", "Administrator", "password"]' 2>/dev/null | tr -d '"' | head -1)
-if [ -z "$ADMIN_HASH" ] || [ "$ADMIN_HASH" = "None" ] || [ "$ADMIN_HASH" = "null" ]; then
-    bad "frappe.utils.password.get_decrypted_password رجّعت فاضي"
-    ADMIN_HASH=$("$BENCH_BIN" --site "$SITE" execute frappe.utils.password.get_decrypted_password --args '["User", "Administrator", "password"]' 2>&1 | tail -3)
-    echo "$ADMIN_HASH"
-    ADMIN_HASH=""
-fi
-if [ -z "$ADMIN_HASH" ]; then
-    bad "مقدرتش أقرا كلمة سر Administrator — مش هكمل عشان متقفلش على نفسك الباب."
+
+# قارئ داتابيز بسيط: بجرّب socket الأول، وبعده 127.0.0.1، وبعده bench mariadb.
+mysql_q() {
+    local sql="$1" args=()
+    if [ -z "${MYSQL_BIN:-}" ]; then
+        "$BENCH_BIN" --site "$SITE" mariadb -N -B -e "$sql" 2>/dev/null
+        return
+    fi
+    args=(-u "${DB_USER:-root}")
+    [ -n "${DB_PASS:-}" ] && args+=("-p${DB_PASS}")
+    "$MYSQL_BIN" "${args[@]}" "${DB_NAME:-}" -N -B -e "$sql" 2>/dev/null && return 0
+    "$MYSQL_BIN" -h 127.0.0.1 "${args[@]}" "${DB_NAME:-}" -N -B -e "$sql" 2>/dev/null && return 0
+    "$BENCH_BIN" --site "$SITE" mariadb -N -B -e "$sql" 2>/dev/null
+}
+
+# المسار أ: الباسورد مشفّر وممكن يتقرا بالـAPI (بيحصل لما الباسورد يتضبط بـupdate_password)
+ADMIN_PLAIN=$("$BENCH_BIN" --site "$SITE" execute frappe.utils.password.get_decrypted_password --args '["User", "Administrator", "password"]' 2>/dev/null | tr -d '"' | head -1)
+case "$ADMIN_PLAIN" in ""|None|null|False) ADMIN_PLAIN="" ;; esac
+
+# المسار ب (الافتراضي في v15): الباسورد متخزن hash + salt في __Auth ومش قابل للفك.
+# بناخد snapshot للصف ونرجّعه بعد الـreinstall، فالباسورد بيفضل زي ما هو من غير ما نعرفه.
+AUTH_ROW=""
+AUTH_ROW=$(mysql_q "select concat_ws('\t', fieldname, password, ifnull(salt,'')) from __Auth where doctype='User' and name='Administrator' limit 1" | head -1)
+
+if [ -n "$ADMIN_PLAIN" ]; then
+    ok "كلمة السر اتقرت من frappe (هترجع زي ما هي)"
+elif [ -n "$AUTH_ROW" ]; then
+    ok "كلمة السر محفوظة كـhash في __Auth (هيرجع نفس الصف بعد التفريت)"
+else
+    bad "مش قادر أحفظ كلمة سر Administrator — لا الـAPI ولا __Auth رجعوا حاجة. مش هكمل عشان متقفلش على نفسك الباب."
     exit 1
 fi
-ok "كلمة السر محفوظة (هترجع زي ما هي بعد التفريت)"
 
-echo
 echo "== ٤) إعادة تثبيت السايت (بيانات فاضية، نفس التطبيقات) =="
 APPS_BEFORE=$("$BENCH_BIN" --site "$SITE" list-apps 2>/dev/null | cut -d' ' -f1 | tr '\n' ' ')
 say "التطبيقات قبل: $APPS_BEFORE"
@@ -130,15 +144,30 @@ ok "السايت اتعاد تثبيته"
 
 echo
 echo "== ٥) إرجاع كلمة سر Administrator =="
-"$BENCH_BIN" --site "$SITE" execute frappe.utils.password.update_password --args "['Administrator', '$ADMIN_HASH']" >/dev/null 2>&1
-NEW_HASH=$("$BENCH_BIN" --site "$SITE" execute frappe.utils.password.get_decrypted_password --args '["User", "Administrator", "password"]' 2>/dev/null | tr -d '"' | head -1)
-if [ "$NEW_HASH" != "$ADMIN_HASH" ]; then
-    bad "كلمة السر متغيرتش زي ما هي — راجعها بنفسك"
+if [ -n "$ADMIN_PLAIN" ]; then
+    "$BENCH_BIN" --site "$SITE" execute frappe.utils.password.update_password --args "['Administrator', '$ADMIN_PLAIN']" >/dev/null 2>&1
+    NEW_PLAIN=$("$BENCH_BIN" --site "$SITE" execute frappe.utils.password.get_decrypted_password --args '["User", "Administrator", "password"]' 2>/dev/null | tr -d '"' | head -1)
+    if [ "$NEW_PLAIN" != "$ADMIN_PLAIN" ]; then
+        bad "كلمة السر متغيرتش زي ما هي — راجعها بنفسك"
+    fi
+    ok "كلمة السر رجعت زي ما كانت"
+else
+    N_FIELD=$(printf '%s' "$AUTH_ROW" | cut -f1)
+    N_HASH=$(printf '%s' "$AUTH_ROW" | cut -f2)
+    N_SALT=$(printf '%s' "$AUTH_ROW" | cut -f3)
+    mysql_q "delete from __Auth where doctype='User' and name='Administrator'" >/dev/null
+    mysql_q "insert into __Auth (doctype, name, fieldname, password, salt) values ('User','Administrator','${N_FIELD:-password}','$N_HASH','$N_SALT')" >/dev/null
+    GOT_ROW=$(mysql_q "select concat_ws('\t', fieldname, password, ifnull(salt,'')) from __Auth where doctype='User' and name='Administrator' limit 1" | head -1)
+    if [ "$GOT_ROW" = "$AUTH_ROW" ]; then
+        ok "صف __Auth رجع زي ما كان بالحرف — نفس الباسورد بالظبط"
+    else
+        bad "صف __Auth مش مطابق بعد الإرجاع — الباسورد ممكن يكون اتغير"
+        echo "  المتوقع: $AUTH_ROW"
+        echo "  اللي لقيناه: $GOT_ROW"
+    fi
 fi
 "$BENCH_BIN" --site "$SITE" clear-cache >/dev/null 2>&1
-ok "كلمة السر رجعت زي ما كانت"
 
-echo
 echo "== ٦) إرجاع الشكل + التكويد الهرمي =="
 "$BENCH_BIN" --site "$SITE" execute plex_theme.setup.reapply_theme 2>&1 | tail -6
 ok "اتنادات إعادة الشكل والتكويد"

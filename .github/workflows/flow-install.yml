@@ -83,6 +83,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set +e
+          cd $HOME/frappe/frappe-bench || exit 0
           bench --site site1.local backup --with-files > /tmp/demo-backup.log 2>&1
           BK=$(ls -1t sites/site1.local/private/backups/*-database.sql.gz 2>/dev/null | head -1)
           if [ -z "$BK" ]; then echo "DEMO_BACKUP=none" >> /tmp/finstall.txt; echo "--- backups dir ---" >> /tmp/finstall.txt; ls -la sites/site1.local/private/backups 2>&1 | tail -5 >> /tmp/finstall.txt; tail -25 /tmp/demo-backup.log >> /tmp/finstall.txt; exit 0; fi

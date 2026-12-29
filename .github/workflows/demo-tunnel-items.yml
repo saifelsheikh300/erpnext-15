@@ -15,7 +15,7 @@ on:
 
 concurrency:
   group: demo-tunnel-items
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -150,8 +150,29 @@ jobs:
           PY
           env/bin/python /tmp/seed_demo.py 2>&1 | tee /tmp/seed_demo.log
 
-          bench --site "$SITE" execute plex_theme.setup.install_item_codes 2>&1 | tee /tmp/codes.log
-          grep -q 'التكويد الهرمي جاهز' /tmp/codes.log
+          # غلاف بيكتب الـtraceback الحقيقي: bench execute بيبلع الاستثناء
+          # وبيطلّع NameError مضلل لو الدالة رمت أي خطأ.
+          cat > apps/plex_theme/plex_theme/ci_run_item_codes.py <<'PYWRAP'
+          import frappe
+
+
+          def run():
+              from plex_theme.setup import install_item_codes
+
+              try:
+                  out = install_item_codes()
+                  print("INSTALL_ITEM_CODES_OK")
+                  print("groups_with_code=%s" % len(out["verify"]["groups_with_code"]))
+              except Exception:
+                  print("INSTALL_ITEM_CODES_FAIL")
+                  print(frappe.get_traceback())
+          PYWRAP
+          bench --site "$SITE" execute plex_theme.ci_run_item_codes.run 2>&1 | tee /tmp/codes.log
+          if grep -q 'INSTALL_ITEM_CODES_FAIL' /tmp/codes.log; then
+            echo "✖ install_item_codes رمت استثناء — التفاصيل فوق" >&2
+            exit 1
+          fi
+          grep -q 'INSTALL_ITEM_CODES_OK' /tmp/codes.log
 
           cat > /tmp/make_items.py <<'PY'
           import frappe

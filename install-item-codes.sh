@@ -89,12 +89,12 @@ FIELDS = [
      "insert_after": "item_naming_by"},
 ]
 
-# الفئات الرئيسية: بنعطيها الأكواد أبجديًا (01..05) — والفرعية بتورّث كود الأب،
-# فمش بنلمسها. أي كود موجود على الموقع مش بيتغيّر أبدًا.
-MAIN_GROUPS = ["Consumables", "Products", "Raw Material", "Services", "Sub Assemblies"]
-MAIN_GROUPS_AR = {"Consumables": "مستهلك", "Products": "المنتجات", "Raw Material": "المواد الخام",
-                  "Services": "الخدمات", "Sub Assemblies": "المجمعات الفرعية"}
+# مفيش قايمة فئات ثابتة: بنقرا الفئات من القاعدة نفسها (أي اسم، أي لغة) ونرتبها أبجديًا.
+# الرئيسية بتاخد 01..N، والفرعية بتاخد 01..N جوه كل أب. أي كود موجود مش بيتغيّر.
+# لو عايز ترتيب مخصص: حط ملف اسمه item-group-codes.json جنب السكربت بالشكل:
+#   {"groups": [{"name": "مشروبات", "code": "01"}, ...]}
 ROOT_GROUP = "All Item Groups"
+OVERRIDE_FILE = os.environ.get("IC_OVERRIDE") or ""
 
 SERVER_SCRIPT = r'''if not doc.item_code:
     mode = frappe.db.get_single_value("Stock Settings", "custom_item_code_mode") or "Hierarchical"
@@ -122,6 +122,63 @@ SERVER_SCRIPT = r'''if not doc.item_code:
                     max_serial = max(max_serial, int(tail))
             doc.item_code = prefix + str(max_serial + 1).zfill(4)
 '''
+
+
+def _code_for(index):
+    return str(index).zfill(2) if index < 100 else str(index)
+
+
+def assign_group_codes(out):
+    """أكواد الفئات: الرئيسية أبجديًا 01..N، والفرعية أبجديًا 01..N جوه كل أب.
+    أي فئة ليها كود بالفعل بتتسيب زي ما هي. بيرجع كل الفئات مع الأب والكود والملاحظة."""
+    rows = frappe.get_all("Item Group",
+                          fields=["name", "parent_item_group", "custom_item_group_code"],
+                          order_by="name asc")
+    by_parent = {}
+    for r in rows:
+        if r["name"] == ROOT_GROUP:
+            continue
+        by_parent.setdefault(r["parent_item_group"] or "", []).append(r)
+
+    override = {}
+    if OVERRIDE_FILE and os.path.exists(OVERRIDE_FILE):
+        try:
+            with open(OVERRIDE_FILE, encoding="utf-8") as h:
+                data = json.load(h)
+            for row in (data.get("groups") if isinstance(data, dict) else data) or []:
+                if isinstance(row, dict) and row.get("name") and row.get("code"):
+                    override[str(row["name"])] = str(row["code"]).strip()
+            print("ملف ترتيب مخصص: " + OVERRIDE_FILE + " (" + str(len(override)) + " فئة)")
+        except Exception as e:
+            print("⚠ مقدرتش أقرا ملف الترتيب المخصص (" + str(e) + ") — هكمّل بالترتيب الأبجدي من القاعدة")
+
+    result = []
+
+    def set_code(name, have, parent, counter):
+        if have:
+            out["kept"].append((name, have))
+            result.append({"name": name, "parent": parent, "code": have, "note": "كان ليه كود — زي ما هو"})
+            return
+        if name in override:
+            code = override[name]
+        else:
+            code = _code_for(counter[0])
+            counter[0] += 1
+        frappe.db.set_value("Item Group", name, "custom_item_group_code", code)
+        out["coded"].append((name, code))
+        result.append({"name": name, "parent": parent, "code": code, "note": "اتكوّد دلوقتي"})
+
+    roots = sorted(by_parent.get("", []) + by_parent.get(ROOT_GROUP, []), key=lambda r: r["name"])
+    main_counter = [1]
+    for r in roots:
+        set_code(r["name"], r["custom_item_group_code"], ROOT_GROUP, main_counter)
+        sub_counter = [1]
+        for k in sorted(by_parent.get(r["name"], []), key=lambda k: k["name"]):
+            set_code(k["name"], k["custom_item_group_code"], r["name"], sub_counter)
+            deep_counter = [1]
+            for g in sorted(by_parent.get(k["name"], []), key=lambda x: x["name"]):
+                set_code(g["name"], g["custom_item_group_code"], k["name"], deep_counter)
+    return result
 
 
 def main():
@@ -156,22 +213,7 @@ def main():
         d.insert(ignore_permissions=True)
         out["script"] = "اتعمل"
 
-    for i, en in enumerate(sorted(MAIN_GROUPS), start=1):
-        code = str(i).zfill(2)
-        ar = MAIN_GROUPS_AR.get(en)
-        name = None
-        for cand in (ar, en):
-            if cand and frappe.db.exists("Item Group", cand):
-                name = cand
-                break
-        if not name:
-            continue
-        have = frappe.db.get_value("Item Group", name, "custom_item_group_code")
-        if have:
-            out["kept"].append((name, have))
-        else:
-            frappe.db.set_value("Item Group", name, "custom_item_group_code", code)
-            out["coded"].append((name, code))
+    out["groups"] = assign_group_codes(out)
 
     frappe.db.commit()
     frappe.clear_cache()
@@ -195,18 +237,14 @@ def main():
 
     print("")
     print("جدول الفئات وأكوادها:")
-    rows = frappe.get_all("Item Group", fields=["name", "parent_item_group", "custom_item_group_code"],
-                          order_by="lft asc, name asc")
-    for r in rows:
-        if r["name"] == ROOT_GROUP:
-            continue
-        code = r["custom_item_group_code"] or ""
-        note = ""
-        if not code:
-            p = r["parent_item_group"]
-            pcode = frappe.db.get_value("Item Group", p, "custom_item_group_code") if p else None
-            note = ("   ← بيورّث كود الأب " + str(pcode)) if pcode else "   ← من غير كود (مش هياخد كود لوحده)"
-        print("  [%s] %s%s" % (code or " -", r["name"], note))
+    print("  الكود | الفئة | الأب")
+    for g in out["groups"]:
+        print("  [%s] %s  ←  %s   (%s)" % (g["code"], g["name"], g["parent"], g["note"]))
+    left = [r["name"] for r in frappe.get_all("Item Group",
+            filters={"custom_item_group_code": ["in", ["", None]]}, fields=["name"])
+            if r["name"] != ROOT_GROUP]
+    if left:
+        print("  فئات لسه من غير كود (هيورّثوا كود الأب): " + ", ".join(left[:20]))
 
     problems = []
     if str(common_val) not in ("1", "True", "true"):

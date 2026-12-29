@@ -127,16 +127,80 @@ def _bench(bench_path):
     return candidate if os.path.exists(candidate) else "bench"
 
 
-def _root_password(bench_path):
-    pw = os.environ.get("MARIADB_ROOT_PASSWORD") or ""
-    if pw:
-        return pw
+def _root_password_candidates(bench_path):
+    """كل باسوردات root المحتملة، بالترتيب، مع وصف مصدر كل واحد."""
+    found = []
+
+    def add(label, pw):
+        if pw is None:
+            return
+        for _label, _pw in found:
+            if _pw == pw:
+                return
+        found.append((label, pw))
+
+    add("MARIADB_ROOT_PASSWORD", os.environ.get("MARIADB_ROOT_PASSWORD"))
     path = os.path.join(bench_path, "sites", "common_site_config.json")
     try:
         with open(path) as f:
-            return (json.load(f) or {}).get("root_password") or ""
+            add("common_site_config", (json.load(f) or {}).get("root_password"))
     except Exception:
-        return ""
+        pass
+    try:
+        import configparser
+
+        cp = configparser.ConfigParser()
+        cp.read("/etc/mysql/debian.cnf")
+        if cp.has_section("client") and (cp.get("client", "user", fallback="") or "") == "root":
+            add("debian.cnf", cp.get("client", "password", fallback=""))
+    except Exception:
+        pass
+    add("افتراضي root", "root")
+    add("بدون باسورد", "")
+    return found
+
+
+def _root_password(bench_path):
+    """أول باسورد معروف من غير ما نجرب اتصال (للاستخدام السريع)."""
+    for _label, pw in _root_password_candidates(bench_path):
+        if pw:
+            return pw
+    return ""
+
+
+def _detect_root_password(bench_path):
+    """بيجرّب يوصل MariaDB بـ root ويرجّع (الباسورد، مصدره).
+
+    bench v15 مش بيحفظ باسورد root في common_site_config، فمن غيره الزرار
+    كان بيفشل على أي سايت عادي. بنجرب كل الاحتمالات المعروفة مرة واحدة.
+    """
+    try:
+        import pymysql
+    except Exception:
+        pw = _root_password(bench_path)
+        return (pw, "common_site_config") if pw else ("", "")
+
+    host = frappe.conf.get("db_host") or "127.0.0.1"
+    if host in ("localhost", ""):
+        host = "127.0.0.1"
+    try:
+        port = int(frappe.conf.get("db_port") or 3306)
+    except Exception:
+        port = 3306
+    targets = [{"host": host, "port": port}]
+    for sock in ("/run/mysqld/mysqld.sock", "/var/run/mysqld/mysqld.sock", "/tmp/mysql.sock"):
+        if os.path.exists(sock):
+            targets.append({"unix_socket": sock})
+
+    for label, pw in _root_password_candidates(bench_path):
+        for target in targets:
+            try:
+                conn = pymysql.connect(user="root", password=pw, connect_timeout=4, **target)
+                conn.close()
+                return pw, label
+            except Exception:
+                continue
+    return "", ""
 
 
 def _file_path(file_url):
@@ -284,7 +348,9 @@ def _reconnect():
 
 
 NO_ROOT_PASSWORD_MSG = (
-    "مفيش root_password في common_site_config.json — الاسترجاع محتاج باسورد الداتابيز"
+    "مش قادر أدخل على MariaDB بحساب root — الاسترجاع محتاج صلاحية إنشاء قاعدة جديدة. "
+    "الحل: على السيرفر نفّذ bench set-config -g root_password <باسورد root> "
+    "أو حط الباسورد في MARIADB_ROOT_PASSWORD. جرّبت: الإعدادات، debian.cnf، root، وبدون باسورد."
 )
 
 
@@ -502,7 +568,7 @@ def run_restore(docname):
     site = frappe.local.site
     site_config_path = os.path.join(frappe.utils.get_site_path(), "site_config.json")
     bench = _bench(bench_path)
-    root_pw = _root_password(bench_path)
+    root_pw, root_src = _detect_root_password(bench_path)
     log = []
 
     def add(text):
@@ -575,7 +641,8 @@ def run_restore(docname):
         safety = _last_backup_file(bench_path, site)
         log.append("نسخة الأمان: %s" % (safety or "غير معروفة"))
 
-        if not root_pw:
+        log.append("باسورد root: %s" % (root_src or "مش موجود"))
+        if not root_src:
             # من غير باسورد root مش هنقدر نضمن قاعدة جديدة ولا تنظيف — بنوقف قبل أي لمس.
             log.append(NO_ROOT_PASSWORD_MSG)
             save("فشل", reason=NO_ROOT_PASSWORD_MSG)

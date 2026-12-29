@@ -19535,7 +19535,7 @@ User=$USER
 Environment=HOME=$HOME
 Environment=PATH=$BENCH_PATH
 WorkingDirectory=$BENCH_DIR
-ExecStart=/bin/bash -lc "exec $5"
+ExecStart=/bin/bash -lc "$5"
 Restart=always
 RestartSec=$6
 

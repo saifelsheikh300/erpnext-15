@@ -118,6 +118,8 @@ jobs:
 
 
           def run():
+              cg = frappe.get_all("Customer Group", filters={"is_group": 0}, pluck="name")[0]
+              ter = frappe.get_all("Territory", filters={"is_group": 0}, pluck="name")[0]
               if not frappe.db.exists("Item Group", "All Item Groups"):
                   frappe.get_doc({"doctype": "Item Group", "item_group_name": "All Item Groups",
                                   "is_group": 1}).insert(ignore_permissions=True)
@@ -157,8 +159,8 @@ jobs:
                   name = "RST-CUST-%02d" % i
                   if not frappe.db.exists("Customer", name):
                       frappe.get_doc({"doctype": "Customer", "customer_name": name,
-                                      "customer_group": "All Customer Groups",
-                                      "territory": "All Territories"}).insert(ignore_permissions=True)
+                                      "customer_group": cg,
+                                      "territory": ter}).insert(ignore_permissions=True)
               frappe.db.commit()
               print("SEED_ITEMS=%d" % frappe.db.count("Item"))
               print("SEED_GROUPS_CODED=%d" % frappe.db.count(

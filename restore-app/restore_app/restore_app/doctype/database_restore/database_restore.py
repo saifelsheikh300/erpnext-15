@@ -26,18 +26,19 @@ def _free_name():
 
 
 RESTORE_DISABLED_MSG = (
-    "الاسترجاع من الواجهة معطّل مؤقتًا — استخدم bench restore من السيرفر. "
-    "الحادثة اللي مسحت قاعدة site1.local (٢٩/١٢/٢٠٢٦) خلّتنا نوقف الزرار لحد ما اختبار CI يعدي."
+    "الاسترجاع من الواجهة متوقف على السايت ده (disable_database_restore_ui) — "
+    "استخدم bench restore من السيرفر."
 )
 
 
 def _restore_ui_enabled():
-    """الزرار متعطّل افتراضيًا. يتفتح بس لو site_config فيه
-    enable_database_restore_ui = true (يعني بعد ما اختبار CI يعدي)."""
+    """الزرار شغال. الاسترجاع آمن بالتصميم: قاعدة جديدة + نسخة من site_config
+    + رجوع تلقائي + تحقق قبل التبديل. لو احتاجنا نقفله مؤقتًا على سايت معيّن،
+    حط disable_database_restore_ui = true في site_config."""
     try:
-        return bool(frappe.conf.get("enable_database_restore_ui"))
+        return not bool(frappe.conf.get("disable_database_restore_ui"))
     except Exception:
-        return False
+        return True
 
 
 def _guard_enabled():

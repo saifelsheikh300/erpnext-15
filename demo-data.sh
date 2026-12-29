@@ -272,7 +272,9 @@ fi
 cp "$PY" "$TARGET"
 export DEMO_MODE="$MODE"
 export DEMO_AUTORUN=1
-echo "DEMO_SCRIPT=envpython-v2"
+echo "DEMO_SCRIPT=envpython-v3"
+# مجلد اللوج بتاع frappe لازم يكون موجود قبل أي اتصال بالداتابيز (env/bin/python مش بيعملها زي bench)
+mkdir -p "$BENCH_DIR/logs" "$(dirname "$BENCH_DIR")/logs" 2>/dev/null || true
 OUT="$(cd "$BENCH_DIR" && env/bin/python -c "import frappe; frappe.init(site='$SITE', sites_path='$BENCH_DIR/sites'); frappe.connect(); exec(open('$PY').read())" 2>&1)"
 RC=$?
 if [ $RC -ne 0 ]; then printf '%s\n' "$OUT" | head -60; else printf '%s\n' "$OUT" | tail -20; fi

@@ -234,6 +234,11 @@ if ! bench --site "$SITE" migrate > /tmp/update-apps-migrate.log 2>&1; then
   exit 1
 fi
 ok "migrate خلص"
+# بعد migrate لازم نعيد ظبط قسم «إيزي أوردرز»: frappe بيعيد مزامنة الـworkspaces
+# جوه الـmigrate، و«التكاملات» كانت بترجع parent_page="Tools" فتبان جوه الأدوات.
+bench --site "$SITE" execute eo_bridge.setup.run > /tmp/update-apps-eo.log 2>&1 \
+  && { ok "قسم إيزي أوردرز اتظبط"; tail -2 /tmp/update-apps-eo.log | sed 's/^/    /'; } \
+  || { warn "eo_bridge.setup.run فشل (/tmp/update-apps-eo.log)"; tail -5 /tmp/update-apps-eo.log | sed 's/^/    /'; }
 BUILD_FAILED=0
 if bench build > /tmp/update-apps-build.log 2>&1; then
   ok "build خلص"

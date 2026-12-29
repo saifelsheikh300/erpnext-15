@@ -116,10 +116,12 @@ jobs:
             exit 0
           fi
           ( cd "$HOME/frappe/frappe-bench" \
-            && bench --site site1.local execute frappe.db.set_default --args '["setup_complete","1"]' \
-            && bench --site site1.local execute frappe.db.commit \
+            && bench --site site1.local execute frappe.db.set_single_value --args '["System Settings","setup_complete",1]' \
+            && bench --site site1.local execute frappe.db.set_single_value --args '["System Settings","time_zone","Africa/Cairo"]' \
+            && bench --site site1.local execute frappe.db.set_single_value --args '["System Settings","country","Egypt"]' \
+            && bench --site site1.local execute frappe.db.set_single_value --args '["System Settings","currency","EGP"]' \
             && bench --site site1.local clear-cache \
-            && echo "SETUP_DEFAULT=$(bench --site site1.local execute frappe.db.get_default --args '["setup_complete"]' 2>/dev/null | tail -1)" ) >> /tmp/finstall.txt 2>&1
+            && echo "SETUP_SINGLE=$(bench --site site1.local mariadb -e "select value from \`tabSingles\` where doctype='System Settings' and field='setup_complete'" 2>&1 | tail -1)" ) >> /tmp/finstall.txt 2>&1
       - name: restore proof (backup -> change -> restore, with numbers)
         if: ${{ inputs.restore_proof == '1' }}
         env:
@@ -164,7 +166,7 @@ jobs:
           {
             echo "PROBE is_setup_complete=$(bench --site site1.local execute frappe.is_setup_complete 2>&1 | tail -1)"
             echo "PROBE companies=$(bench --site site1.local mariadb -e "select count(*) from tabCompany" 2>&1 | tail -2 | tr '\n' ' ')"
-            echo "PROBE syssettings=$(bench --site site1.local mariadb -e "select setup_complete from \`tabSingles\` where doctype='System Settings' and field='setup_complete'" 2>&1 | tail -2 | tr '\n' ' ')"
+            echo "PROBE syssettings=$(bench --site site1.local mariadb -e "select value from \`tabSingles\` where doctype='System Settings' and field='setup_complete'" 2>&1 | tail -2 | tr '\n' ' ')"
             echo "PROBE installed_apps=$(bench --site site1.local mariadb -e "select app_name,is_setup_complete,has_setup_wizard from \`tabInstalled Application\`" 2>&1 | tr '\n' ' ')"
             echo "PROBE users=$(bench --site site1.local mariadb -e "select name from tabUser" 2>&1 | tr '\n' ' ')"
           } >> /tmp/finstall.txt 2>&1
@@ -223,8 +225,10 @@ jobs:
             echo "WS_NAMED=$(bench --site site1.local mariadb -e "select name,is_hidden from \`tabWorkspace\` where name in ('Data','Tools','Integrations','Home')" 2>&1 | tr '\n' ' ')"
             echo "WS_LINKS_EO=$(bench --site site1.local mariadb -e "select count(*) from \`tabWorkspace Link\` where parent like '%أوردرز%'" 2>&1 | tail -1)"
             echo "WS_DATA_LINKS_START"
-            bench --site site1.local mariadb -e "select label, link_type, link_to from \`tabWorkspace Link\` where parent='Data'" 2>&1 | head -30
+            bench --site site1.local mariadb -e "select label, link_type, link_to from \`tabWorkspace Link\` where parent='Tools' and link_to='restore_backups'" 2>&1 | head -30
+            bench --site site1.local mariadb -e "select count(*) from \`tabWorkspace Link\` where parent='Tools' and link_to='restore_backups' and label='استيراد النسخة الاحتياطية'" 2>&1 | tail -1
             echo "WS_DATA_LINKS_END"
+            echo "USERLANG_AR=$(bench --site site1.local mariadb -e "select count(*) from tabUser where language='ar'" 2>&1 | tail -1)"
             echo "WS_LIST=$(bench --site site1.local mariadb -e "select name, is_hidden, public from \`tabWorkspace\` order by name" 2>&1 | tr '\n' ' ' | head -c 600)"
             echo "=== SERVICES ==="
             for u in erpnext-socketio erpnext-flow-server; do

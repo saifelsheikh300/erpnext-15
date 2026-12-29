@@ -454,7 +454,20 @@ POST_STEPS_PARTIAL = "الاسترجاع تم، بس الخطوات دي محت�
 @frappe.whitelist()
 def apply_arabic():
     """التعريب بعد الاسترجاع: لغة النظام + لغة كل المستخدمين."""
-    frappe.db.set_single_value("System Settings", "language", "ar")
+    try:
+        frappe.db.set_single_value("System Settings", "language", "ar")
+    except Exception:
+        pass
+    # نضمن إن الصف موجود فعلًا في tabSingles (set_single_value مش دايماً بيعمل صف جديد)
+    frappe.db.sql(
+        "update `tabSingles` set value='ar' where doctype='System Settings' and field='language'"
+    )
+    if not frappe.db.sql(
+        "select value from `tabSingles` where doctype='System Settings' and field='language'"
+    ):
+        frappe.db.sql(
+            "insert into `tabSingles` (doctype, field, value) values ('System Settings', 'language', 'ar')"
+        )
     frappe.db.sql("update `tabUser` set language='ar' where ifnull(language,'') <> 'ar'")
     frappe.db.commit()
     return frappe.db.count("User", {"language": "ar"})
@@ -473,7 +486,13 @@ def verify_after_restore():
         out["Integrations.parent_page"] = frappe.db.get_value("Workspace", "Integrations", "parent_page") or ""
     except Exception:
         out["Integrations.parent_page"] = "?"
-    out["language"] = frappe.db.get_single_value("System Settings", "language") or ""
+    try:
+        row = frappe.db.sql(
+            "select value from `tabSingles` where doctype='System Settings' and field='language'"
+        )
+        out["language"] = (row[0][0] if row else "") or ""
+    except Exception:
+        out["language"] = ""
     return out
 
 
@@ -796,7 +815,10 @@ def run_restore(docname):
             return good
 
         step("migrate (بناء الجداول الناقصة زي tabDatabase Restore)", ["migrate"])
-        step("ترتيب السايدبار (eo_bridge.setup.run)", ["execute", "eo_bridge.setup.run"])
+        if os.path.isdir(os.path.join(bench_path, "apps", "eo_bridge")):
+            step("ترتيب السايدبار (eo_bridge.setup.run)", ["execute", "eo_bridge.setup.run"])
+        else:
+            log.append("[—] ترتيب السايدبار: تطبيق eo_bridge مش موجود على السيرفر — متخطى")
         step("بناء ملفات الترجمة العربية", ["compile-po-to-mo", "--locale", "ar"])
         step("لغة السايت = ar", ["set-config", "lang", "ar"])
         step(

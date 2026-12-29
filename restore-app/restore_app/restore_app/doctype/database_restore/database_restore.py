@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import threading
+import time
 
 import frappe
 from frappe import _
@@ -83,6 +84,54 @@ def enqueue_restore(docname):
     return doc.name
 
 
+def _start_watchdog(docname, site, sites_path, minutes=None):
+    """لو الاسترجاع فضل «جاري» أكتر من ١٥ دقيقة، بيقفل المحاولة ويرجّع الإعدادات."""
+    if minutes is None:
+        minutes = STUCK_MINUTES
+
+    def watch():
+        started = time.time()
+        try:
+            frappe.init(site=site, sites_path=sites_path)
+            frappe.connect()
+        except Exception:
+            return
+        try:
+            while time.time() - started < minutes * 60 + 120:
+                time.sleep(30)
+                try:
+                    frappe.db.rollback()
+                    status = frappe.db.get_value("Database Restore", docname, "status")
+                except Exception:
+                    status = None
+                if status and status != "جاري":
+                    return
+                if time.time() - started >= minutes * 60:
+                    try:
+                        frappe.db.set_value(
+                            "Database Restore",
+                            docname,
+                            {
+                                "status": "فشل",
+                                "reason": "الاسترجاع عدّى %d دقيقة من غير نتيجة — اتقفل ورجّعت إعدادات السايت" % minutes,
+                            },
+                        )
+                        frappe.db.commit()
+                    except Exception:
+                        pass
+                    recover_if_stuck()
+                    return
+        finally:
+            try:
+                frappe.destroy()
+            except Exception:
+                pass
+
+    thread = threading.Thread(target=watch, name="db-restore-watch-%s" % docname, daemon=True)
+    thread.start()
+    return thread
+
+
 def _start_restore_thread(docname):
     """بيشغّل الاسترجاع في thread مستقل باتصاله الخاص — بيرجع فورًا."""
     site = frappe.local.site
@@ -94,8 +143,21 @@ def _start_restore_thread(docname):
             frappe.connect()
             run_restore(docname)
         except Exception:
+            tb = frappe.get_traceback()
             try:
-                frappe.log_error(frappe.get_traceback(), "Database Restore thread")
+                frappe.log_error(tb, "Database Restore thread")
+            except Exception:
+                pass
+            try:
+                frappe.db.rollback()
+                last = [ln for ln in tb.strip().splitlines() if ln.strip()][-1][:300]
+                frappe.db.set_value(
+                    "Database Restore",
+                    docname,
+                    {"status": "فشل", "reason": "الاسترجاع اتوقف: %s" % last},
+                )
+                frappe.db.commit()
+                recover_if_stuck()
             except Exception:
                 pass
         finally:
@@ -243,6 +305,51 @@ def _file_path(file_url):
 
 RESTORE_TIMEOUT = 1800  # ٣٠ دقيقة أقصى للاسترجاع نفسه
 CMD_TIMEOUT = 900  # ١٥ دقيقة لأي أمر تاني (migrate/backup/...)
+STUCK_MINUTES = 15  # لو الحالة فضلت «جاري» أكتر من كده، بتتحول «فشل» تلقائيًا
+
+
+def _run_streaming(args, bench_path, timeout, on_tick=None):
+    """زي _run بس بيطبع تقدم كل ٣٠ ثانية، وبيقتل الأمر لو عدّى المهلة."""
+    proc = subprocess.Popen(
+        args,
+        cwd=bench_path,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    parts = []
+
+    def reader():
+        try:
+            for line in proc.stdout:
+                parts.append(line)
+        except Exception:
+            pass
+
+    reader_thread = threading.Thread(target=reader, daemon=True)
+    reader_thread.start()
+    start = time.time()
+    last_tick = start
+    while proc.poll() is None:
+        time.sleep(1)
+        now = time.time()
+        if on_tick and now - last_tick >= 30:
+            last_tick = now
+            try:
+                on_tick(int(now - start), "".join(parts))
+            except Exception:
+                pass
+        if now - start > timeout:
+            proc.kill()
+            reader_thread.join(timeout=5)
+            raise RuntimeError(
+                "الأمر علّق أكتر من %d ثانية واتقتل: %s\n%s"
+                % (timeout, " ".join(args), "".join(parts)[-1500:])
+            )
+    reader_thread.join(timeout=10)
+    return proc.returncode, "".join(parts)
 
 
 def _run(args, bench_path, check=True, timeout=CMD_TIMEOUT):
@@ -438,7 +545,7 @@ def _looks_like_password_prompt(out):
     return "root password" in text or "password:" in text
 
 
-def _restore(bench, bench_path, base_args, root_pw):
+def _restore(bench, bench_path, base_args, root_pw, on_tick=None):
     """بيجرّب تمرير باسورد root، ولو مش موجود بيجرّب من غير باسورد (unix_socket).
 
     لو bench وقف يسأل على الباسورد، بنرمي استثناء برسالة واضحة بدل ما نسيب
@@ -447,18 +554,18 @@ def _restore(bench, bench_path, base_args, root_pw):
     if not root_pw:
         # ممنوع نشغل bench من غير الباسورد: بيسأل على الإدخال ويعلّق.
         raise RootPasswordMissing(NO_ROOT_PASSWORD_MSG)
-    code, out = _run(
+    code, out = _run_streaming(
         [bench] + base_args + ["--mariadb-root-password", root_pw],
         bench_path,
-        check=False,
-        timeout=RESTORE_TIMEOUT,
+        RESTORE_TIMEOUT,
+        on_tick=on_tick,
     )
     if code != 0 and "No such option" in out:
-        code, out = _run(
+        code, out = _run_streaming(
             [bench] + base_args + ["--db-root-password", root_pw],
             bench_path,
-            check=False,
-            timeout=RESTORE_TIMEOUT,
+            RESTORE_TIMEOUT,
+            on_tick=on_tick,
         )
     if code != 0 and _looks_like_password_prompt(out):
         raise RootPasswordMissing(NO_ROOT_PASSWORD_MSG)
@@ -542,6 +649,48 @@ def verify_after_restore():
     except Exception:
         out["language"] = ""
     return out
+
+
+def recover_if_stuck():
+    """لو الاسترجاع اتقطع والموقع فضل شاور على قاعدة مؤقتة، نرجّع db_name الأصلي.
+
+    بيتنادى من after_migrate ومن السكيدولر، وكمان جوه run_restore قبل أي شغل —
+    عشان حتى لو العملية اتقتلت في النص، الموقع يرجع لأول فرصة.
+    """
+    try:
+        # خروج سريع: الحالة الطبيعية إن الاسم مش مؤقت
+        if "_rst_" not in (frappe.conf.get("db_name") or ""):
+            return False
+        site_path = frappe.utils.get_site_path()
+        conf_path = os.path.join(site_path, "site_config.json")
+        marker = conf_path + ".pre-restore"
+        conf = _read_site_config(conf_path)
+        db = (conf or {}).get("db_name") or ""
+        if "_rst_" not in db:
+            return False
+        original = _read_site_config(marker) or {}
+        old_db = original.get("db_name") or ""
+        if not old_db or "_rst_" in old_db:
+            return False
+        _write_site_config(conf_path, conf, old_db)
+        try:
+            frappe.clear_cache()
+        except Exception:
+            pass
+        try:
+            frappe.log_error(
+                "الموقع كان شاور على القاعدة المؤقتة %s — رجّعته لـ %s" % (db, old_db),
+                "Database Restore recovery",
+            )
+        except Exception:
+            pass
+        try:
+            os.remove(marker)
+        except Exception:
+            pass
+        return True
+    except Exception:
+        return False
 
 
 def _read_site_config(path):
@@ -649,6 +798,33 @@ def _root_conn(root_pw):
     from frappe.database.mariadb.setup_db import get_root_connection
 
     return get_root_connection("root", root_pw)
+
+
+def _kill_temp_connections(root_pw):
+    """بيقتل أي اتصال سايب مفتوح على قاعدة مؤقتة — الاتصالات دي هي اللي بتقفل
+    القاعدة وتخلي الاسترجاع اللي بعده يعلّق."""
+    killed = 0
+    try:
+        conn = _root_conn(root_pw)
+        try:
+            rows = conn.sql(
+                "select id, db from information_schema.processlist where db like %s", ("%_rst_%",)
+            )
+        finally:
+            pass
+        for row in rows or []:
+            try:
+                conn.sql("kill %s" % int(row[0]))
+                killed += 1
+            except Exception:
+                pass
+        try:
+            conn.close()
+        except Exception:
+            pass
+    except Exception:
+        return 0
+    return killed
 
 
 def _db_names_like(name, root_pw):
@@ -760,6 +936,10 @@ def run_restore(docname):
             doc.finished_on = now_datetime()
         _persist(doc)
 
+    # ٠) لو محاولة قديمة سابت الموقع على قاعدة مؤقتة، نرجّعه قبل أي حاجة
+    if recover_if_stuck():
+        log.append("لقيت الموقع شاور على قاعدة مؤقتة من محاولة اتقطعت — رجّعته للأصلية.")
+
     recovered = _recover_interrupted_restore(site_config_path)
     if recovered:
         frappe.conf.db_name = recovered
@@ -818,6 +998,11 @@ def run_restore(docname):
             save("فشل", reason=NO_ROOT_PASSWORD_MSG)
             return
 
+        # أي اتصال سايب على قاعدة مؤقتة قديمة بيقفلها ويعلّق اللي بعده — بنقتله
+        killed = _kill_temp_connections(root_pw)
+        if killed:
+            log.append("قفلت %s اتصال قديم على قواعد مؤقتة." % killed)
+
         # القاعدة الأصلية ما بتتلمسش خالص: بنسترجع في قاعدة جديدة تمامًا.
         temp_db = _temp_db_name(site)
         log.append("القاعدة المؤقتة: %s (القاعدة الأصلية %s مش هتتلمس)" % (temp_db, original_db))
@@ -836,7 +1021,18 @@ def run_restore(docname):
         if priv_file:
             args += ["--with-private-files", priv_file]
         log.append("$ " + " ".join([bench] + args))
-        code, out = _restore(bench, bench_path, args, root_pw)
+        _start_watchdog(doc.name, site, sites_path)
+
+        def tick(secs, out):
+            last_line = ""
+            for line in reversed((out or "").strip().splitlines()):
+                if line.strip():
+                    last_line = line.strip()[:120]
+                    break
+            log.append("… الاستيراد شغال (%d ثانية) %s" % (secs, last_line))
+            flush()
+
+        code, out = _restore(bench, bench_path, args, root_pw, on_tick=tick)
         add(out)
         flush()
         # الاسترجاع بيعيد كتابة site_config (اسم القاعدة وباسوردها) — نقراه من جديد
@@ -944,6 +1140,7 @@ def run_restore(docname):
             pass
         reason_tail = ""
         if temp_db:
+            _kill_temp_connections(root_pw)
             dropped, msg = _drop_temp_db(temp_db, root_pw, bench_path)
             log.append(msg)
             if dropped:

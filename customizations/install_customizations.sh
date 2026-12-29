@@ -70,8 +70,17 @@ bench --site "$SITE" list-apps | cut -d' ' -f1 | grep -qx erpnext || die "erpnex
 echo "ok: bench=$BENCH_DIR site=$SITE erpnext=installed"
 
 
-say "1/7 enable server scripts (site config)"
-bench --site "$SITE" set-config server_script_enabled 1
+say "1/7 enable server scripts (common_site_config — مش site_config)"
+# الـServer Scripts بتقرأ server_script_enabled من common_site_config.json.
+# لو اتكتب في site_config بس، توليد كود الصنف مش بيشتغل وقت الاستيراد.
+bench --site "$SITE" set-config -g server_script_enabled 1
+python3 - "$BENCH_DIR/sites/common_site_config.json" <<'PYEOF'
+import json, sys
+p = sys.argv[1]
+conf = json.load(open(p, encoding="utf-8"))
+assert conf.get("server_script_enabled") in (1, "1", True), "server_script_enabled مش متكتب في " + p
+print("ok: server_script_enabled =", conf["server_script_enabled"], "في", p)
+PYEOF
 
 
 say "2/7 plex_theme app (Arabic font)"
@@ -90,6 +99,13 @@ fi
 
 say "3/7 custom fields, scripts, item group codes, translations"
 bench --site "$SITE" execute plex_theme.setup.run --kwargs "{\"repo_dir\": \"$HERE\"}"
+
+say "3b/7 التكويد الهرمي (حقول + Server Script + ترتيب أكواد الفئات)"
+# خطوة مستقلة ومكرّرة بأمان: تفعيل السكربتات في common_site_config، إنشاء الحقلين،
+# تركيب Server Script «Item Code Auto Hierarchical»، تطبيق ترتيب item-codes/group_codes.json،
+# وطباعة الفحص في الآخر. لو الفحص فشل السكربت بيطلع بخطأ.
+bench --site "$SITE" execute plex_theme.setup.install_item_codes --kwargs "{\"repo_dir\": \"$HERE\"}" | tee /tmp/item_codes_step.log
+grep -q 'التكويد الهرمي جاهز للاستيراد' /tmp/item_codes_step.log || die "التكويد الهرمي مش مكتمل — بص على المخرجات فوق"
 
 
 say "4/7 build assets and clear cache"
@@ -124,7 +140,7 @@ else
   echo "apps/shipping_custody مش موجود في الريبو - اتخطّى"
 fi
 
-say "7/7 done - what to check in the browser"
+say "7/7 done - what to check in the browser (التكويد الهرمي اتفحص في 3b/7)"
 cat <<'MSG'
   /app/stock            -> cards: total stock value / total warehouses / active items (Arabic)
   /app/item/new         -> item code fills automatically after choosing the item group

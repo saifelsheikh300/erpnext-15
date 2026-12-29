@@ -81,7 +81,10 @@ say "مجلد النسخ الاحتياطية مش هيتلمس: $BK_DIR"
 
 echo
 echo "== ٣) حفظ كلمة سر Administrator =="
-ADMIN_HASH=$("$BENCH_BIN" --site "$SITE" mariadb -N -B -e 'select password from tabUser where name = "Administrator"' 2>/dev/null | head -1)
+ADMIN_HASH=$("$BENCH_BIN" --site "$SITE" execute frappe.db.get_value --args '["User", "Administrator", "password"]' 2>/dev/null | tr -d '"' | head -1)
+if [ -z "$ADMIN_HASH" ] || [ "$ADMIN_HASH" = "None" ] || [ "$ADMIN_HASH" = "null" ]; then
+    ADMIN_HASH=$("$BENCH_BIN" --site "$SITE" mariadb -N -B -e "select password from tabUser where name = 'Administrator'" 2>/dev/null | head -1)
+fi
 if [ -z "$ADMIN_HASH" ]; then
     bad "مقدرتش أقرا كلمة سر Administrator — مش هكمل عشان متقفلش على نفسك الباب."
     exit 1
@@ -112,7 +115,11 @@ ok "السايت اتعاد تثبيته"
 
 echo
 echo "== ٥) إرجاع كلمة سر Administrator =="
-"$BENCH_BIN" --site "$SITE" mariadb -e "update tabUser set password = '$ADMIN_HASH', enabled = 1 where name = 'Administrator'" >/dev/null 2>&1
+"$BENCH_BIN" --site "$SITE" execute frappe.db.set_value --args "['User', 'Administrator', 'password', '$ADMIN_HASH']" >/dev/null 2>&1
+"$BENCH_BIN" --site "$SITE" execute frappe.db.set_value --args "['User', 'Administrator', 'enabled', 1]" >/dev/null 2>&1
+if [ -z "$("$BENCH_BIN" --site "$SITE" execute frappe.db.get_value --args '["User", "Administrator", "password"]' 2>/dev/null | tr -d '"' | head -1)" ]; then
+    "$BENCH_BIN" --site "$SITE" mariadb -e "update tabUser set password = '$ADMIN_HASH', enabled = 1 where name = 'Administrator'" >/dev/null 2>&1
+fi
 "$BENCH_BIN" --site "$SITE" clear-cache >/dev/null 2>&1
 ok "كلمة السر رجعت زي ما كانت"
 

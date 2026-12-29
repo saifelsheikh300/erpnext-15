@@ -125,23 +125,40 @@ def run_one(backup_path, timeout=1500):
 
     started = time.time()
     enqueue_restore(doc.name)
-    first = frappe.db.get_value("Database Restore", doc.name, "status")
+    try:
+        first = frappe.db.get_value("Database Restore", doc.name, "status") or "جاري"
+    except Exception:
+        first = "جاري"
     print("  بعد enqueue: status=%s (%.1fs)" % (first, time.time() - started))
 
     final = ("نجح", "فشل", "نجح مع ملاحظات", "الملف غير صالح")
     check(first in final or first == "جاري", "الحالة «جاري» بعد الطلب مباشرة", first)
     status = first
     while time.time() - started < timeout:
-        frappe.db.rollback()  # نقرا من غير snapshot قديم
-        status = frappe.db.get_value("Database Restore", doc.name, "status")
+        try:
+            frappe.db.rollback()  # نقرا من غير snapshot قديم
+            status = frappe.db.get_value("Database Restore", doc.name, "status") or "جاري"
+        except Exception:
+            # القاعدة بتتبدل أو الاستيراد لسه شغال — نستنى ونحاول تاني
+            status = "جاري"
+            try:
+                reinit()
+            except Exception:
+                pass
         if status in final:
             break
         time.sleep(5)
     elapsed = time.time() - started
 
-    reason = frappe.db.get_value("Database Restore", doc.name, "reason")
+    try:
+        reason = frappe.db.get_value("Database Restore", doc.name, "reason")
+    except Exception:
+        reason = ""
     print("  DR=%s status=%s بعد %.0f ثانية reason=%s" % (doc.name, status, elapsed, (reason or "")[:300]))
-    log = frappe.db.get_value("Database Restore", doc.name, "log") or ""
+    try:
+        log = frappe.db.get_value("Database Restore", doc.name, "log") or ""
+    except Exception:
+        log = ""
     tail = log[-6000:]
     keys = ("error", "traceback", "خطأ", "فشل", "returned", "denied", "exception", "مقدرت", "علّق")
     picked = [ln for ln in tail.splitlines() if any(k in ln.lower() for k in keys)]

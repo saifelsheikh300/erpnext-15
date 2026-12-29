@@ -185,21 +185,25 @@ if command -v node >/dev/null 2>&1; then ok "node $(node -v 2>/dev/null)"; else 
 if command -v yarn >/dev/null 2>&1; then ok "yarn $(yarn -v 2>/dev/null)"; else warn "yarn مش في PATH — الـbuild هيفشل"; fi
 bench setup requirements > /tmp/update-apps-requirements.log 2>&1 \
   && ok "bench setup requirements خلص" \
-  || { warn "setup requirements رجّع تحذير (/tmp/update-apps-requirements.log)"; tail -10 /tmp/update-apps-requirements.log | sed 's/^/    /'; }
-# بيغطي أي تطبيق عنده package.json في جذره أو في frontend/ (hrms عنده frontend
-# فيه vite — من غيره الـbuild بيفشل بـ127: vite: not found).
-for _pkg in apps/*/package.json apps/*/frontend/package.json; do
+  || { warn "setup requirements رجّع تحذير (/tmp/update-apps-requirements.log) — بنكمّل، التطبيقات بتترّكب لوحدها"; tail -6 /tmp/update-apps-requirements.log | sed 's/^/    /'; }
+# أي package.json تحت apps/ (جذر التطبيق أو أي مجلد جواه زي frontend/ وroster/)
+# وnode_modules بتاعته ناقصة → yarn install. مش أسماء مجلدات بالظبط، عشان أي
+# تطبيق جديد أو مجلد فرونت جديد يتغطى لوحده.
+_installed=0
+while IFS= read -r _pkg; do
   [ -f "$_pkg" ] || continue
   _dir="$(dirname "$_pkg")"
+  case "$_dir" in */node_modules/*) continue ;; esac
   [ -d "$_dir/node_modules" ] && continue
   _tag="$(printf '%s' "$_dir" | tr '/' '-')"
   _yarn_args="--network-timeout 600000"
   [ -f "$_dir/yarn.lock" ] && _yarn_args="$_yarn_args --frozen-lockfile"
   warn "node_modules ناقصة في $_dir — بعمل yarn install"
   ( cd "$_dir" && yarn install $_yarn_args > "/tmp/update-apps-yarn-$_tag.log" 2>&1 ) \
-    && ok "yarn install خلص: $_dir" \
+    && { ok "yarn install خلص: $_dir"; _installed=$((_installed + 1)); } \
     || { warn "yarn install فشل: $_dir (/tmp/update-apps-yarn-$_tag.log)"; tail -8 "/tmp/update-apps-yarn-$_tag.log" | sed 's/^/    /'; }
-done
+done < <(find apps -maxdepth 4 -name package.json -not -path '*/node_modules/*' 2>/dev/null | sort)
+ok "yarn install اتعمل في $_installed مجلد"
 
 # node_modules/.bin فيه symlink مكسور = تثبيت ناقص بسبب الشبكة → vite/esbuild بيطلعوا
 # «not found» رغم إن المجلد موجود. بنفحص اللينكات ونعيد التثبيت لو لقينا واحد مكسور.

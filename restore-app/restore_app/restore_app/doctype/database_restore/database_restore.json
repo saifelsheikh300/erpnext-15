@@ -25,19 +25,19 @@
    "label": "ملف الداتابيز",
    "reqd": 1,
    "in_list_view": 1,
-   "description": "ملف *-database.sql.gz"
+   "description": "ملف قاعدة البيانات: اسمه بينتهي بـ -database.sql.gz (أو .sql.gz). ده الملف اللي فيه كل البيانات — إلزامي."
   },
   {
    "fieldname": "public_files",
    "fieldtype": "Attach",
    "label": "المرفقات العامة (اختياري)",
-   "description": "ملف *-files.tar"
+   "description": "ملف المرفقات العامة: اسمه بينتهي بـ -files.tar. فيه الصور والملفات اللي بتظهر للمستخدمين. لو مش معاك سيبها فاضية."
   },
   {
    "fieldname": "private_files",
    "fieldtype": "Attach",
    "label": "المرفقات الخاصة (اختياري)",
-   "description": "ملف *-private-files.tar"
+   "description": "ملف المرفقات الخاصة: اسمه بينتهي بـ -private-files.tar. لو مش معاك سيبها فاضية."
   },
   {
    "fieldname": "column_break_1",

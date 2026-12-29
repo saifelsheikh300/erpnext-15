@@ -309,10 +309,34 @@ def ensure_invoices(company, items):
         try:
             doc.insert(ignore_permissions=True)
             doc.submit()
+            frappe.db.commit()
             si += 1
         except Exception as e:
             frappe.db.rollback()
-            log("فاتورة بيع فشلت %d: %s" % (i, e))
+            # محاولة تانية من غير خصم مخزون عشان الفاتورة تتعمل مهما حصل
+            try:
+                doc2 = frappe.get_doc({
+                    "doctype": "Sales Invoice",
+                    "company": company.name,
+                    "customer": customers[i % len(customers)],
+                    "currency": CURRENCY,
+                    "conversion_rate": 1,
+                    "selling_price_list": SELLING_PL,
+                    "price_list_currency": CURRENCY,
+                    "plc_conversion_rate": 1,
+                    "posting_date": add_days(nowdate(), -i),
+                    "set_posting_time": 1,
+                    "update_stock": 0,
+                    "items": [{"item_code": item, "qty": 2 + (i % 3), "rate": 300 + 50 * (i % 5)}],
+                })
+                doc2.insert(ignore_permissions=True)
+                doc2.submit()
+                frappe.db.commit()
+                si += 1
+                log("فاتورة بيع %d اتعملت من غير خصم مخزون (السبب: %s)" % (i, e))
+            except Exception as e2:
+                frappe.db.rollback()
+                log("فاتورة بيع فشلت %d: %s | تاني: %s" % (i, e, e2))
 
     existing_pi = frappe.db.count("Purchase Invoice", {"company": company.name})
     for i in range(existing_pi, 5):
@@ -337,6 +361,7 @@ def ensure_invoices(company, items):
         try:
             doc.insert(ignore_permissions=True)
             doc.submit()
+            frappe.db.commit()
             pi += 1
         except Exception as e:
             frappe.db.rollback()
@@ -424,7 +449,7 @@ fi
 cp "$PY" "$TARGET"
 export DEMO_MODE="$MODE"
 export DEMO_AUTORUN=1
-echo "DEMO_SCRIPT=envpython-v14"
+echo "DEMO_SCRIPT=envpython-v15"
 # مجلدات اللوج بتاعة frappe لازم تكون موجودة قبل أي اتصال بالداتابيز:
 # bench logs في <parent>/logs، ولوج السايت في sites/<site>/logs — bench بيعملها، env/bin/python لأ.
 mkdir -p "$BENCH_DIR/logs" "$(dirname "$BENCH_DIR")/logs" "$BENCH_DIR/sites/$SITE/logs" "$BENCH_DIR/$SITE/logs" 2>/dev/null || true

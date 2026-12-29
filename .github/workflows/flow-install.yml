@@ -75,9 +75,9 @@ jobs:
           bash ./demo-data.sh > /tmp/demo.log 2>&1
           echo "DEMO_RC=$?" >> /tmp/finstall.txt
           echo "--- demo head ---" >> /tmp/finstall.txt
-          head -45 /tmp/demo.log >> /tmp/finstall.txt
+          head -70 /tmp/demo.log >> /tmp/finstall.txt
           echo "--- demo tail ---" >> /tmp/finstall.txt
-          tail -35 /tmp/demo.log >> /tmp/finstall.txt
+          tail -15 /tmp/demo.log >> /tmp/finstall.txt
       - name: publish demo backup
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

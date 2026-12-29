@@ -19,6 +19,7 @@ BENCH = os.path.expanduser("~/frappe/frappe-bench")
 SITE = "site1.local"
 SITE_DIR = os.path.join(BENCH, "sites", SITE)
 CONF_PATH = os.path.join(SITE_DIR, "site_config.json")
+REPORT_PATH = "/tmp/dr_report.md"
 
 os.chdir(BENCH)
 # frappe بيكتب logs/database.log جوه bench_path — لازم المجلدات تكون موجودة
@@ -117,11 +118,13 @@ def run_one(backup_path):
     for line in picked[-40:]:
         print("    " + line)
     print("  --- /أهم سطور اللوج ---")
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary:
+    report = "### %s — %s\n\n```\n%s\n```\n\n" % (doc.name, status, tail)
+    for target in (os.environ.get("GITHUB_STEP_SUMMARY"), REPORT_PATH):
+        if not target:
+            continue
         try:
-            with open(summary, "a", encoding="utf-8") as f:
-                f.write("### %s — %s\n\n```\n%s\n```\n\n" % (doc.name, status, tail))
+            with open(target, "a", encoding="utf-8") as f:
+                f.write(report)
         except Exception:
             pass
     return status
@@ -254,6 +257,26 @@ def main():
 
             traceback.print_exc()
             check(False, "فحص ما بعد استرجاع النسخة القديمة")
+
+    # ننشر السجل في issue عشان يتقرأ كامل (صفحة اللوج بتتقطع لو كبيرة)
+    try:
+        if os.path.exists(REPORT_PATH) and os.environ.get("GH_TOKEN"):
+            subprocess.run(
+                [
+                    "gh",
+                    "issue",
+                    "create",
+                    "--repo",
+                    os.environ.get("GITHUB_REPOSITORY", "saifelsheikh300/erpnext-15"),
+                    "--title",
+                    "restore-safety log %s" % os.environ.get("GITHUB_RUN_ID", ""),
+                    "--body-file",
+                    REPORT_PATH,
+                ],
+                check=False,
+            )
+    except Exception:
+        pass
 
     print("\n== النتيجة ==")
     if failures:

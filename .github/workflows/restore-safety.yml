@@ -1,0 +1,150 @@
+name: restore-safety
+
+# اختبار أمان الاسترجاع: نجاح + فشل متعمد.
+# الشرط الأساسي لفتح زرار الاسترجاع في الواجهة.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'restore-app/**'
+      - 'ci/restore_safety_test.py'
+      - '.github/workflows/restore-safety.yml'
+
+jobs:
+  safety:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: ١) الحزم
+        run: |
+          set -e
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            mariadb-server mariadb-client redis-server python3-dev python3-pip \
+            python3-venv libmariadb-dev git curl pkg-config libffi-dev build-essential
+          sudo npm install -g yarn
+
+      - name: ٢) mariadb + redis
+        run: |
+          set -e
+          sudo service mariadb start
+          sleep 5
+          sudo mysql -uroot -e "ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('root'); FLUSH PRIVILEGES;"
+          mysql -uroot -proot -e "SELECT 1;"
+          redis-server --port 13000 --daemonize yes
+          redis-server --port 11000 --daemonize yes
+          sleep 2
+          redis-cli -p 11000 ping
+          redis-cli -p 13000 ping
+
+      - name: ٣) bench init
+        run: |
+          set -e
+          python3 -m pip install --user frappe-bench
+          export PATH="$HOME/.local/bin:$PATH"
+          mkdir -p "$HOME/frappe"
+          cd "$HOME/frappe"
+          bench init --skip-redis-config-generation --frappe-branch version-15 --python python3 frappe-bench
+          cd frappe-bench
+          bench set-config -g db_host 127.0.0.1
+          bench set-config -g db_port 3306
+          bench set-config -g redis_cache redis://127.0.0.1:13000
+          bench set-config -g redis_queue redis://127.0.0.1:11000
+          bench set-config -g redis_socketio redis://127.0.0.1:11000
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: ٤) erpnext + سايت
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          bench get-app erpnext --branch version-15
+          bench new-site site1.local --mariadb-root-password root --admin-password admin --no-mariadb-socket
+          bench --site site1.local install-app erpnext
+
+      - name: ٥) داتا حقيقية معروفة (شركة + أصناف + فاتورة)
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          cat > apps/frappe/frappe/ci_seed_data.py <<'PYEOF'
+          import frappe
+
+
+          def run():
+              if not frappe.db.exists("UOM", "Nos"):
+                  frappe.get_doc({"doctype": "UOM", "uom_name": "Nos"}).insert()
+              for name, parent in (("All Item Groups", None), ("Products", "All Item Groups")):
+                  if not frappe.db.exists("Item Group", name):
+                      doc = {"doctype": "Item Group", "item_group_name": name}
+                      if parent:
+                          doc["parent_item_group"] = parent
+                      else:
+                          doc["is_group"] = 1
+                      frappe.get_doc(doc).insert()
+              frappe.db.commit()
+              for i in range(1, 21):
+                  code = "CI-ITEM-%d" % i
+                  if not frappe.db.exists("Item", code):
+                      frappe.get_doc({
+                          "doctype": "Item",
+                          "item_code": code,
+                          "item_name": code,
+                          "item_group": "Products",
+                          "stock_uom": "Nos",
+                          "standard_rate": 100 + i,
+                      }).insert()
+              frappe.db.commit()
+              print("CI_ITEMS:", frappe.db.count("Item"))
+              print("CI_USERS:", frappe.db.count("User"))
+          PYEOF
+          bench --site site1.local execute frappe.ci_seed_data.run
+
+      - name: ٦) تركيب restore_app
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          rm -rf /tmp/apps && mkdir -p /tmp/apps
+          cp -r "$GITHUB_WORKSPACE/restore-app" /tmp/apps/restore_app
+          ( cd /tmp/apps/restore_app && git init -q && git add -A \
+            && git -c user.email=ci@example.com -c user.name=ci commit -qm init )
+          if ! bench get-app /tmp/apps/restore_app; then
+            echo "get-app فشل — تركيب يدوي"
+            rm -rf apps/restore_app
+            cp -r /tmp/apps/restore_app apps/restore_app
+            grep -qx restore_app sites/apps.txt || echo restore_app >> sites/apps.txt
+            env/bin/pip install -e apps/restore_app
+          fi
+          bench --site site1.local install-app restore_app
+          bench --site site1.local migrate
+          bench --site site1.local execute frappe.db.count --args '["DocType"]'
+
+      - name: ٧) نسخة احتياطية بالملفات (الملف الحقيقي للاختبار)
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          bench --site site1.local backup --with-files
+          ls -l sites/site1.local/private/backups/ | tail -5
+
+      - name: ٨) اختبار الأمان (نجاح + فشل متعمد)
+        run: |
+          set -e
+          cd "$HOME/frappe/frappe-bench"
+          env/bin/python "$GITHUB_WORKSPACE/ci/restore_safety_test.py"
+
+      - name: ٩) الموقع شغال بعد الاختبار
+        if: always()
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench" || exit 1
+          bench --site site1.local clear-cache || true
+          echo "DBNAME=$(python3 -c "import json;print(json.load(open('sites/site1.local/site_config.json'))['db_name'])")"
+          bench --site site1.local execute frappe.db.count --args '["Item"]' || echo "read failed"

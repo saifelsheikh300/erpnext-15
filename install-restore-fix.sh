@@ -102,9 +102,15 @@ if ! tar -xzf "$TARBALL" -C "$TMP/x"; then
     bad "فك ضغط الملف فشل — مش هكمل."
     exit 1
 fi
-NEW_APP=$(find "$TMP/x" -maxdepth 2 -type d -name "restore_app" -path "*/restore-app/*" | head -1)
-if [ -z "$NEW_APP" ] || [ ! -f "$NEW_APP/hooks.py" ]; then
+# المسار جوه الـtarball: erpnext-15-<sha>/restore-app/restore_app
+NEW_APP=$(find "$TMP/x" -type d -name "restore_app" -path "*/restore-app/*" 2>/dev/null | head -1)
+if [ -n "$NEW_APP" ] && [ ! -f "$NEW_APP/hooks.py" ] && [ -f "$NEW_APP/restore_app/hooks.py" ]; then
+    NEW_APP="$NEW_APP/restore_app"
+fi
+if [ -z "$NEW_APP" ] || { [ ! -f "$NEW_APP/hooks.py" ] && [ ! -f "$NEW_APP/restore_app/hooks.py" ]; }; then
     bad "مش لاقي مجلد restore_app جوه النسخة اللي نزلت — مش هكمل."
+    echo "شجرة المجلدات اللي نزلت (أول مستويين):"
+    find "$TMP/x" -maxdepth 2 -mindepth 1 2>/dev/null | sed "s|$TMP/x/||" | head -20
     exit 1
 fi
 ok "التطبيق نزل: $NEW_APP"

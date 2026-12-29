@@ -150,6 +150,8 @@ jobs:
           ls -l sites/site1.local/private/backups/ | tail -5
 
       - name: ٨) اختبار الأمان (نجاح + فشل متعمد)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
           cd "$HOME/frappe/frappe-bench"
@@ -198,7 +200,14 @@ jobs:
           import json, os, urllib.request
           tok = os.environ.get("GH_TOKEN", "")
           repo = os.environ.get("GITHUB_REPOSITORY", "")
-          body = open("/tmp/restore-diag.txt", encoding="utf-8", errors="replace").read()[:20000]
+          body = open("/tmp/restore-diag.txt", encoding="utf-8", errors="replace").read()
+          try:
+              body += "\n\n## سجل الاسترجاع\n\n" + open(
+                  "/tmp/dr_report.md", encoding="utf-8", errors="replace"
+              ).read()[:40000]
+          except OSError:
+              pass
+          body = body[:50000]
           run_id = os.environ.get("GITHUB_RUN_ID", "")
           req = urllib.request.Request(
               "https://api.github.com/repos/%s/issues" % repo,

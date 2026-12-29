@@ -117,29 +117,24 @@ jobs:
 
       - name: ٦) تركيب restore_app (الكود من الريبو)
         run: |
-          set -e
+          set -ex
           export PATH="$HOME/.local/bin:$PATH"
           cd "$HOME/frappe/frappe-bench"
           rm -rf /tmp/apps && mkdir -p /tmp/apps
           cp -r "$GITHUB_WORKSPACE/restore-app" /tmp/apps/restore_app
-          if [ ! -f /tmp/apps/restore_app/restore_app/api.py ]; then
-            echo "✖ api.py مش موجود في التطبيق اللي في الريبو" >&2
-            exit 1
-          fi
+          test -f /tmp/apps/restore_app/restore_app/api.py
           ( cd /tmp/apps/restore_app && git init -q && git add -A \
             && git -c user.email=ci@example.com -c user.name=ci commit -qm init )
           if ! bench get-app /tmp/apps/restore_app; then
             echo "get-app فشل — تركيب يدوي"
             rm -rf apps/restore_app
             cp -r /tmp/apps/restore_app apps/restore_app
-            grep -qx restore_app sites/apps.txt || printf '\nrestore_app\n' >> sites/apps.txt
+            grep -qx restore_app sites/apps.txt || printf 'restore_app\n' >> sites/apps.txt
             env/bin/pip install -e apps/restore_app
           fi
           bench --site site1.local install-app restore_app
           bench --site site1.local migrate
-          # نسخة «قبل الإصلاح» — عشان نثبت العيب الأصلي في نفس التشغيل
           cp "$GITHUB_WORKSPACE/ci/legacy_download_backup.py" apps/restore_app/restore_app/api_legacy.py
-          echo "API_FILES:"
           ls -l apps/restore_app/restore_app/api*.py
           bench --site site1.local execute frappe.db.count --args '["Item"]'
 

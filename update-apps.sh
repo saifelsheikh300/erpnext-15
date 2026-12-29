@@ -186,15 +186,19 @@ if command -v yarn >/dev/null 2>&1; then ok "yarn $(yarn -v 2>/dev/null)"; else 
 bench setup requirements > /tmp/update-apps-requirements.log 2>&1 \
   && ok "bench setup requirements خلص" \
   || { warn "setup requirements رجّع تحذير (/tmp/update-apps-requirements.log)"; tail -10 /tmp/update-apps-requirements.log | sed 's/^/    /'; }
-for _d in apps/*/; do
-  [ -d "$_d" ] || continue
-  _n="$(basename "$_d")"
-  [ -f "$_d/package.json" ] || continue
-  [ -d "$_d/node_modules" ] && continue
-  warn "node_modules ناقصة في $_n — بعمل yarn install"
-  ( cd "$_d" && yarn install --network-timeout 600000 > "/tmp/update-apps-yarn-$_n.log" 2>&1 ) \
-    && ok "yarn install خلص: $_n" \
-    || { warn "yarn install فشل: $_n (/tmp/update-apps-yarn-$_n.log)"; tail -8 "/tmp/update-apps-yarn-$_n.log" | sed 's/^/    /'; }
+# بيغطي أي تطبيق عنده package.json في جذره أو في frontend/ (hrms عنده frontend
+# فيه vite — من غيره الـbuild بيفشل بـ127: vite: not found).
+for _pkg in apps/*/package.json apps/*/frontend/package.json; do
+  [ -f "$_pkg" ] || continue
+  _dir="$(dirname "$_pkg")"
+  [ -d "$_dir/node_modules" ] && continue
+  _tag="$(printf '%s' "$_dir" | tr '/' '-')"
+  _yarn_args="--network-timeout 600000"
+  [ -f "$_dir/yarn.lock" ] && _yarn_args="$_yarn_args --frozen-lockfile"
+  warn "node_modules ناقصة في $_dir — بعمل yarn install"
+  ( cd "$_dir" && yarn install $_yarn_args > "/tmp/update-apps-yarn-$_tag.log" 2>&1 ) \
+    && ok "yarn install خلص: $_dir" \
+    || { warn "yarn install فشل: $_dir (/tmp/update-apps-yarn-$_tag.log)"; tail -8 "/tmp/update-apps-yarn-$_tag.log" | sed 's/^/    /'; }
 done
 
 say "3) migrate + build + clear-cache"

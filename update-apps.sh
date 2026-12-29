@@ -201,6 +201,31 @@ for _pkg in apps/*/package.json apps/*/frontend/package.json; do
     || { warn "yarn install فشل: $_dir (/tmp/update-apps-yarn-$_tag.log)"; tail -8 "/tmp/update-apps-yarn-$_tag.log" | sed 's/^/    /'; }
 done
 
+# node_modules/.bin فيه symlink مكسور = تثبيت ناقص بسبب الشبكة → vite/esbuild بيطلعوا
+# «not found» رغم إن المجلد موجود. بنفحص اللينكات ونعيد التثبيت لو لقينا واحد مكسور.
+for _bin in apps/*/node_modules/.bin apps/*/frontend/node_modules/.bin; do
+  [ -d "$_bin" ] || continue
+  _pkg_dir="$(dirname "$_bin")"
+  for _l in "$_bin"/*; do
+    [ -L "$_l" ] || continue
+    if [ ! -e "$_l" ]; then
+      warn "symlink مكسور: $_l — بعيد yarn install --force في $_pkg_dir"
+      ( cd "$_pkg_dir" && yarn install --force --network-timeout 600000 > /tmp/update-apps-yarnfix.log 2>&1 ) \
+        && ok "اتصلّح: $_pkg_dir" \
+        || { warn "فشل إصلاح $_pkg_dir (/tmp/update-apps-yarnfix.log)"; tail -5 /tmp/update-apps-yarnfix.log | sed 's/^/    /'; }
+      break
+    fi
+  done
+done
+
+# frappe بينفّذ `yarn build` جوه كل تطبيق (esbuild.js:run_build_command_for_apps).
+# لو .bin مش في PATH، الأدوات (vite/esbuild) بتطلع «not found» — فبنحطها كلها.
+for _bin in apps/*/node_modules/.bin apps/*/frontend/node_modules/.bin; do
+  [ -d "$_bin" ] && PATH="$PWD/$_bin:$PATH"
+done
+export PATH
+ok "PATH للـbuild فيه $(printf '%s' "$PATH" | tr ':' '\n' | grep -c 'node_modules/.bin') مجلد .bin"
+
 say "3) migrate + build + clear-cache"
 if ! bench --site "$SITE" migrate > /tmp/update-apps-migrate.log 2>&1; then
   tail -30 /tmp/update-apps-migrate.log

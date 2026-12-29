@@ -47,7 +47,7 @@
    "fieldname": "status",
    "fieldtype": "Select",
    "label": "الحالة",
-   "options": "قيد الانتظار\nجاري\nنجح\nفشل\nالملف غير صالح",
+   "options": "قيد الانتظار\nجاري\nنجح\nنجح مع ملاحظات\nفشل\nالملف غير صالح",
    "default": "قيد الانتظار",
    "read_only": 1,
    "in_list_view": 1

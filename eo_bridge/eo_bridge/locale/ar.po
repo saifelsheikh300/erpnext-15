@@ -1,0 +1,183 @@
+# Arabic (Egypt) translations added by the EasyOrders team.
+# الشغلة: نصوص hrms اللي مكانتش موجودة في ar.po بتاع frappe/erpnext/hrms.
+# الملف ده بيتجمع معاهم وقت التشغيل، فبيغطي الناقص من غير ما نلمس ملفات التطبيقات.
+msgid ""
+msgstr ""
+"Project-Id-Version: eo_bridge\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
+
+msgid "Accepted Job Applicants"
+msgstr "المتقدمين المقبولين"
+
+msgid "Active Employees"
+msgstr "الموظفين النشطين"
+
+msgid "Advance Amount must be greater than zero."
+msgstr "قيمة السلفة لازم تكون أكبر من صفر."
+
+msgid "Applicant-to-Hire Percentage"
+msgstr "نسبة المتقدمين اللي اتعيّنوا"
+
+msgid "Approved Claims (This Month)"
+msgstr "المطالبات المعتمدة (الشهر ده)"
+
+msgid "Arrear"
+msgstr "متأخرات"
+
+msgid "Bank/Cash Account Not Set"
+msgstr "الحساب البنكي/النقدي مش متحدد"
+
+msgid "Bank/Cash Account {0} must be a {1} Bank or Cash account of company {2}"
+msgstr "الحساب البنكي/النقدي {0} لازم يكون حساب {1} بنكي أو نقدي تابع لشركة {2}"
+
+msgid "Changed the Status for Other Half from {0} to {1} via Attendance Request as the status is Half Day"
+msgstr "اتغيّرت حالة النص التاني من {0} لـ{1} عن طريق طلب حضور لأن الحالة نص يوم"
+
+msgid "Closing this Job Opening for {1} may not be according to the Staffing Plan {0}.<br><br>"
+msgstr "إغلاق الوظيفة الشاغرة {1} ممكن ما يكونش متوافق مع خطة التوظيف {0}.<br><br>"
+
+msgid "Early Exit (This Month)"
+msgstr "انصراف مبكر (الشهر ده)"
+
+msgid "Employee Exits (This Year)"
+msgstr "الموظفين اللي خرجوا (السنة دي)"
+
+msgid "Employee must be a non-empty string."
+msgstr "لازم تحدد موظف."
+
+msgid "Employee {0} does not belong to Company {1}"
+msgstr "الموظف {0} مش تابع لشركة {1}"
+
+msgid "Employees Joining (This Quarter)"
+msgstr "موظفين هيبدأوا (الربع ده)"
+
+msgid "Employees Relieving (This Quarter)"
+msgstr "موظفين هيسيبوا العمل (الربع ده)"
+
+msgid "Expense Approver is mandatory"
+msgstr "معتمد المصروفات مطلوب"
+
+msgid "Expense Claims (This Month)"
+msgstr "مطالبات المصروفات (الشهر ده)"
+
+msgid "House Rent Allowance"
+msgstr "بدل سكن"
+
+msgid "Income Tax"
+msgstr "ضريبة الدخل"
+
+msgid "Invalid Shift"
+msgstr "وردية غير صحيحة"
+
+msgid "Job Offer Acceptance Rate"
+msgstr "نسبة قبول العروض الوظيفية"
+
+msgid "Job Offers (This Month)"
+msgstr "عروض وظيفية (الشهر ده)"
+
+msgid "Late Entry (This Month)"
+msgstr "دخول متأخر (الشهر ده)"
+
+msgid "Missing Payment Account"
+msgstr "حساب الدفع مش متحدد"
+
+msgid "New Hires (This Year)"
+msgstr "تعيينات جديدة (السنة دي)"
+
+msgid "On submission, attendance will be marked under this shift."
+msgstr "بعد الحفظ، الحضور هيتسجل على الوردية دي."
+
+msgid "Onboardings (This Month)"
+msgstr "تهيئة موظفين جدد (الشهر ده)"
+
+msgid "Optional. Leave blank to use the Mode of Payment set on this Advance, or the Company's Default Cash Account."
+msgstr "اختياري. سيبه فاضي عشان يستخدم طريقة الدفع المتحددة على السلفة دي، أو الحساب النقدي الافتراضي للشركة."
+
+msgid "Please select {0}."
+msgstr "اختار {0}."
+
+msgid "Professional Tax"
+msgstr "ضريبة مهنة"
+
+msgid "Promotions (This Month)"
+msgstr "ترقيات (الشهر ده)"
+
+msgid "Provident fund"
+msgstr "صندوق الادخار"
+
+msgid "Rejected Claims (This Month)"
+msgstr "المطالبات المرفوضة (الشهر ده)"
+
+msgid "Rejected Job Applicants"
+msgstr "المتقدمين المرفوضين"
+
+msgid "Return Advance"
+msgstr "رد السلفة"
+
+msgid "Select Payment Account"
+msgstr "اختار حساب الدفع"
+
+msgid "Separations (This Month)"
+msgstr "إنهاء خدمات (الشهر ده)"
+
+msgid "Set the Payment Account in {0} before making the bank entry"
+msgstr "حدد حساب الدفع في {0} قبل ما تعمل القيد البنكي"
+
+msgid "Shift Not Assigned"
+msgstr "الوردية مش متعيّنة"
+
+msgid "Shift {0} is not assigned to Employee {1} for this period."
+msgstr "الوردية {0} مش متعيّنة للموظف {1} في الفترة دي."
+
+msgid "Total Absent (This Month)"
+msgstr "إجمالي الغياب (الشهر ده)"
+
+msgid "Total Applicants (This Month)"
+msgstr "إجمالي المتقدمين (الشهر ده)"
+
+msgid "Total Declaration Submitted"
+msgstr "إجمالي الإقرارات المقدمة"
+
+msgid "Total Incentive Given(Last month)"
+msgstr "إجمالي الحوافز المصروفة (الشهر اللي فات)"
+
+msgid "Total Outgoing Salary(Last month)"
+msgstr "إجمالي الرواتب المصروفة (الشهر اللي فات)"
+
+msgid "Total Present (This Month)"
+msgstr "إجمالي الحضور (الشهر ده)"
+
+msgid "Total Salary Structure"
+msgstr "إجمالي هيكل الراتب"
+
+msgid "Training Result {0} already exists for Training Event {1}"
+msgstr "نتيجة التدريب {0} موجودة بالفعل لحدث التدريب {1}"
+
+msgid "Trainings (This Month)"
+msgstr "تدريبات (الشهر ده)"
+
+msgid "Transfers (This Month)"
+msgstr "نقل موظفين (الشهر ده)"
+
+msgid "Updated Status for Other Half from {0} to {1} for date {2} in the attendance record {3}"
+msgstr "اتحدّثت حالة النص التاني من {0} لـ{1} لتاريخ {2} في سجل الحضور {3}"
+
+msgid "Value cannot be more than {0} for {1}"
+msgstr "القيمة مش ممكن تزيد عن {0} لـ{1}"
+
+msgid "Value is too large"
+msgstr "القيمة كبيرة أوي"
+
+msgid "You are not permitted to update another employee's goal."
+msgstr "مش مسموح لك تعدّل هدف موظف تاني."
+
+msgid "You do not have access to Employee {0}"
+msgstr "مش عندك صلاحية على الموظف {0}"
+
+msgid "{0} is required for a half day request"
+msgstr "{0} مطلوب لطلب نص يوم"
+

@@ -14,7 +14,7 @@ on:
         default: "3"
 
 concurrency:
-  group: demo-tunnel-items
+  group: demo-tunnel-items-v2
   cancel-in-progress: true
 
 permissions:

@@ -5,6 +5,7 @@
 #   bash fix-site-config.sh --list                 # جرد: القواعد، عدد جداولها، والنسخ الاحتياطية
 #   bash fix-site-config.sh --db <db_name>         # خلّي السايت يشاور على القاعدة دي + ظبط الصلاحيات
 #   bash fix-site-config.sh --rollback             # رجّع site_config من نسخة .pre-restore
+#   bash fix-site-config.sh --cleanup-temp [--yes] # اعرض/اشيل القواعد المؤقتة اللي اسمها بيبدأ بـ_
 #
 # مش بيطبع أي باسورد، وبياخد نسخة من site_config.json قبل أي تعديل.
 set -uo pipefail
@@ -84,9 +85,42 @@ do_rollback() {
   do_list
 }
 
+do_cleanup() {
+  local yes="${1:-}"
+  say "قواعد مؤقتة (اسمها بيبدأ بـ_ ومش القاعدة الحالية)"
+  mysql_root "SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE '\\_%' AND schema_name NOT IN ('information_schema','performance_schema');" > /tmp/_tmp_dbs.txt
+  if [ ! -s /tmp/_tmp_dbs.txt ]; then
+    ok "مفيش قواعد مؤقتة."
+    return 0
+  fi
+  local found=0
+  while read -r db; do
+    [ -n "$db" ] || continue
+    [ "$db" = "$CUR_DB" ] && { warn "$db هي قاعدة السايت الحالية — مش هتتشال"; continue; }
+    local tables
+    tables="$(mysql_root "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$db';")"
+    printf '    %s — %s جدول\n' "$db" "$tables"
+    found=$((found+1))
+  done < /tmp/_tmp_dbs.txt
+  [ "$found" -eq 0 ] && { ok "مفيش حاجة تتشال."; return 0; }
+
+  if [ "$yes" != "--yes" ]; then
+    printf '\n  ده اللي هيتشال. للتأكيد: bash fix-site-config.sh --cleanup-temp --yes\n'
+    return 0
+  fi
+  while read -r db; do
+    [ -n "$db" ] || continue
+    [ "$db" = "$CUR_DB" ] && continue
+    mysql_root "DROP DATABASE IF EXISTS \`$db\`;" && ok "القاعدة $db اتشالت"
+    mysql_root "DROP USER IF EXISTS '$db'@'localhost';" && ok "المستخدم $db@localhost اتشال"
+  done < /tmp/_tmp_dbs.txt
+  rm -f /tmp/_tmp_dbs.txt
+}
+
 case "${1:-}" in
   --list) do_list ;;
   --db) [ -n "${2:-}" ] || { bad "استخدم: --db <db_name>"; exit 1; }; do_switch "$2" ;;
   --rollback) do_rollback ;;
-  *) echo "استخدم: --list | --db <db_name> | --rollback"; exit 1 ;;
+  --cleanup-temp) do_cleanup "${2:-}" ;;
+  *) echo "استخدم: --list | --db <db_name> | --rollback | --cleanup-temp [--yes]"; exit 1 ;;
 esac

@@ -3,12 +3,22 @@ const http = require("node:http");
 const net = require("node:net");
 const PORT = +(process.env.PROXY_PORT || 8080);
 const SITE = process.env.SITE || "site1.local";
-const target = (url) => (url.startsWith("/socket.io") ? 9000 : 8000);
-const headers = (req) => ({
-	...req.headers, // Host and Origin pass through, so Frappe's origin check stays on
-	"x-frappe-site-name": SITE,
-	"x-forwarded-proto": req.headers["x-forwarded-proto"] || "http",
-});
+const is_socket = (url) => url.startsWith("/socket.io") || /\/socket\.io(\/|$)/.test(url);
+const target = (url) => (is_socket(url) ? 9000 : 8000);
+const headers = (req) => {
+	const h = {
+		...req.headers, // Host and Origin pass through, so Frappe's origin check stays on
+		"x-frappe-site-name": SITE,
+		"x-forwarded-proto": req.headers["x-forwarded-proto"] || "http",
+	};
+	// frappe's realtime rejects a socket whose Origin hostname != Host hostname
+	// ("Invalid origin"). Behind the tunnel/desktop proxy the browser may send no
+	// Origin at all, so pin it to the Host we already forward.
+	if (is_socket(req.url)) {
+		h.origin = "http://" + (req.headers.host || SITE);
+	}
+	return h;
+};
 
 const server = http.createServer((req, res) => {
 	const up = http.request(

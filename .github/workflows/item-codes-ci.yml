@@ -71,21 +71,31 @@ jobs:
           set -eo pipefail
           export PATH="$HOME/.local/bin:$PATH"
           cd "$BENCH"
+          mkdir -p "$HOME/frappe/logs" "$BENCH/logs" "$BENCH/sites/$SITE/logs" "$BENCH/$SITE/logs" "sites/$SITE/logs"
           cat > /tmp/seed_groups.py <<'PY'
-          import os
           import frappe
+
           _sites = __import__("os").path.abspath("sites")
-          for _d in (__import__("os").path.join(_sites, "site1.local", "logs"), __import__("os").path.join(_sites, "logs"),
-                     __import__("os").path.join(__import__("os").getcwd(), "site1.local", "logs"), __import__("os").path.join(__import__("os").getcwd(), "logs")):
+          for _d in (_sites + "/site1.local/logs", _sites + "/logs", "site1.local/logs", "logs"):
               __import__("os").makedirs(_d, exist_ok=True)
           frappe.init(site="site1.local", sites_path=_sites)
           try:
               frappe.local.sites_path = _sites
-              frappe.local.site_path = __import__("os").path.join(_sites, "site1.local")
+              frappe.local.site_path = _sites + "/site1.local"
           except Exception:
               pass
           frappe.connect()
           frappe.set_user("Administrator")
+
+          # الموقع الجديد من غير wizard مفيهوش لا All Item Groups ولا UOM — بننشئهم هنا
+          if not frappe.db.exists("Item Group", "All Item Groups"):
+              frappe.get_doc({"doctype": "Item Group", "item_group_name": "All Item Groups",
+                              "is_group": 1}).insert(ignore_permissions=True)
+              print("created root: All Item Groups")
+          if not frappe.db.exists("UOM", "Nos"):
+              frappe.get_doc({"doctype": "UOM", "uom_name": "Nos"}).insert(ignore_permissions=True)
+              print("created UOM: Nos")
+
           MAIN = ["مشروبات", "ألبان وأجبان", "مواد غذائية", "مخبوزات وحلويات", "منظفات وعناية"]
           SUBS = {"مشروبات": ["عصائر", "مياه معدنية"], "ألبان وأجبان": ["أجبان", "ألبان"]}
           for n in MAIN:

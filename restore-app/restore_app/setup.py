@@ -18,6 +18,15 @@ def after_install():
 def after_migrate():
     load_workspace()
     ensure_tools_data_link()
+    # لو استرجاع قديم اتقطع وساب الموقع على قاعدة مؤقتة، نرجّعه
+    try:
+        from restore_app.restore_app.doctype.database_restore.database_restore import (
+            recover_if_stuck,
+        )
+
+        recover_if_stuck()
+    except Exception:
+        pass
 
 
 def load_workspace():

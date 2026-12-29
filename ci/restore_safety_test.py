@@ -108,7 +108,13 @@ def run_one(backup_path):
     frappe.db.commit()
     status = frappe.db.get_value("Database Restore", doc.name, "status")
     reason = frappe.db.get_value("Database Restore", doc.name, "reason")
-    print("  DR=%s status=%s reason=%s" % (doc.name, status, (reason or "")[:200]))
+    print("  DR=%s status=%s reason=%s" % (doc.name, status, (reason or "")[:300]))
+    log = frappe.db.get_value("Database Restore", doc.name, "log") or ""
+    tail = log[-4000:]
+    print("  --- LOG TAIL ---")
+    for line in tail.splitlines():
+        print("    " + line)
+    print("  --- /LOG TAIL ---")
     return status
 
 

@@ -2,6 +2,7 @@ import gzip
 import json
 import os
 import subprocess
+import threading
 
 import frappe
 from frappe import _
@@ -66,22 +67,47 @@ def enqueue_restore(docname):
     doc.db_set("finished_on", None, update_modified=False)
     frappe.db.commit()
 
-    # الـenqueue الأول: لو فشل ما ينفعش نسيب السجل «قيد الانتظار» للأبد.
+    # بنشغّلها في thread منفصل: مش معتمدين على الـworker ولا على Redis queue،
+    # والطلب بيرجع فورًا والحالة بتبقى «جاري» في نفس اللحظة.
     try:
-        frappe.enqueue(
-            "restore_app.restore_app.doctype.database_restore.database_restore.run_restore",
-            queue="long",
-            timeout=7200,
-            docname=doc.name,
-        )
+        doc.db_set("status", "جاري", update_modified=False)
+        frappe.db.commit()
+        _start_restore_thread(doc.name)
     except Exception:
-        frappe.log_error(frappe.get_traceback(), "Database Restore: enqueue failed")
-        msg = "تعذر إرسال الطلب للخلفية — اتأكد إن الـworker شغال"
+        frappe.log_error(frappe.get_traceback(), "Database Restore: start failed")
+        msg = "تعذر بدء الاسترجاع — جرّب تاني، ولو اتكرر راجع اللوج"
         doc.db_set("status", "فشل", update_modified=False)
         doc.db_set("reason", msg, update_modified=False)
         frappe.db.commit()
         frappe.throw(_(msg))
     return doc.name
+
+
+def _start_restore_thread(docname):
+    """بيشغّل الاسترجاع في thread مستقل باتصاله الخاص — بيرجع فورًا."""
+    site = frappe.local.site
+    sites_path = frappe.local.sites_path
+
+    def runner():
+        try:
+            frappe.init(site=site, sites_path=sites_path)
+            frappe.connect()
+            run_restore(docname)
+        except Exception:
+            try:
+                frappe.log_error(frappe.get_traceback(), "Database Restore thread")
+            except Exception:
+                pass
+        finally:
+            try:
+                frappe.destroy()
+            except Exception:
+                pass
+
+    thread = threading.Thread(target=runner, name="db-restore-%s" % docname)
+    thread.daemon = False
+    thread.start()
+    return thread
 
 
 def _next_name(offset=0):
@@ -215,15 +241,30 @@ def _file_path(file_url):
     return None
 
 
-def _run(args, bench_path, check=True):
-    proc = subprocess.run(
-        args,
-        cwd=bench_path,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=7000,
-    )
+RESTORE_TIMEOUT = 1800  # ٣٠ دقيقة أقصى للاسترجاع نفسه
+CMD_TIMEOUT = 900  # ١٥ دقيقة لأي أمر تاني (migrate/backup/...)
+
+
+def _run(args, bench_path, check=True, timeout=CMD_TIMEOUT):
+    """أي أمر خارجي بيتنفّذ من غير إدخال، بمهلة، ولو علّق بيتقتل ويرجع سبب واضح."""
+    try:
+        proc = subprocess.run(
+            args,
+            cwd=bench_path,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        partial = ""
+        for chunk in (exc.stdout, exc.stderr):
+            if chunk:
+                partial += chunk if isinstance(chunk, str) else chunk.decode("utf-8", "replace")
+        raise RuntimeError(
+            "الأمر علّق أكتر من %d ثانية واتقتل: %s\n%s"
+            % (timeout, " ".join(args), partial[-1500:])
+        )
     out = (proc.stdout or "") + (proc.stderr or "")
     if check and proc.returncode != 0:
         raise RuntimeError("فشل الأمر: %s\n%s" % (" ".join(args), out))
@@ -381,9 +422,10 @@ def _reconnect():
 
 
 NO_ROOT_PASSWORD_MSG = (
-    "مش قادر أدخل على MariaDB بحساب root — الاسترجاع محتاج صلاحية إنشاء قاعدة جديدة. "
-    "الحل: على السيرفر نفّذ bench set-config -g root_password <باسورد root> "
-    "أو حط الباسورد في MARIADB_ROOT_PASSWORD. جرّبت: الإعدادات، debian.cnf، root، وبدون باسورد."
+    "الاسترجاع محتاج باسورد MariaDB root — من غيره bench بيسأل على الإدخال ويعلّق، "
+    "فبوقف قبل أي لمس بدل ما أعلّق. الحل: نفّذ على السيرفر "
+    "bench set-config -g root_password <باسورد root> أو حط MARIADB_ROOT_PASSWORD. "
+    "ملاحظة: لو root بيدخل بدون باسورد، لازم تحدد له باسورد الأول — bench مش بيقبل الفاضي."
 )
 
 
@@ -403,17 +445,23 @@ def _restore(bench, bench_path, base_args, root_pw):
     العملية تعلّق أو تفشل بسبب غامض.
     """
     if not root_pw:
-        code, out = _run([bench] + base_args, bench_path, check=False)
-        if code != 0 and _looks_like_password_prompt(out):
-            raise RootPasswordMissing(NO_ROOT_PASSWORD_MSG)
-        return code, out
+        # ممنوع نشغل bench من غير الباسورد: بيسأل على الإدخال ويعلّق.
+        raise RootPasswordMissing(NO_ROOT_PASSWORD_MSG)
     code, out = _run(
-        [bench] + base_args + ["--mariadb-root-password", root_pw], bench_path, check=False
+        [bench] + base_args + ["--mariadb-root-password", root_pw],
+        bench_path,
+        check=False,
+        timeout=RESTORE_TIMEOUT,
     )
     if code != 0 and "No such option" in out:
         code, out = _run(
-            [bench] + base_args + ["--root-password", root_pw], bench_path, check=False
+            [bench] + base_args + ["--db-root-password", root_pw],
+            bench_path,
+            check=False,
+            timeout=RESTORE_TIMEOUT,
         )
+    if code != 0 and _looks_like_password_prompt(out):
+        raise RootPasswordMissing(NO_ROOT_PASSWORD_MSG)
     return code, out
 
 
@@ -679,6 +727,10 @@ def run_restore(docname):
     site_config_path = os.path.join(frappe.utils.get_site_path(), "site_config.json")
     bench = _bench(bench_path)
     root_pw, root_src = _detect_root_password(bench_path)
+    if root_src and not root_pw:
+        # MariaDB بيدخل بدون باسورد، بس bench بيسأل ومبيقبلش الفاضي — بنوقف بسرعة برسالة واضحة
+        root_src = ""
+        root_pw = ""
     log = []
 
     def add(text):
@@ -686,6 +738,14 @@ def run_restore(docname):
         if len(text) > 4000:
             text = text[:2000] + "\n...[مختصر]...\n" + text[-1500:]
         log.append(text)
+
+    def flush():
+        """نكتب اللوج على طول عشان الشاشة تشوف التقدم بدل ما تقعد من غير أي مخرجات."""
+        try:
+            doc.log = "\n".join(log)[-60000:]
+            _persist(doc)
+        except Exception:
+            pass
 
     def save(status=None, reason=None):
         doc.log = "\n".join(log)[-60000:]
@@ -769,6 +829,7 @@ def run_restore(docname):
         _reconnect()
 
         log.append("\n== الاسترجاع ==")
+        flush()
         args = ["--site", site, "restore", db_file, "--force"]
         if pub_file:
             args += ["--with-public-files", pub_file]
@@ -777,6 +838,7 @@ def run_restore(docname):
         log.append("$ " + " ".join([bench] + args))
         code, out = _restore(bench, bench_path, args, root_pw)
         add(out)
+        flush()
         # الاسترجاع بيعيد كتابة site_config (اسم القاعدة وباسوردها) — نقراه من جديد
         _hard_reinit(site, sites_path)
         if code != 0:
@@ -812,6 +874,7 @@ def run_restore(docname):
             if not good:
                 add(out[-1200:])
                 failed.append(label)
+            flush()
             return good
 
         step("migrate (بناء الجداول الناقصة زي tabDatabase Restore)", ["migrate"])
@@ -829,6 +892,11 @@ def run_restore(docname):
             ],
         )
         step("مسح الكاش", ["clear-cache"])
+        # تأكيد التعريب من نفس العملية كمان (لو bench execute كتب في اتصال تاني)
+        try:
+            apply_arabic()
+        except Exception:
+            add(frappe.get_traceback())
 
         log.append("\n== تحقق بعد الاسترجاع ==")
         try:
@@ -836,7 +904,7 @@ def run_restore(docname):
             log.append(json.dumps(checks, ensure_ascii=False))
             if checks.get("tabUser", -1) <= 0:
                 failed.append("جدول المستخدمين فاضي أو ناقص")
-            if checks.get("tabCompany", -1) <= 0:
+            if _expect_companies and checks.get("tabCompany", -1) <= 0:
                 failed.append("جدول الشركات فاضي أو ناقص")
             if checks.get("tabDatabase Restore", -1) < 0:
                 failed.append("جدول Database Restore لسه مش موجود (محتاج migrate)")

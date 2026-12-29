@@ -71,11 +71,27 @@ function watch_status(frm) {
     if (frm.__eo_restore_watch) return;
     frm.__eo_restore_watch = true;
 
+    const started_at = Date.now();
+    let warned_pending = false;
     const tick = () => {
         frappe.db
             .get_value("Database Restore", frm.doc.name, "status")
             .then((r) => {
                 const status = r && r.message && r.message.status;
+                if (
+                    status === "قيد الانتظار" &&
+                    !warned_pending &&
+                    Date.now() - started_at > 60000
+                ) {
+                    warned_pending = true;
+                    frappe.msgprint({
+                        title: __("الطلب لسه في الانتظار"),
+                        indicator: "orange",
+                        message: __(
+                            "الاسترجاع بيشتغل جوه خدمة الموقع نفسها من غير طابور خلفي. لو الحالة فضلت «قيد الانتظار» أكتر من دقيقة، يبقى الكود على السيرفر قديم أو الخدمة اتعادت — شوف لوج السيرفر."
+                        ),
+                    });
+                }
                 const finished =
                     status === "نجح" ||
                     status === "نجح مع ملاحظات" ||

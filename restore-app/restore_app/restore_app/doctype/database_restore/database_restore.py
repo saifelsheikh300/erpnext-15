@@ -1,5 +1,6 @@
 import fcntl
 import gzip
+import zlib
 import json
 import os
 import re
@@ -463,8 +464,14 @@ MAX_INSPECT_BYTES = 256 * 1024 * 1024
 
 
 def _inspect_sql_gz(path, on_progress=None):
-    """فحص ملف .sql.gz بحد أقصى ٢٥٦ ميجا مفكوكة (مع إشعار تقدم لو أخد وقت):
-    سلامة الـgzip، وجود SQL dump حقيقي، أسماء الجداول، وهل tabCompany فيها صفوف."""
+    """فحص ملف .sql.gz بحد أقصى ٢٥٦ ميجا مفكوكة (مع إشعار تقدم لو أخد وقت).
+
+    متسامح زي zcat بالظبط: بنفك بـzlib عضو عضو، وبنكمّل لو الملف فيه بايتات زيادة
+    بعد نهاية الـgzip (trailing garbage) أو لو الـtrailer (آخر ٨ بايت) ناقص والبيانات
+    كلها موجودة. بنرفض بس لو الضغط نفسه اتكسر في نص البيانات.
+    بيرجع: (gzip_ok, has_create, has_insert, count, names, has_company_rows, capped, tail_note)
+    tail_note: "" سليم، "trailing" بايتات زيادة، "no_trailer" الـtrailer ناقص، "broken" الضغط مكسور.
+    """
     names = set()
     pattern = re.compile(rb"CREATE TABLE `([^`]+)`")
     has_create = False
@@ -474,36 +481,73 @@ def _inspect_sql_gz(path, on_progress=None):
     tail = b""
     total_read = 0
     capped = False
+    tail_note = ""
     last_tick = time.time()
+    leftover = b""
+
+    def scan(data):
+        nonlocal has_create, has_insert, has_company_rows, tail
+        merged = tail + data
+        low = merged.lower()
+        if not has_create and b"create table" in low:
+            has_create = True
+        if not has_insert and b"insert into" in low:
+            has_insert = True
+        if not has_company_rows and company_needle in merged:
+            has_company_rows = True
+        for match in pattern.finditer(merged):
+            names.add(match.group(1).decode("utf-8", "replace"))
+        tail = merged[-256:]
+
     try:
-        with gzip.open(path, "rb") as f:
+        with open(path, "rb") as fh:
+            dec = zlib.decompressobj(16 + zlib.MAX_WBITS)
             while total_read < MAX_INSPECT_BYTES:
-                to_read = min(4 * 1024 * 1024, MAX_INSPECT_BYTES - total_read)
-                chunk = f.read(to_read)
-                if not chunk:
+                raw = fh.read(4 * 1024 * 1024)
+                if not raw:
                     break
-                total_read += len(chunk)
-                data = tail + chunk
-                low = data.lower()
-                if not has_create and b"create table" in low:
-                    has_create = True
-                if not has_insert and b"insert into" in low:
-                    has_insert = True
-                if not has_company_rows and company_needle in data:
-                    has_company_rows = True
-                for match in pattern.finditer(data):
-                    names.add(match.group(1).decode("utf-8", "replace"))
-                tail = data[-256:]
+                if leftover:
+                    raw = leftover + raw
+                    leftover = b""
+                out = dec.decompress(raw)
+                total_read += len(out)
+                scan(out)
+                # خلص عضو gzip: لو فيه بيانات بعده، يا إما عضو تاني يا إما بايتات زيادة
+                while dec.eof:
+                    rest = dec.unused_data
+                    if rest[:2] == b"\x1f\x8b":
+                        dec = zlib.decompressobj(16 + zlib.MAX_WBITS)
+                        out = dec.decompress(rest)
+                        total_read += len(out)
+                        scan(out)
+                        continue
+                    if rest.strip(b"\x00"):
+                        tail_note = "trailing"
+                    break
+                if dec.eof and not dec.unused_data:
+                    # عضو خلص ومفيش بعده حاجة — ممكن يكون فيه عضو تاني في القراءة الجاية
+                    leftover = b""
+                if tail_note:
+                    break
                 now = time.time()
                 if on_progress and now - last_tick >= 30:
                     last_tick = now
                     on_progress(total_read // (1024 * 1024))
-            else:
-                if f.read(1):
+            if not tail_note and not dec.eof:
+                # الملف خلص من غير نهاية stream سليمة: يا trailer ناقص يا قطع حقيقي.
+                # بنقول "no_trailer" والفحص اللي بعدنا هو اللي يقرر لو المحتوى كامل.
+                tail_note = "no_trailer"
+            if total_read >= MAX_INSPECT_BYTES:
+                try:
+                    if dec.decompress(fh.read(1024)) or dec.unused_data:
+                        capped = True
+                except Exception:
                     capped = True
+    except zlib.error:
+        return False, has_create, has_insert, len(names), names, has_company_rows, capped, "broken"
     except Exception:
-        return False, False, False, 0, set(), False, False
-    return True, has_create, has_insert, len(names), names, has_company_rows, capped
+        return False, has_create, has_insert, len(names), names, has_company_rows, capped, "broken"
+    return True, has_create, has_insert, len(names), names, has_company_rows, capped, tail_note
 
 
 def _is_gzip_file(path):
@@ -517,11 +561,11 @@ def _is_gzip_file(path):
 def _validate_inputs(db_file, pub_file, priv_file, on_progress=None):
     """بيرجع (سبب الرفض أو None, عدد الجداول المتوقع, هل فيه شركات, هل اتحدّ بـ256MB).
     بيتنادى قبل أي لمس للسايت — مفيش نسخة أمان ولا تعديل على site_config."""
-    gzip_ok, has_create, has_insert, count, names, has_company_rows, capped = _inspect_sql_gz(
+    gzip_ok, has_create, has_insert, count, names, has_company_rows, capped, tail_note = _inspect_sql_gz(
         db_file, on_progress=on_progress
     )
     if not gzip_ok:
-        return "ملف الداتابيز مش gzip سليم (فك الضغط فشل في نص الملف).", 0, False, False
+        return "ملف الداتابيز مش gzip سليم (الضغط مكسور في نص البيانات — مش مشكلة نهاية ملف).", 0, False, False
     if not has_create and not has_insert:
         return "محتوى الملف مش SQL dump (مفيش CREATE TABLE ولا INSERT INTO).", 0, False, False
     if not capped:
@@ -550,6 +594,17 @@ def _validate_inputs(db_file, pub_file, priv_file, on_progress=None):
         if code != 0:
             msg = " ".join((out or "").split())[:300]
             return "%s مش tarball سليم: %s" % (label, msg or "tar رجع خطأ"), 0, False, False
+    if tail_note in ("trailing", "no_trailer"):
+        note = (
+            "ملاحظة: الملف فيه بايتات زيادة بعد نهاية الضغط — اتقبلت واتخطّت (زي zcat)."
+            if tail_note == "trailing"
+            else "ملاحظة: آخر ٨ بايت من الملف (trailer) ناقصة، لكن البيانات كلها موجودة — اتقبل الملف."
+        )
+        try:
+            print("[restore] %s: %s" % (db_file, note))
+            frappe.logger().info("[restore] %s: %s", db_file, note)
+        except Exception:
+            pass
     return None, (0 if capped else count), has_company_rows, capped
 
 

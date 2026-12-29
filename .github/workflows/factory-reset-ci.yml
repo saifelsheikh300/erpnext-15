@@ -1,0 +1,287 @@
+name: factory-reset-ci
+
+# إثبات إن factory-reset.sh بيرجّع السايت زي أول ما اتنزّل:
+#  ١) بنجهّز سايت فيه داتا حقيقية (فئات بأكواد + أصناف + أسعار + عملاء).
+#  ٢) بنعمل نسخة احتياطية ونحفظ بصمة ملفات مجلد النسخ.
+#  ٣) بنشغّل السكربت بأمر واحد من غير أي متغيرات.
+#  ٤) بنتحقق لوحدنا (مش من كلام السكربت): ٠ أصناف، ٠ فئات بأكواد، ٠ أسعار،
+#     ٠ عملاء، ٠ فواتير، ٠ قيود، التطبيقات مركّبة، الموقع 200، اللغة عربي،
+#     وملفات النسخ القديمة زي ما هي بنفس البصمة.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'factory-reset.sh'
+      - 'customizations/apps/plex_theme/**'
+      - '.github/workflows/factory-reset-ci.yml'
+
+concurrency:
+  group: factory-reset-ci
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  reset:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      SITE: site1.local
+      BENCH: /home/runner/frappe/frappe-bench
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: ١) الحزم
+        run: |
+          set -e
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            mariadb-server mariadb-client redis-server python3-dev python3-pip \
+            python3-venv libmariadb-dev git curl pkg-config libffi-dev build-essential
+          sudo npm install -g yarn
+
+      - name: ٢) mariadb + redis
+        run: |
+          set -e
+          sudo service mariadb start
+          sleep 5
+          sudo mysql -uroot -e "ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('root'); FLUSH PRIVILEGES;"
+          mysql -uroot -proot -e "SELECT 1;"
+          redis-server --port 13000 --daemonize yes
+          redis-server --port 11000 --daemonize yes
+          sleep 2
+          redis-cli -p 11000 ping
+
+      - name: ٣) bench init
+        run: |
+          set -e
+          python3 -m pip install --user frappe-bench
+          export PATH="$HOME/.local/bin:$PATH"
+          mkdir -p "$HOME/frappe"
+          cd "$HOME/frappe"
+          bench init --skip-redis-config-generation --frappe-branch version-15 --python python3 frappe-bench
+          cd frappe-bench
+          bench set-config -g db_host 127.0.0.1
+          bench set-config -g db_port 3306
+          bench set-config -g redis_cache redis://127.0.0.1:13000
+          bench set-config -g redis_queue redis://127.0.0.1:11000
+          bench set-config -g redis_socketio redis://127.0.0.1:11000
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: ٤) erpnext + سايت
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          bench get-app erpnext --branch version-15
+          bench new-site site1.local --mariadb-root-password root --admin-password admin --no-mariadb-socket
+          bench set-config -g root_password root
+          bench --site site1.local install-app erpnext
+
+      - name: ٥) plex_theme + restore_app
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          cp -r "$GITHUB_WORKSPACE/customizations/apps/plex_theme" apps/plex_theme
+          rm -rf apps/plex_theme/.git
+          if [ -s sites/apps.txt ] && [ -n "$(tail -c1 sites/apps.txt)" ]; then echo >> sites/apps.txt; fi
+          grep -qx plex_theme sites/apps.txt || echo plex_theme >> sites/apps.txt
+          env/bin/pip install -e apps/plex_theme
+          bench --site site1.local install-app plex_theme
+          rm -rf /tmp/apps && mkdir -p /tmp/apps
+          cp -r "$GITHUB_WORKSPACE/restore-app" /tmp/apps/restore_app
+          ( cd /tmp/apps/restore_app && git init -q && git add -A \
+            && git -c user.email=ci@example.com -c user.name=ci commit -qm init )
+          if ! bench get-app /tmp/apps/restore_app; then
+            rm -rf apps/restore_app
+            cp -r /tmp/apps/restore_app apps/restore_app
+            grep -qx restore_app sites/apps.txt || printf '\nrestore_app\n' >> sites/apps.txt
+            env/bin/pip install -e apps/restore_app
+          fi
+          bench --site site1.local install-app restore_app
+          bench --site site1.local migrate 2>&1 | tail -5
+          echo "apps: $(bench --site site1.local list-apps | tr '\n' ' ')"
+
+      - name: ٦) داتا حقيقية (فئات بأكواد + أصناف + أسعار + عملاء)
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          cat > apps/plex_theme/plex_theme/ci_seed_reset.py <<'PYSEED'
+          import frappe
+
+
+          def run():
+              if not frappe.db.exists("Item Group", "All Item Groups"):
+                  frappe.get_doc({"doctype": "Item Group", "item_group_name": "All Item Groups",
+                                  "is_group": 1}).insert(ignore_permissions=True)
+              if not frappe.db.exists("UOM", "Nos"):
+                  frappe.get_doc({"doctype": "UOM", "uom_name": "Nos"}).insert(ignore_permissions=True)
+              main = ["ألبان وأجبان", "مخبوزات وحلويات", "مشروبات", "منظفات وعناية", "مواد غذائية"]
+              subs = {
+                  "ألبان وأجبان": ["أجبان", "حليب", "زبادي"],
+                  "مخبوزات وحلويات": ["بسكويت", "شوكولاتة", "مقرمشات"],
+                  "مشروبات": ["ساخنة", "عصائر", "غازية", "مياه"],
+                  "منظفات وعناية": ["عناية شخصية", "منظفات منزلية"],
+                  "مواد غذائية": ["زيوت وسمن", "سكر ودقيق", "معلبات", "مكرونة وأرز"],
+              }
+              for name in main:
+                  if not frappe.db.exists("Item Group", name):
+                      frappe.get_doc({"doctype": "Item Group", "item_group_name": name,
+                                      "parent_item_group": "All Item Groups",
+                                      "is_group": 1}).insert(ignore_permissions=True)
+              for parent, kids in subs.items():
+                  for kid in kids:
+                      if not frappe.db.exists("Item Group", kid):
+                          frappe.get_doc({"doctype": "Item Group", "item_group_name": kid,
+                                          "parent_item_group": parent,
+                                          "is_group": 0}).insert(ignore_permissions=True)
+              frappe.db.commit()
+              from plex_theme.setup import install_item_codes
+
+              install_item_codes()
+              for i in range(1, 21):
+                  code = "RST-ITEM-%02d" % i
+                  if not frappe.db.exists("Item", code):
+                      frappe.get_doc({"doctype": "Item", "item_code": code, "item_name": code,
+                                      "item_group": "أجبان", "stock_uom": "Nos",
+                                      "standard_rate": 50 + i}).insert(ignore_permissions=True)
+              frappe.db.commit()
+              for i in range(1, 6):
+                  name = "RST-CUST-%02d" % i
+                  if not frappe.db.exists("Customer", name):
+                      frappe.get_doc({"doctype": "Customer", "customer_name": name,
+                                      "customer_group": "All Customer Groups",
+                                      "territory": "All Territories"}).insert(ignore_permissions=True)
+              frappe.db.commit()
+              print("SEED_ITEMS=%d" % frappe.db.count("Item"))
+              print("SEED_GROUPS_CODED=%d" % frappe.db.count(
+                  "Item Group", {"custom_item_group_code": ["is", "set"]}))
+              print("SEED_CUSTOMERS=%d" % frappe.db.count("Customer"))
+          PYSEED
+          bench --site "$SITE" execute plex_theme.ci_seed_reset.run 2>&1 | tee /tmp/seed.log
+          grep -q 'SEED_ITEMS=' /tmp/seed.log
+          echo "--- قبل التفريت ---"
+          bench --site "$SITE" mariadb -N -B -e 'select count(*) from tabItem' | sed 's/^/ITEMS_BEFORE=/'
+          bench --site "$SITE" mariadb -N -B -e "select count(*) from \`tabItem Group\` where custom_item_group_code is not null and custom_item_group_code != ''" | sed 's/^/CODED_BEFORE=/'
+          bench --site "$SITE" mariadb -N -B -e 'select count(*) from tabCustomer' | sed 's/^/CUSTOMERS_BEFORE=/'
+
+      - name: ٧) نسخة احتياطية + بصمة مجلد النسخ
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          bench --site "$SITE" backup --with-files
+          D="sites/$SITE/private/backups"
+          ls -l "$D"
+          ( cd "$D" && sha256sum * ) | sort -k2 > /tmp/backups-before.txt
+          wc -l < /tmp/backups-before.txt | sed 's/^/BACKUP_FILES_BEFORE=/'
+
+      - name: ٨) تشغيل factory-reset.sh (أمر واحد بدون متغيرات)
+        run: |
+          set +e
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          nohup bench serve --port 8000 > /tmp/serve.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl -sf -o /dev/null http://127.0.0.1:8000/api/method/ping && break
+            sleep 3
+          done
+          cd "$GITHUB_WORKSPACE"
+          bash factory-reset.sh > /tmp/reset.log 2>&1
+          RC=$?
+          echo "RESET_RC=$RC"
+          echo "RESET_RC=$RC" >> "$GITHUB_STEP_SUMMARY"
+          tail -40 /tmp/reset.log
+          {
+            echo "## سجل factory-reset.sh"
+            echo '```'
+            tail -60 /tmp/reset.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "RC=$RC" > /tmp/reset-rc.txt
+          exit 0
+
+      - name: ٩) تحقق مستقل بالأرقام
+        run: |
+          set +e
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          RC=$(cat /tmp/reset-rc.txt | cut -d= -f2)
+          ITEMS=$(bench --site "$SITE" mariadb -N -B -e 'select count(*) from tabItem' | tr -dc '0-9')
+          CODED=$(bench --site "$SITE" mariadb -N -B -e "select count(*) from \`tabItem Group\` where custom_item_group_code is not null and custom_item_group_code != ''" | tr -dc '0-9')
+          PRICES=$(bench --site "$SITE" mariadb -N -B -e 'select count(*) from `tabItem Price`' | tr -dc '0-9')
+          CUST=$(bench --site "$SITE" mariadb -N -B -e 'select count(*) from tabCustomer' | tr -dc '0-9')
+          SALES=$(bench --site "$SITE" mariadb -N -B -e 'select count(*) from `tabSales Invoice`' | tr -dc '0-9')
+          GL=$(bench --site "$SITE" mariadb -N -B -e 'select count(*) from `tabGL Entry`' | tr -dc '0-9')
+          APPS=$(bench --site "$SITE" list-apps | tr '\n' ' ')
+          HEALTH=$(bench --site "$SITE" execute plex_theme.setup.theme_health 2>&1 | tr '\n' ' ')
+          pkill -f "bench serve" 2>/dev/null
+          sleep 2
+          nohup bench serve --port 8000 > /tmp/serve2.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl -sf -o /dev/null http://127.0.0.1:8000/api/method/ping && break
+            sleep 3
+          done
+          HTTP=$(curl -s -o /dev/null -m 15 -w '%{http_code}' http://127.0.0.1:8000/api/method/ping)
+          D="sites/$SITE/private/backups"
+          ( cd "$D" && sha256sum * ) | sort -k2 > /tmp/backups-after.txt
+          MISSING=0
+          while read -r hash name; do
+            grep -q " $name\$" /tmp/backups-after.txt || MISSING=$((MISSING+1))
+            grep -q "^$hash  $name\$" /tmp/backups-after.txt || MISSING=$((MISSING+1))
+          done < /tmp/backups-before.txt
+
+          echo "ITEMS=$ITEMS CODED=$CODED PRICES=$PRICES CUSTOMERS=$CUST SALES=$SALES GL=$GL"
+          echo "HTTP=$HTTP BACKUPS_MISSING=$MISSING RESET_RC=$RC"
+          echo "APPS=$APPS"
+          {
+            echo ""
+            echo "## التحقق المستقل بعد التفريت"
+            echo ""
+            echo "| البند | القيمة | المطلوب |"
+            echo "|---|---|---|"
+            echo "| أصناف | $ITEMS | 0 |"
+            echo "| فئات بكود | $CODED | 0 |"
+            echo "| أسعار أصناف | $PRICES | 0 |"
+            echo "| عملاء | $CUST | 0 |"
+            echo "| فواتير بيع | $SALES | 0 |"
+            echo "| قيود GL | $GL | 0 |"
+            echo "| HTTP | $HTTP | 200 |"
+            echo "| ملفات نسخ ضاعت | $MISSING | 0 |"
+            echo "| كود خروج السكربت | $RC | 0 |"
+            echo ""
+            echo "التطبيقات: \`$APPS\`"
+            echo ""
+            echo "الشكل: \`$HEALTH\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          FAIL=0
+          [ "$ITEMS" = "0" ] || FAIL=1
+          [ "$CODED" = "0" ] || FAIL=1
+          [ "$PRICES" = "0" ] || FAIL=1
+          [ "$CUST" = "0" ] || FAIL=1
+          [ "$SALES" = "0" ] || FAIL=1
+          [ "$GL" = "0" ] || FAIL=1
+          [ "$HTTP" = "200" ] || FAIL=1
+          [ "$MISSING" = "0" ] || FAIL=1
+          for a in erpnext restore_app plex_theme; do
+            echo "$APPS" | grep -q "$a" || FAIL=1
+          done
+          echo "$HEALTH" | grep -q "'language': 'ar'" || FAIL=1
+          if [ "$RC" != "0" ]; then
+            echo "RESET_RC_NOT_ZERO=$RC (شوف سطر المشاكل في سجل السكربت)"
+            FAIL=1
+          fi
+          if [ "$FAIL" = "0" ]; then
+            echo "✔ التفريت مطابق لكل الشروط" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "✖ التفريت مش مطابق" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 1

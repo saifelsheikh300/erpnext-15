@@ -25,9 +25,30 @@ def _free_name():
     return "DR-%04d" % n
 
 
+RESTORE_DISABLED_MSG = (
+    "الاسترجاع من الواجهة معطّل مؤقتًا — استخدم bench restore من السيرفر. "
+    "الحادثة اللي مسحت قاعدة site1.local (٢٩/١٢/٢٠٢٦) خلّتنا نوقف الزرار لحد ما اختبار CI يعدي."
+)
+
+
+def _restore_ui_enabled():
+    """الزرار متعطّل افتراضيًا. يتفتح بس لو site_config فيه
+    enable_database_restore_ui = true (يعني بعد ما اختبار CI يعدي)."""
+    try:
+        return bool(frappe.conf.get("enable_database_restore_ui"))
+    except Exception:
+        return False
+
+
+def _guard_enabled():
+    if not _restore_ui_enabled():
+        frappe.throw(_(RESTORE_DISABLED_MSG), title=_("الاسترجاع معطّل"))
+
+
 @frappe.whitelist()
 def enqueue_restore(docname):
     """بيتنادى من زرار «ابدأ الاسترجاع» في الفورم."""
+    _guard_enabled()
     doc = frappe.get_doc("Database Restore", docname)
     if not frappe.has_permission("Database Restore", "write", doc=doc):
         frappe.throw(_("مش مسموح لك تعمل استرجاع."))
@@ -76,6 +97,7 @@ def _next_name(offset=0):
 @frappe.whitelist()
 def start_restore(database_file, public_files=None, private_files=None):
     """يعمل الطلب ويبدأ الاسترجاع في خطوة واحدة (للسطر أوامر أو أي أداة خارجية)."""
+    _guard_enabled()
     doc = None
     for offset in range(50):
         doc = frappe.get_doc({
@@ -306,6 +328,27 @@ def _write_site_config(path, conf, db_name):
     os.replace(tmp, path)
 
 
+def _recover_interrupted_restore(site_config_path):
+    """لو الاسترجاع اتقطع في النص (الـworker مات)، site_config ممكن يكون لسه
+    بيشاور على القاعدة المؤقتة. الملف .pre-restore هو اللي بيرجّعنا."""
+    backup_path = site_config_path + ".pre-restore"
+    if not os.path.exists(backup_path):
+        return None
+    try:
+        with open(backup_path) as f:
+            saved = json.load(f) or {}
+    except Exception:
+        return None
+    wanted = saved.get("db_name")
+    if not wanted:
+        return None
+    current = _read_site_config(site_config_path)
+    if current.get("db_name") == wanted:
+        return None
+    _write_site_config(site_config_path, current, wanted)
+    return wanted
+
+
 def _temp_db_name(site):
     """اسم قاعدة مؤقتة فريد — الاسترجاع بيتم فيها، والقاعدة الأصلية ما بتتلمسش."""
     import hashlib
@@ -367,12 +410,18 @@ def run_restore(docname):
     doc = frappe.get_doc("Database Restore", docname)
     if doc.status in ("نجح", "فشل", "الملف غير صالح"):
         return
+    if not _restore_ui_enabled():
+        doc.db_set("status", "فشل", update_modified=False)
+        doc.db_set("reason", RESTORE_DISABLED_MSG[:500], update_modified=False)
+        frappe.db.commit()
+        return
     if doc.status not in ("قيد الانتظار", "جاري"):
         # سجل قديم اتنادى عليه بالغلط: ما نعملش استرجاع من غير طلب واضح
         return
 
     bench_path = frappe.utils.get_bench_path()
     site = frappe.local.site
+    site_config_path = os.path.join(frappe.utils.get_site_path(), "site_config.json")
     bench = _bench(bench_path)
     root_pw = _root_password(bench_path)
     log = []
@@ -395,6 +444,16 @@ def run_restore(docname):
         if status in ("نجح", "فشل", "الملف غير صالح"):
             doc.finished_on = now_datetime()
         _persist(doc)
+
+    recovered = _recover_interrupted_restore(site_config_path)
+    if recovered:
+        frappe.conf.db_name = recovered
+        _reconnect()
+        log.append("استرجاع سابق اتقطع — رجّعت db_name لـ %s" % recovered)
+        try:
+            os.remove(site_config_path + ".pre-restore")
+        except Exception:
+            pass
 
     doc.db_set("status", "جاري", update_modified=False)
     # كل محاولة بتبدأ من صفحة نضيفة: سبب فشل قديم ما يفضلش معلّق
@@ -420,7 +479,6 @@ def run_restore(docname):
         return
     log.append("فحص الملفات: سليم.")
 
-    site_config_path = os.path.join(frappe.utils.get_site_path(), "site_config.json")
     original_conf = _read_site_config(site_config_path)
     original_db = original_conf.get("db_name")
     temp_db = None
@@ -447,6 +505,8 @@ def run_restore(docname):
         # القاعدة الأصلية ما بتتلمسش خالص: بنسترجع في قاعدة جديدة تمامًا.
         temp_db = _temp_db_name(site)
         log.append("القاعدة المؤقتة: %s (القاعدة الأصلية %s مش هتتلمس)" % (temp_db, original_db))
+        with open(site_config_path + ".pre-restore", "w") as f:
+            json.dump(original_conf, f, indent=1, sort_keys=True)
         _write_site_config(site_config_path, original_conf, temp_db)
         # frappe.conf في الذاكرة لسه فيه الاسم القديم — لازم نحدّثه قبل الاتصال
         frappe.conf.db_name = temp_db
@@ -479,6 +539,10 @@ def run_restore(docname):
         add(out)
         code, out = _run([bench, "--site", site, "clear-cache"], bench_path, check=False)
         add(out)
+        try:
+            os.remove(site_config_path + ".pre-restore")
+        except Exception:
+            pass
         log.append("\nخلص بنجاح.")
         save("نجح")
     except Exception:
@@ -492,6 +556,10 @@ def run_restore(docname):
             log.append("site_config رجع زي ما كان: db_name = %s" % original_db)
         except Exception:
             add("مقدرتش أرجّع site_config:\n" + frappe.get_traceback())
+        try:
+            os.remove(site_config_path + ".pre-restore")
+        except Exception:
+            pass
         if temp_db:
             dropped, msg = _drop_temp_db(temp_db, root_pw, bench_path)
             log.append(msg)

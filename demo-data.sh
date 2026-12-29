@@ -158,18 +158,25 @@ def ensure_items(company):
 
 def ensure_parties(company):
     made_c = made_s = 0
+    # لازم مجموعة مش group — "All Supplier Groups" نوعها group وERPNext بيرفضها
+    cg = frappe.db.get_value("Customer Group", {"is_group": 0}, "name")
+    sg = frappe.db.get_value("Supplier Group", {"is_group": 0}, "name")
     for ar, en in CUSTOMERS:
         if frappe.db.exists("Customer", {"customer_name": ar}):
             continue
-        frappe.get_doc({
-            "doctype": "Customer", "customer_name": ar, "customer_type": "Company",
-            "territory": "All Territories",
-        }).insert(ignore_permissions=True)
+        d = {"doctype": "Customer", "customer_name": ar, "customer_type": "Company",
+             "territory": "All Territories"}
+        if cg:
+            d["customer_group"] = cg
+        frappe.get_doc(d).insert(ignore_permissions=True)
         made_c += 1
     for ar, en in SUPPLIERS:
         if frappe.db.exists("Supplier", {"supplier_name": ar}):
             continue
-        frappe.get_doc({"doctype": "Supplier", "supplier_name": ar, "supplier_group": "All Supplier Groups"}).insert(ignore_permissions=True)
+        d = {"doctype": "Supplier", "supplier_name": ar}
+        if sg:
+            d["supplier_group"] = sg
+        frappe.get_doc(d).insert(ignore_permissions=True)
         made_s += 1
     frappe.db.commit()
     log("عملاء جدد: %d — موردين جدد: %d" % (made_c, made_s))
@@ -325,7 +332,7 @@ fi
 cp "$PY" "$TARGET"
 export DEMO_MODE="$MODE"
 export DEMO_AUTORUN=1
-echo "DEMO_SCRIPT=envpython-v7"
+echo "DEMO_SCRIPT=envpython-v8"
 # مجلدات اللوج بتاعة frappe لازم تكون موجودة قبل أي اتصال بالداتابيز:
 # bench logs في <parent>/logs، ولوج السايت في sites/<site>/logs — bench بيعملها، env/bin/python لأ.
 mkdir -p "$BENCH_DIR/logs" "$(dirname "$BENCH_DIR")/logs" "$BENCH_DIR/sites/$SITE/logs" "$BENCH_DIR/$SITE/logs" 2>/dev/null || true

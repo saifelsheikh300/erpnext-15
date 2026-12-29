@@ -14,7 +14,7 @@ on:
         default: "3"
 
 concurrency:
-  group: demo-tunnel-items-v2
+  group: demo-tunnel-items-v3
   cancel-in-progress: true
 
 permissions:
@@ -309,7 +309,7 @@ jobs:
           echo "$URL" > /tmp/url.txt
 
       - name: "٧) إبقاء البيئة شغالة"
-        if: always()
+        if: success()
         run: |
           MINS=$(( HOLD_HOURS * 60 ))
           echo "البيئة هتفضل شغالة $MINS دقيقة"

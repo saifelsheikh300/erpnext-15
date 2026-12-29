@@ -241,10 +241,6 @@ def run(mode="create"):
     return "DEMO_DONE"
 
 
-if os.environ.get("DEMO_AUTORUN"):
-    run(os.environ.get("DEMO_MODE", "create"))
-
-
 def main(mode="create"):
     if mode == "counts":
         print("DEMO_COUNTS " + json.dumps(counts(), ensure_ascii=False))
@@ -261,6 +257,10 @@ def main(mode="create"):
     print("DEMO_COUNTS " + json.dumps(counts(), ensure_ascii=False))
 
 
+# لازم يتنفّذ بعد تعريف main — قبل كده كان بيقع بـNameError
+if os.environ.get("DEMO_AUTORUN"):
+    run(os.environ.get("DEMO_MODE", "create"))
+
 PYEOF
 
 say "بيانات تجريبية: $MODE على $SITE"
@@ -272,7 +272,7 @@ fi
 cp "$PY" "$TARGET"
 export DEMO_MODE="$MODE"
 export DEMO_AUTORUN=1
-echo "DEMO_SCRIPT=envpython-v5"
+echo "DEMO_SCRIPT=envpython-v6"
 # مجلدات اللوج بتاعة frappe لازم تكون موجودة قبل أي اتصال بالداتابيز:
 # bench logs في <parent>/logs، ولوج السايت في sites/<site>/logs — bench بيعملها، env/bin/python لأ.
 mkdir -p "$BENCH_DIR/logs" "$(dirname "$BENCH_DIR")/logs" "$BENCH_DIR/sites/$SITE/logs" "$BENCH_DIR/$SITE/logs" 2>/dev/null || true

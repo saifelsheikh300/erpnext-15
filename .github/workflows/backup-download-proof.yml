@@ -160,6 +160,25 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: ٧ب) فحص check-download.sh (نفس الأمر اللي هيتشغل على جهاز سيف)
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          nohup bench serve --port 8000 > /tmp/serve0.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl -sf -o /dev/null http://127.0.0.1:8000/api/method/ping && break
+            sleep 3
+          done
+          bash "$GITHUB_WORKSPACE/check-download.sh" 2>&1 | tee /tmp/check.log
+          grep -q "DOWNLOAD_OK" /tmp/check.log
+          grep -q "API_PY_VERSION=new" /tmp/check.log
+          {
+            echo "## فحص check-download.sh"
+            echo '```'
+            cat /tmp/check.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: ٨) سيرفر شغال + تحميل ومقارنة (مسار مباشر)
         run: |
           set -e

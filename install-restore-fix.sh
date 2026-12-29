@@ -11,7 +11,7 @@ BENCH_DIR="${BENCH_DIR:-$HOME/frappe/frappe-bench}"
 APP_DIR="$BENCH_DIR/apps/restore_app"
 CONF="$BENCH_DIR/sites/$SITE/site_config.json"
 REPO="saifelsheikh300/erpnext-15"
-COMMIT="dd4d28525bf5fc99fb2747e7d555df7f55fcc9e9"
+COMMIT="617733a219e9d06bee08fb96dcc2e07a0e212675"
 STAMP=$(date +%Y%m%d_%H%M%S)
 TMP=$(mktemp -d /tmp/restore-fix.XXXXXX)
 OLD_APP="$APP_DIR.bak_$STAMP"
@@ -139,6 +139,12 @@ if [ -z "$NEW_APP" ] || [ ! -f "$NEW_APP/pyproject.toml" ] || [ ! -f "$NEW_APP/r
     exit 1
 fi
 ok "جذر التطبيق: $NEW_APP"
+# سكربت فحص التحميل جاي مع نفس الكوميت — بنحطه جنب الـbench عشان يتشغّل في الآخر
+REPO_ROOT=$(dirname "$NEW_APP")
+if [ -f "$REPO_ROOT/check-download.sh" ]; then
+    cp "$REPO_ROOT/check-download.sh" "$BENCH_DIR/check-download.sh"
+    chmod +x "$BENCH_DIR/check-download.sh"
+fi
 
 echo "== ٤) استبدال التطبيق (مع الاحتفاظ بالقديم) =="
 if [ -d "$APP_DIR/.git" ]; then
@@ -287,6 +293,21 @@ case "$HTTP" in
 esac
 
 echo
+echo "== ٨) فحص تحميل النسخة الاحتياطية من نفس الـendpoint =="
+DL_RESULT="متخطي"
+if [ -f "$BENCH_DIR/check-download.sh" ]; then
+    DL_OUT=$(bash "$BENCH_DIR/check-download.sh" 2>&1)
+    echo "$DL_OUT" | tail -25
+    if echo "$DL_OUT" | grep -q "^DOWNLOAD_OK"; then
+        DL_RESULT="DOWNLOAD_OK"
+    else
+        DL_RESULT="DOWNLOAD_MISMATCH"
+    fi
+else
+    warn "مفيش check-download.sh في الكوميت"
+fi
+
+echo
 echo "== الملخص =="
 echo "النسخة الاحتياطية: $DB_FILE"
 echo "التطبيق القديم محفوظ في: $OLD_APP"
@@ -294,7 +315,8 @@ echo "الكوميت المركّب: $COMMIT"
 echo "db_name: ${DB_NAME:-غير معروف}"
 echo "عدد الأصناف: $ITEMS"
 echo "رد الموقع: ${HTTP:-فشل}"
-if [ "$DB_OK" -eq 1 ] && [ "$HTTP_OK" -eq 1 ] && [ "$ITEMS" != "فشل" ] && [ "$ITEMS" != "غير معروف" ]; then
+echo "فحص التحميل: $DL_RESULT"
+if [ "$DB_OK" -eq 1 ] && [ "$HTTP_OK" -eq 1 ] && [ "$DL_RESULT" = "DOWNLOAD_OK" ] && [ "$ITEMS" != "فشل" ] && [ "$ITEMS" != "غير معروف" ]; then
     echo "النتيجة: التركيب تمام — الإصلاح مركّب والموقع شغال"
     exit 0
 fi

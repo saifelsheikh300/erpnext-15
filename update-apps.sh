@@ -178,6 +178,25 @@ for pair in $APPS; do
   fi
 done
 
+say "2-ج) متطلبات الـbuild (node + yarn + node_modules)"
+# من غير الخطوة دي أي جهاز جديد بيفشل في الـbuild بـ127 (command not found)،
+# لأن yarn build بينده esbuild اللي جوه node_modules مش في PATH.
+if command -v node >/dev/null 2>&1; then ok "node $(node -v 2>/dev/null)"; else warn "node مش في PATH — الـbuild هيفشل"; fi
+if command -v yarn >/dev/null 2>&1; then ok "yarn $(yarn -v 2>/dev/null)"; else warn "yarn مش في PATH — الـbuild هيفشل"; fi
+bench setup requirements > /tmp/update-apps-requirements.log 2>&1 \
+  && ok "bench setup requirements خلص" \
+  || { warn "setup requirements رجّع تحذير (/tmp/update-apps-requirements.log)"; tail -10 /tmp/update-apps-requirements.log | sed 's/^/    /'; }
+for _d in apps/*/; do
+  [ -d "$_d" ] || continue
+  _n="$(basename "$_d")"
+  [ -f "$_d/package.json" ] || continue
+  [ -d "$_d/node_modules" ] && continue
+  warn "node_modules ناقصة في $_n — بعمل yarn install"
+  ( cd "$_d" && yarn install --network-timeout 600000 > "/tmp/update-apps-yarn-$_n.log" 2>&1 ) \
+    && ok "yarn install خلص: $_n" \
+    || { warn "yarn install فشل: $_n (/tmp/update-apps-yarn-$_n.log)"; tail -8 "/tmp/update-apps-yarn-$_n.log" | sed 's/^/    /'; }
+done
+
 say "3) migrate + build + clear-cache"
 if ! bench --site "$SITE" migrate > /tmp/update-apps-migrate.log 2>&1; then
   tail -30 /tmp/update-apps-migrate.log
@@ -196,7 +215,10 @@ else
   else
     BUILD_FAILED=1
     warn "build فشل تاني — الـassets ممكن تفضل قديمة والواجهة تطلع ناقصة"
-    grep -nE "✖|rror|Cannot|failed|ENOENT|Could not|Killed|out of memory|returned non-zero" /tmp/update-apps-build.log | tail -12 | sed 's/^/    /'
+    grep -nE "✖|rror|Cannot|failed|ENOENT|Could not|Killed|out of memory|returned non-zero|exit code 127" /tmp/update-apps-build.log | tail -12 | sed 's/^/    /'
+    if grep -q "exit code 127" /tmp/update-apps-build.log 2>/dev/null; then
+      echo "    127 = أداة مش موجودة (غالبًا esbuild/node/yarn): جرّب cd $BENCH_DIR && bench setup requirements"
+    fi
   fi
 fi
 # الـdesk في وضع الإنتاج بيكلم /socket.io/ على نفس الأصل، وإحنا مفيش عندنا proxy،

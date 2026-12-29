@@ -26,7 +26,7 @@ jobs:
 
       - name: "١) الحزم"
         run: |
-          set -e
+          set -eo pipefail
           sudo DEBIAN_FRONTEND=noninteractive apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
             mariadb-server mariadb-client redis-server python3-dev python3-pip \
@@ -35,7 +35,7 @@ jobs:
 
       - name: "٢) mariadb + redis"
         run: |
-          set -e
+          set -eo pipefail
           sudo service mariadb start
           sleep 5
           sudo mysql -uroot -e "ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('root'); FLUSH PRIVILEGES;"
@@ -48,7 +48,7 @@ jobs:
 
       - name: "٣) bench + erpnext + site"
         run: |
-          set -e
+          set -eo pipefail
           python3 -m pip install --user frappe-bench
           export PATH="$HOME/.local/bin:$PATH"
           mkdir -p "$HOME/frappe"
@@ -66,7 +66,7 @@ jobs:
 
       - name: "٤) فئات عربي زي فئات سيف"
         run: |
-          set -e
+          set -eo pipefail
           export PATH="$HOME/.local/bin:$PATH"
           cd "$BENCH"
           cat > /tmp/seed_groups.py <<'PY'
@@ -89,11 +89,15 @@ jobs:
           print("groups:", frappe.get_all("Item Group", pluck="name"))
           frappe.destroy()
           PY
-          env/bin/python /tmp/seed_groups.py
+          env/bin/python /tmp/seed_groups.py 2>&1 | tee /tmp/seed.log
+          for g in "مشروبات" "ألبان وأجبان" "مواد غذائية" "مخبوزات وحلويات" "منظفات وعناية" "عصائر" "مياه معدنية" "أجبان" "ألبان"; do
+            grep -q "$g" /tmp/seed.log || { echo "::error::الفئة مش موجودة: $g"; exit 1; }
+          done
+          echo "✔ الفئات العربي اتزرعت"
 
       - name: "٥) install-item-codes.sh (أول مرة)"
         run: |
-          set -e
+          set -eo pipefail
           export PATH="$HOME/.local/bin:$PATH"
           cd "$BENCH"
           bash "$GITHUB_WORKSPACE/install-item-codes.sh" | tee /tmp/ic1.log
@@ -118,7 +122,7 @@ jobs:
 
       - name: "٦) استيراد 40 صنف من غير كود"
         run: |
-          set -e
+          set -eo pipefail
           export PATH="$HOME/.local/bin:$PATH"
           cd "$BENCH"
           cat > /tmp/import40.py <<'PY'
@@ -152,7 +156,7 @@ jobs:
 
       - name: "٧) تشغيل تاني — idempotent"
         run: |
-          set -e
+          set -eo pipefail
           export PATH="$HOME/.local/bin:$PATH"
           cd "$BENCH"
           bash "$GITHUB_WORKSPACE/install-item-codes.sh" | tee /tmp/ic2.log
@@ -181,7 +185,7 @@ jobs:
 
       - name: "٨) أصناف جديدة بعد السكربت + فحص common_site_config"
         run: |
-          set -e
+          set -eo pipefail
           export PATH="$HOME/.local/bin:$PATH"
           cd "$BENCH"
           python3 - <<'PY'
@@ -227,4 +231,12 @@ jobs:
             echo '```'
             grep -E 'الحقول|فئات|الفحص|✔|✖' /tmp/ic2.log 2>/dev/null | tail -8 || true
             echo '```'
+            for f in /tmp/seed.log /tmp/ic1.log /tmp/import40.log /tmp/ic2.log /tmp/newitems.log; do
+              if [ -f "$f" ]; then
+                echo "### $f (آخر ٢٥ سطر)"
+                echo '```'
+                tail -25 "$f" || true
+                echo '```'
+              fi
+            done
           } >> "$GITHUB_STEP_SUMMARY"

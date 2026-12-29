@@ -533,22 +533,67 @@ def _verify_restored_db():
     return ok, "\n".join(lines)
 
 
+def _root_conn(root_pw):
+    from frappe.database.mariadb.setup_db import get_root_connection
+
+    return get_root_connection("root", root_pw)
+
+
+def _db_names_like(name, root_pw):
+    conn = _root_conn(root_pw)
+    try:
+        rows = conn.sql("SHOW DATABASES LIKE %s", (name,))
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+    return [r[0] if isinstance(r, (list, tuple)) else r for r in (rows or [])]
+
+
 def _drop_temp_db(db_name, root_pw, bench_path):
     """تنظيف القاعدة المؤقتة ومستخدمها بعد فشل الاسترجاع."""
     if not db_name:
         return False, "مفيش قاعدة مؤقتة محتاجة تنظيف."
+    errors = []
     try:
-        from frappe.database.mariadb.setup_db import get_root_connection
-
-        conn = get_root_connection("root", root_pw)
-        with conn.cursor() as cur:
-            cur.execute("DROP DATABASE IF EXISTS `%s`" % db_name)
-            cur.execute("DROP USER IF EXISTS '%s'@'localhost'" % db_name)
+        conn = _root_conn(root_pw)
+        conn.sql("DROP DATABASE IF EXISTS `%s`" % db_name)
+        conn.sql("DROP USER IF EXISTS '%s'@'localhost'" % db_name)
         conn.commit()
         conn.close()
-        return True, "القاعدة المؤقتة %s ومستخدمها اتشالوا." % db_name
     except Exception as exc:
-        return False, "مقدرتش أشيل القاعدة المؤقتة %s: %s" % (db_name, exc)
+        errors.append("frappe: %s" % exc)
+    try:
+        if not _db_names_like(db_name, root_pw):
+            return True, "القاعدة المؤقتة %s ومستخدمها اتشالوا." % db_name
+        errors.append("لسه موجودة بعد DROP")
+    except Exception as exc:
+        errors.append("تحقق: %s" % exc)
+    # محاولة أخيرة باتصال مباشر
+    try:
+        import pymysql
+
+        host = frappe.conf.get("db_host") or "127.0.0.1"
+        if host in ("localhost", ""):
+            host = "127.0.0.1"
+        conn = pymysql.connect(
+            host=host,
+            port=int(frappe.conf.get("db_port") or 3306),
+            user="root",
+            password=root_pw,
+            connect_timeout=5,
+        )
+        with conn.cursor() as cur:
+            cur.execute("DROP DATABASE IF EXISTS `%s`" % db_name)
+        conn.commit()
+        conn.close()
+        if not _db_names_like(db_name, root_pw):
+            return True, "القاعدة المؤقتة %s اتشالت (اتصال مباشر)." % db_name
+        errors.append("لسه موجودة بعد الاتصال المباشر")
+    except Exception as exc:
+        errors.append("pymysql: %s" % exc)
+    return False, "مقدرتش أشيل القاعدة المؤقتة %s: %s" % (db_name, "؛ ".join(errors))
 
 
 def run_restore(docname):
@@ -758,14 +803,19 @@ def run_restore(docname):
             os.remove(site_config_path + ".pre-restore")
         except Exception:
             pass
+        reason_tail = ""
         if temp_db:
             dropped, msg = _drop_temp_db(temp_db, root_pw, bench_path)
             log.append(msg)
+            if dropped:
+                reason_tail = " والقاعدة المؤقتة اتشالت."
+            else:
+                reason_tail = " بس القاعدة المؤقتة (%s) لسه موجودة — محتاجة تتحذف يدوي." % temp_db
         try:
             save(
                 "فشل",
-                reason="الاسترجاع فشل — السايت رجع لقاعدته الأصلية (%s) والقاعدة المؤقتة اتشالت."
-                % original_db,
+                reason="الاسترجاع فشل — السايت رجع لقاعدته الأصلية (%s).%s"
+                % (original_db, reason_tail),
             )
         except Exception:
             pass

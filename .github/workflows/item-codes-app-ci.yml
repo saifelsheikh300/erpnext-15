@@ -71,7 +71,11 @@ jobs:
           cd "$BENCH"
           cp -r "$GITHUB_WORKSPACE/customizations/apps/plex_theme" apps/plex_theme
           rm -rf apps/plex_theme/.git
+          # apps.txt ممكن ميكونش منتهي بسطر جديد، فالإضافة بتتلزق في الاسم اللي قبله
+          # (erpnextplex_theme) — بنتأكد الأول
+          if [ -s sites/apps.txt ] && [ -n "$(tail -c1 sites/apps.txt)" ]; then echo >> sites/apps.txt; fi
           grep -qx plex_theme sites/apps.txt || echo plex_theme >> sites/apps.txt
+          echo "apps.txt:"; cat sites/apps.txt
           env/bin/pip install -e apps/plex_theme
           env/bin/python -c "import plex_theme.setup as s; print('import ok:', callable(s.install_item_codes))"
           env/bin/python -c "from plex_theme.item_codes_assets import SERVER_SCRIPT; print('server script bytes:', len(SERVER_SCRIPT))"
@@ -85,7 +89,9 @@ jobs:
           import frappe
 
           _sites = __import__("os").path.abspath("sites")
-          for _d in (_sites + "/site1.local/logs", _sites + "/logs", "site1.local/logs", "logs"):
+          for _d in (_sites + "/site1.local/logs", _sites + "/logs", "site1.local/logs", "logs",
+                     __import__("os").path.expanduser("~/frappe/logs"),
+                     __import__("os").path.join(__import__("os").path.dirname(__import__("os").getcwd()), "logs")):
               __import__("os").makedirs(_d, exist_ok=True)
           frappe.init(site="site1.local", sites_path=_sites)
           try:

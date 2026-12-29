@@ -132,7 +132,7 @@ jobs:
                   "مياه معدنية": "02", "أجبان": "01", "ألبان": "02"}
           inv = {}
           for line in log.splitlines():
-              m = re.match(r"\s*\[(\d{2})\]\s+(\S+)\s+←", line)
+              m = re.match(r"\s*\[(\d{2})\]\s+(.+?)\s+←", line)
               if m:
                   inv[m.group(2)] = m.group(1)
           bad = {k: (inv.get(k), v) for k, v in want.items() if inv.get(k) != v}

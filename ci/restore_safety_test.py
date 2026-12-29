@@ -161,6 +161,44 @@ def main():
     except OSError:
         pass
 
+    # ---------- ج) نسخة قديمة حقيقية (زي اللي إبراهيم هينقلها) ----------
+    print("\n== ج) استرجاع نسخة قديمة حقيقية ==")
+    old_files = sorted(
+        glob.glob(os.path.join(SITE_DIR, "private", "backups", "old-*database.sql.gz"))
+        + glob.glob(os.path.join(SITE_DIR, "private", "backups", "2026*database.sql.gz")),
+        key=os.path.getmtime,
+    )
+    if not old_files:
+        print("SKIP  مفيش نسخة قديمة محمّلة — الاختبار ده بيتشغل لما الـworkflow ينزّل نسخة")
+    else:
+        old_backup = old_files[0]
+        print("old backup =", os.path.basename(old_backup), os.path.getsize(old_backup), "bytes")
+        db_before_old = read_conf().get("db_name")
+        status = run_one(old_backup)
+        check(status in ("نجح", "نجح مع ملاحظات"), "حالة استرجاع النسخة القديمة", status)
+
+        # بعد الاسترجاع: الخطوات التلقائية لازم تكون بنت الجداول ورتّبت السايدبار وعرّبت
+        try:
+            import importlib
+
+            mod = importlib.import_module(
+                "restore_app.restore_app.doctype.database_restore.database_restore"
+            )
+            info = mod.verify_after_restore()
+            print("  verify:", info)
+            check(info.get("tabDatabase Restore", -1) > 0, "tabDatabase Restore اتبنى بعد migrate", info.get("tabDatabase Restore"))
+            check(info.get("tabUser", -1) > 0, "جدول المستخدمين فيه بيانات", info.get("tabUser"))
+            check((info.get("Integrations.parent_page") or "") == "", "السايدبار: Integrations.parent_page فاضي", info.get("Integrations.parent_page"))
+            check((info.get("language") or "") == "ar", "لغة النظام ar", info.get("language"))
+            new_db = read_conf().get("db_name")
+            check(new_db and new_db != db_before_old, "اتحوّل لقاعدة جديدة للنسخة القديمة", new_db)
+            check(db_exists(db_before_old), "القاعدة اللي قبلها لسه موجودة", db_before_old)
+        except Exception:
+            import traceback
+
+            traceback.print_exc()
+            check(False, "فحص ما بعد استرجاع النسخة القديمة")
+
     print("\n== النتيجة ==")
     if failures:
         print("FAILED: %d تأكيد فشل:" % len(failures))

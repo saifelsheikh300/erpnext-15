@@ -122,6 +122,10 @@ jobs:
           set -eo pipefail
           export PATH="$HOME/.local/bin:$PATH"
           cd "$BENCH"
+          # نمسح كل مجلدات اللوج الأول — عشان نتأكد إن السكربت نفسه بيعملها
+          # (سيف عنده /home/saif/frappe/logs ناقص، والـrunner كان عنده المجلد فعدّى)
+          rm -rf "$HOME/frappe/logs" "$BENCH/logs" "$BENCH/sites/$SITE/logs" "$BENCH/$SITE/logs" "$HOME/frappe/frappe-bench/logs"
+          ls -d "$HOME/frappe/logs" 2>/dev/null && { echo "::error::مجلد اللوج لسه موجود — الاختبار مش حقيقي"; exit 1; } || true
           bash "$GITHUB_WORKSPACE/install-item-codes.sh" | tee /tmp/ic1.log
           grep -q 'التكويد الهرمي جاهز' /tmp/ic1.log
           python3 - <<'PY'

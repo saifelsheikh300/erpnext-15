@@ -184,14 +184,20 @@ def assign_group_codes(out):
 def main():
     # init_db=False عشان frappe ميعملش اتصال قبل ما نظبط المسارات: من غير كده frappe
     # بيحسب مسار اللوج من الـcwd ويفشل لو مجلد logs مش موجود (زي بيئات CI).
-    for d in (os.path.join(SITES, SITE, "logs"), os.path.join(SITES, "logs")):
+    # بننشئ مجلدات اللوج في كل الأماكن اللي frappe ممكن يحسبها، لأن frappe بيفتح
+    # لوج الداتابيز أول ما يتصل ويفشل لو المجلد مش موجود (زي بيئات CI).
+    for d in (os.path.join(SITES, SITE, "logs"), os.path.join(SITES, "logs"),
+              os.path.join(os.getcwd(), SITE, "logs"), os.path.join(os.getcwd(), "logs")):
         try:
             os.makedirs(d, exist_ok=True)
         except Exception:
             pass
-    frappe.init(site=SITE, sites_path=SITES, init_db=False)
-    frappe.local.sites_path = SITES
-    frappe.local.site_path = os.path.join(SITES, SITE)
+    frappe.init(site=SITE, sites_path=SITES)
+    try:
+        frappe.local.sites_path = SITES
+        frappe.local.site_path = os.path.join(SITES, SITE)
+    except Exception:
+        pass
     frappe.connect()
     frappe.set_user("Administrator")
     out = {"fields_created": [], "fields_existing": [], "script": "", "coded": [], "kept": []}

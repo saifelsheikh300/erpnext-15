@@ -27,34 +27,30 @@ GROUP_CODES_FILE = "group_codes.json"
 
 
 def load_group_codes(repo):
-    """ترتيب أكواد الفئات من item-codes/group_codes.json، ولو مش موجود نرجع للقائمة القديمة."""
+    """ترتيب مخصص اختياري من item-codes/group_codes.json — بيرجع {اسم الفئة: الكود}.
+    الافتراضي إن مفيش override: الأكواد بتتوزّع أبجديًا من القاعدة نفسها (أي لغة)."""
     path = os.path.join(repo or "", "item-codes", GROUP_CODES_FILE)
+    out = {}
     if repo and os.path.exists(path):
-        with open(path, encoding="utf-8") as h:
-            data = json.load(h)
-        rows = data.get("groups") if isinstance(data, dict) else data
-        out, seen = [], set()
-        for row in rows or []:
-            if isinstance(row, dict):
-                en, ar, code = row.get("en") or row.get("name"), row.get("ar") or row.get("name"), row.get("code")
-            elif isinstance(row, (list, tuple)) and len(row) >= 3:
-                en, ar, code = row[0], row[1], row[2]
-            else:
-                continue
-            code = str(code or "").strip()
-            if not en or not code:
-                continue
-            if not (len(code) == 2 and code.isdigit()):
-                print("⚠ كود مش من رقمين واتخطّى: " + str(en) + " = " + code)
-                continue
-            if code in seen:
-                print("⚠ كود مكرر واتخطّى: " + code + " (" + str(en) + ")")
-                continue
-            seen.add(code)
-            out.append((en, ar or en, code))
-        if out:
-            return out
-    return list(STANDARD_GROUPS)
+        try:
+            with open(path, encoding="utf-8") as h:
+                data = json.load(h)
+            rows = data.get("groups") if isinstance(data, dict) else data
+            for row in rows or []:
+                if isinstance(row, dict):
+                    name = row.get("name") or row.get("ar") or row.get("en")
+                    code = row.get("code")
+                elif isinstance(row, (list, tuple)) and len(row) >= 2:
+                    name, code = row[0], row[1]
+                else:
+                    continue
+                code = str(code or "").strip()
+                if not name or not (len(code) == 2 and code.isdigit()):
+                    continue
+                out[str(name)] = code
+        except Exception as e:
+            print("⚠ ملف الترتيب المخصص مش مقروء (%s) — هكمّل بالترتيب الأبجدي من القاعدة" % e)
+    return out
 
 
 def _common_site_config_path():
@@ -146,20 +142,23 @@ def install_item_codes(repo_dir=None):
     if not repo or not os.path.isdir(repo):
         raise Exception('pass --kwargs {"repo_dir": "/path/to/repo/customizations"}')
     enabled = enable_server_scripts()
-    order = load_group_codes(repo)
+    override = load_group_codes(repo)
+    gres = groups(override)
     out = {
         "server_scripts": enabled,
         "fields_created": fields(),
         "scripts_upserted": scripts(repo),
-        "groups": groups(order),
-        "group_order": [{"code": c, "en": en, "ar": ar} for en, ar, c in order],
+        "groups": gres,
+        "group_order": gres.get("applied_order", []),
     }
     frappe.db.commit()
     frappe.clear_cache()
     out["verify"] = verify_item_codes()
     print("== التكويد الهرمي ==")
     print("server_script_enabled في common_site_config: " + str(out["verify"]["server_script_enabled_common"]) + (" (اتكتب دلوقتي)" if enabled.get("changed") else " (كان موجود)"))
-    print("الترتيب اللي اتطبق: " + ", ".join(c + "=" + (ar or en) for en, ar, c in order))
+    print("جدول الفئات (الكود | الفئة | الأب):")
+    for g in out["groups"]["applied_order"]:
+        print("  [%s] %s  ←  %s%s" % (g["code"], g["name"], g["parent"], "  (كان ليه كود)" if g.get("kept") else ""))
     print("مجموعات ليها كود: " + str(len(out["verify"]["groups_with_code"])) + " / من غير كود: " + str(len(out["verify"]["groups_without_code"])))
     if out["verify"]["ok"]:
         print("✔ Server Script «Item Code Auto Hierarchical» موجود ومفعّل (DocType Event / Item / Before Insert)")
@@ -258,36 +257,49 @@ def scripts(repo):
     return len(jobs)
 
 
-def groups(order=None):
-    """تأكيد إن المجموعات الأساسية موجودة، وإن كل واحدة ليها كود.
+def groups(override=None):
+    """أكواد الفئات: الرئيسية من القاعدة أبجديًا 01..N، والفرعية أبجديًا 01..N جوه كل أب،
+    والحفيدة كمان. أي فئة ليها كود مش بتتغيّر، والأكواد الجديدة متسلسلة من غير فراغات.
 
-    التثبيت الجديد بيعمل المجموعات بالأسماء الإنجليزية، والموقع الشغال بالأسماء
-    العربية. فبندور على العربي الأول، وبعده الإنجليزي، ولو الاتنين مش موجودين
-    بننشئ المجموعة بالإنجليزي. الكود بيتحط مرة واحدة بس ومش بيتمسح ولا بيتغيّر.
+    مفيش قايمة فئات ثابتة: الفئات بتتقرا من القاعدة نفسها بأي اسم وبأي لغة.
+    override = {"اسم الفئة": "كود"} لو عايز ترتيب مخصص.
     """
-    created, coded, untouched = [], [], []
-    for en, ar, code in (order or STANDARD_GROUPS):
-        name = None
-        for cand in (ar, en):
-            if frappe.db.exists("Item Group", cand):
-                name = cand
-                break
-        if not name:
-            doc = frappe.new_doc("Item Group")
-            doc.item_group_name = en
-            if frappe.db.exists("Item Group", ROOT_GROUP):
-                doc.parent_item_group = ROOT_GROUP
-            doc.insert(ignore_permissions=True)
-            name = doc.name
-            created.append(name)
-        if not frappe.db.get_value("Item Group", name, "custom_item_group_code"):
-            frappe.db.set_value("Item Group", name, "custom_item_group_code", code)
-            coded.append(name + " = " + code)
-        other = en if name == ar else ar
-        if other != name and frappe.db.exists("Item Group", other):
-            untouched.append(other)
-    return {"created": created, "coded": coded, "same_code_left_alone": untouched,
-            "applied_order": [{"code": c, "en": en, "ar": ar} for en, ar, c in (order or STANDARD_GROUPS)]}
+    override = override or {}
+    rows = frappe.get_all("Item Group", fields=["name", "parent_item_group", "custom_item_group_code"],
+                          order_by="name asc")
+    by_parent = {}
+    for r in rows:
+        if r["name"] == ROOT_GROUP:
+            continue
+        by_parent.setdefault(r["parent_item_group"] or "", []).append(r)
+
+    created, coded, kept, applied = [], [], [], []
+
+    def set_code(name, have, parent, counter):
+        if have:
+            kept.append((name, have))
+            applied.append({"name": name, "parent": parent, "code": have, "kept": True})
+            return
+        if name in override:
+            code = override[name]
+        else:
+            code = str(counter[0]).zfill(2) if counter[0] < 100 else str(counter[0])
+            counter[0] += 1
+        frappe.db.set_value("Item Group", name, "custom_item_group_code", code)
+        coded.append((name, code))
+        applied.append({"name": name, "parent": parent, "code": code, "kept": False})
+
+    roots = sorted(by_parent.get("", []) + by_parent.get(ROOT_GROUP, []), key=lambda r: r["name"])
+    main_counter = [1]
+    for r in roots:
+        set_code(r["name"], r["custom_item_group_code"], ROOT_GROUP, main_counter)
+        sub_counter = [1]
+        for k in sorted(by_parent.get(r["name"], []), key=lambda k: k["name"]):
+            set_code(k["name"], k["custom_item_group_code"], r["name"], sub_counter)
+            deep_counter = [1]
+            for g in sorted(by_parent.get(k["name"], []), key=lambda x: x["name"]):
+                set_code(g["name"], g["custom_item_group_code"], k["name"], deep_counter)
+    return {"created": created, "coded": coded, "same_code_left_alone": kept, "applied_order": applied}
 
 
 def _has_arabic(text):

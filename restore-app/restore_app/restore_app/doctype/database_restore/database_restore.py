@@ -651,6 +651,50 @@ def verify_after_restore():
     return out
 
 
+def _flag_path(site_config_path):
+    return site_config_path + ".restoring"
+
+
+def _set_flag(site_config_path):
+    try:
+        with open(_flag_path(site_config_path), "w") as f:
+            json.dump({"pid": os.getpid(), "ts": time.time()}, f)
+            f.flush()
+            os.fsync(f.fileno())
+    except Exception:
+        pass
+
+
+def _clear_flag(site_config_path):
+    try:
+        os.remove(_flag_path(site_config_path))
+    except Exception:
+        pass
+
+
+def _flag_active(site_config_path):
+    """فيه استرجاع شغال دلوقتي؟ العلامة بتحمل PID — لو العملية ماتت بقت ميتة."""
+    path = _flag_path(site_config_path)
+    try:
+        with open(path) as f:
+            data = json.load(f) or {}
+    except Exception:
+        return False
+    ts = data.get("ts") or 0
+    if time.time() - ts > RESTORE_TIMEOUT:
+        return False
+    pid = data.get("pid")
+    if not pid:
+        return True
+    try:
+        os.kill(int(pid), 0)
+    except OSError:
+        return False
+    except Exception:
+        return True
+    return True
+
+
 def recover_if_stuck():
     """لو الاسترجاع اتقطع والموقع فضل شاور على قاعدة مؤقتة، نرجّع db_name الأصلي.
 
@@ -663,6 +707,9 @@ def recover_if_stuck():
             return False
         site_path = frappe.utils.get_site_path()
         conf_path = os.path.join(site_path, "site_config.json")
+        # فيه استرجاع شغال دلوقتي؟ سيب الملف في حاله — الاسترجاع هو اللي هيقرر
+        if _flag_active(conf_path):
+            return False
         marker = conf_path + ".pre-restore"
         conf = _read_site_config(conf_path)
         db = (conf or {}).get("db_name") or ""
@@ -1042,6 +1089,7 @@ def run_restore(docname):
         log.append("القاعدة المؤقتة: %s (القاعدة الأصلية %s مش هتتلمس)" % (temp_db, original_db))
         # علامة الرجوع: الإعدادات الأصلية كاملة قبل أي حاجة
         _write_marker(site_config_path, original_conf)
+        _set_flag(site_config_path)
 
         log.append("\n== الاسترجاع ==")
         flush()
@@ -1159,6 +1207,7 @@ def run_restore(docname):
             os.remove(site_config_path + ".pre-restore")
         except Exception:
             pass
+        _clear_flag(site_config_path)
 
         if failed:
             log.append("\nالاسترجاع تم، بس الخطوات دي محتاجة تدخل: " + "، ".join(failed))
@@ -1181,6 +1230,7 @@ def run_restore(docname):
             os.remove(site_config_path + ".pre-restore")
         except Exception:
             pass
+        _clear_flag(site_config_path)
         reason_tail = ""
         if temp_db:
             _kill_temp_connections(root_pw)

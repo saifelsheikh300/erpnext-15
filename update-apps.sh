@@ -183,27 +183,76 @@ say "2-ج) متطلبات الـbuild (node + yarn + node_modules)"
 # لأن yarn build بينده esbuild اللي جوه node_modules مش في PATH.
 if command -v node >/dev/null 2>&1; then ok "node $(node -v 2>/dev/null)"; else warn "node مش في PATH — الـbuild هيفشل"; fi
 if command -v yarn >/dev/null 2>&1; then ok "yarn $(yarn -v 2>/dev/null)"; else warn "yarn مش في PATH — الـbuild هيفشل"; fi
-bench setup requirements > /tmp/update-apps-requirements.log 2>&1 \
-  && ok "bench setup requirements خلص" \
-  || { warn "setup requirements رجّع تحذير (/tmp/update-apps-requirements.log) — بنكمّل، التطبيقات بتترّكب لوحدها"; tail -6 /tmp/update-apps-requirements.log | sed 's/^/    /'; }
-# أي package.json تحت apps/ (جذر التطبيق أو أي مجلد جواه زي frontend/ وroster/)
-# وnode_modules بتاعته ناقصة → yarn install. مش أسماء مجلدات بالظبط، عشان أي
-# تطبيق جديد أو مجلد فرونت جديد يتغطى لوحده.
+# bench setup requirements بيفشل بـInvalidGitRepositoryError على أي تطبيق مش git repo
+# (restore_app بيتنسخ من الريبو، مش بيتكلون). بنمرّر التطبيقات اللي عندها git بس،
+# وبنقول بأي تطبيق اتخطى — من غير ما نكسر باقي الخطوات.
+_req_apps=()
+_skip_apps=()
+for _d in apps/*/; do
+  [ -d "$_d" ] || continue
+  _a="$(basename "$_d")"
+  if git -C "$_d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    _req_apps+=("$_a")
+  else
+    _skip_apps+=("$_a")
+  fi
+done
+[ ${#_skip_apps[@]} -gt 0 ] && warn "تخطّي في setup requirements (مش git repo): ${_skip_apps[*]}"
+if [ ${#_req_apps[@]} -gt 0 ]; then
+  if bench setup requirements "${_req_apps[@]}" > /tmp/update-apps-requirements.log 2>&1; then
+    ok "bench setup requirements خلص (${#_req_apps[@]} تطبيق)"
+  else
+    warn "setup requirements فشل باللستة (/tmp/update-apps-requirements.log) — بجرب من غير لستة"
+    tail -6 /tmp/update-apps-requirements.log | sed 's/^/    /'
+    bench setup requirements > /tmp/update-apps-requirements2.log 2>&1 \
+      && ok "bench setup requirements (كامل) خلص" \
+      || { warn "setup requirements لسه بيفشل — بنكمّل (التركيب اليدوي تحت بيكفي)"; tail -6 /tmp/update-apps-requirements2.log | sed 's/^/    /'; }
+  fi
+fi
+# أي package.json تحت apps/ (جذر التطبيق أو أي مجلد جواه زي frontend/ وroster/).
+# مش أسماء مجلدات بالظبط، عشان أي تطبيق جديد أو مجلد فرونت جديد يتغطى لوحده.
+#
+# سبب إننا مش بنكتفي بـ"node_modules مش موجودة": hrms عنده postinstall بيثبّت
+# frontend/ وroster/، ولو node_modules القديمة موجودة الخطوة بتتخطى → postinstall
+# مبيشتغلش → roster يفضل من غير vite → bench build بيفشل بـ
+# "Cannot find package 'vite' imported from apps/hrms/roster/vite.config.js".
+# فالقاعدة: جذر فيه yarn.lock → yarn install كل مرة (سريع لو مفيش تغيير،
+# و--frozen-lockfile لو فيه yarn.lock). مجلد فرعي من غير yarn.lock →
+# بنثبّته لو node_modules أو .bin ناقص.
 _installed=0
+_yarn_install_dir() {
+  _d="$1"
+  _tag="$(printf '%s' "$_d" | tr '/' '-')"
+  _args="--network-timeout 600000 --non-interactive"
+  if [ -f "$_d/yarn.lock" ]; then
+    if ( cd "$_d" && yarn install --frozen-lockfile $_args > "/tmp/update-apps-yarn-$_tag.log" 2>&1 ); then
+      ok "yarn install تمام: $_d"; _installed=$((_installed + 1)); return 0
+    fi
+    warn "frozen-lockfile فشل في $_d — بعيد بـyarn install عادي"
+    if ( cd "$_d" && yarn install $_args >> "/tmp/update-apps-yarn-$_tag.log" 2>&1 ); then
+      ok "yarn install تمام (بدون lockfile صارم): $_d"; _installed=$((_installed + 1)); return 0
+    fi
+  else
+    if ( cd "$_d" && yarn install $_args > "/tmp/update-apps-yarn-$_tag.log" 2>&1 ); then
+      ok "yarn install تمام: $_d"; _installed=$((_installed + 1)); return 0
+    fi
+  fi
+  warn "yarn install فشل: $_d (/tmp/update-apps-yarn-$_tag.log)"
+  tail -8 "/tmp/update-apps-yarn-$_tag.log" 2>/dev/null | sed 's/^/    /'
+  return 1
+}
 while IFS= read -r _pkg; do
   [ -f "$_pkg" ] || continue
   _dir="$(dirname "$_pkg")"
   case "$_dir" in */node_modules/*) continue ;; esac
-  [ -d "$_dir/node_modules" ] && continue
-  _tag="$(printf '%s' "$_dir" | tr '/' '-')"
-  _yarn_args="--network-timeout 600000"
-  [ -f "$_dir/yarn.lock" ] && _yarn_args="$_yarn_args --frozen-lockfile"
-  warn "node_modules ناقصة في $_dir — بعمل yarn install"
-  ( cd "$_dir" && yarn install $_yarn_args > "/tmp/update-apps-yarn-$_tag.log" 2>&1 ) \
-    && { ok "yarn install خلص: $_dir"; _installed=$((_installed + 1)); } \
-    || { warn "yarn install فشل: $_dir (/tmp/update-apps-yarn-$_tag.log)"; tail -8 "/tmp/update-apps-yarn-$_tag.log" | sed 's/^/    /'; }
+  if [ -f "$_dir/yarn.lock" ]; then
+    _yarn_install_dir "$_dir" || true
+  elif [ ! -d "$_dir/node_modules" ] || [ -z "$(ls -A "$_dir/node_modules/.bin" 2>/dev/null)" ]; then
+    warn "مجلد فرعي محتاج تركيب: $_dir"
+    _yarn_install_dir "$_dir" || true
+  fi
 done < <(find apps -maxdepth 4 -name package.json -not -path '*/node_modules/*' 2>/dev/null | sort)
-ok "yarn install اتعمل في $_installed مجلد"
+ok "yarn install اتعمل/اتأكد في $_installed مجلد"
 
 # node_modules/.bin فيه symlink مكسور = تثبيت ناقص بسبب الشبكة → vite/esbuild بيطلعوا
 # «not found» رغم إن المجلد موجود. بنفحص اللينكات ونعيد التثبيت لو لقينا واحد مكسور.

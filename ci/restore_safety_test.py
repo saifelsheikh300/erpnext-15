@@ -26,6 +26,8 @@ for _d in (
     os.path.join(BENCH, "logs"),
     os.path.join(os.path.dirname(BENCH), "logs"),
     os.path.join(BENCH, "sites", SITE, "logs"),
+    os.path.join(BENCH, SITE, "logs"),
+    os.path.join(os.path.dirname(BENCH), SITE, "logs"),
 ):
     os.makedirs(_d, exist_ok=True)
 sys.path.insert(0, os.path.join(BENCH, "sites"))

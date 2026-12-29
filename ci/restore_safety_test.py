@@ -21,6 +21,13 @@ SITE_DIR = os.path.join(BENCH, "sites", SITE)
 CONF_PATH = os.path.join(SITE_DIR, "site_config.json")
 
 os.chdir(BENCH)
+# frappe بيكتب logs/database.log جوه bench_path — لازم المجلدات تكون موجودة
+for _d in (
+    os.path.join(BENCH, "logs"),
+    os.path.join(os.path.dirname(BENCH), "logs"),
+    os.path.join(BENCH, "sites", SITE, "logs"),
+):
+    os.makedirs(_d, exist_ok=True)
 sys.path.insert(0, os.path.join(BENCH, "sites"))
 sys.path.insert(0, os.path.join(BENCH, "apps"))
 

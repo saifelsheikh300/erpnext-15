@@ -184,6 +184,18 @@ def ensure_parties(company):
     log("عملاء جدد: %d — موردين جدد: %d" % (made_c, made_s))
 
 
+def ensure_party_types():
+    """سايت جديد ممكن يكون ناقصه Party Type، وPurchase Invoice بيرفض بـSupplier is not a valid Party Type."""
+    for pt in ("Customer", "Supplier", "Employee", "Shareholder"):
+        if not frappe.db.exists("Party Type", pt):
+            try:
+                frappe.get_doc({"doctype": "Party Type", "party_type": pt}).insert(ignore_permissions=True)
+                log("Party Type اتعمل: %s" % pt)
+            except Exception as e:
+                log("Party Type فشل %s: %s" % (pt, e))
+    frappe.db.commit()
+
+
 def ensure_fiscal_year():
     today = nowdate()
     if frappe.db.exists("Fiscal Year", {"year_start_date": ["<=", today], "year_end_date": [">=", today]}):
@@ -264,6 +276,7 @@ def ensure_invoices(company, items):
     if not items:
         log("مفيش أصناف — الفواتير هتتخطى")
         return 0, 0
+    ensure_party_types()
     ensure_fiscal_year()
     ensure_price_list(SELLING_PL, 0)
     ensure_price_list(BUYING_PL, 1)
@@ -408,13 +421,13 @@ fi
 cp "$PY" "$TARGET"
 export DEMO_MODE="$MODE"
 export DEMO_AUTORUN=1
-echo "DEMO_SCRIPT=envpython-v11"
+echo "DEMO_SCRIPT=envpython-v12"
 # مجلدات اللوج بتاعة frappe لازم تكون موجودة قبل أي اتصال بالداتابيز:
 # bench logs في <parent>/logs، ولوج السايت في sites/<site>/logs — bench بيعملها، env/bin/python لأ.
 mkdir -p "$BENCH_DIR/logs" "$(dirname "$BENCH_DIR")/logs" "$BENCH_DIR/sites/$SITE/logs" "$BENCH_DIR/$SITE/logs" 2>/dev/null || true
 OUT="$(cd "$BENCH_DIR" && env/bin/python -c "import frappe; frappe.init(site='$SITE', sites_path='$BENCH_DIR/sites'); frappe.connect(); exec(open('$PY').read())" 2>&1)"
 RC=$?
-if [ $RC -ne 0 ]; then printf '%s\n' "$OUT" | head -60; else printf '%s\n' "$OUT" | tail -20; fi
+printf '%s\n' "$OUT"
 if [ $RC -ne 0 ]; then
   bad "الفشل — الكود $RC"
   exit 1

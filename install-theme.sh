@@ -73,10 +73,18 @@ if ! curl -fsSL --max-time 300 "https://codeload.github.com/$REPO/tar.gz/$COMMIT
 fi
 mkdir -p "$TMP/x"
 tar -xzf "$TMP/repo.tar.gz" -C "$TMP/x" || { bad "فك الضغط فشل"; exit 1; }
-NEW_APP=$(find "$TMP/x" -maxdepth 3 -type d -name plex_theme -path "*/customizations/apps/*" | head -1)
-if [ -z "$NEW_APP" ] || [ ! -f "$NEW_APP/plex_theme/setup.py" ] || [ ! -f "$NEW_APP/plex_theme/hooks.py" ]; then
+# التطبيق ممكن يكون في apps/plex_theme أو customizations/apps/plex_theme
+# (الاتنين موجودين في الريبو) — بنختار أول واحد فيه plex_theme/setup.py.
+NEW_APP=""
+for cand in $(find "$TMP/x" -maxdepth 6 -type d -name plex_theme 2>/dev/null); do
+    if [ -f "$cand/plex_theme/setup.py" ] && [ -f "$cand/plex_theme/hooks.py" ]; then
+        NEW_APP="$cand"
+        break
+    fi
+done
+if [ -z "$NEW_APP" ]; then
     bad "نسخة التطبيق اللي نزلت مش بالشكل المتوقع — مش هكمل."
-    find "$TMP/x" -maxdepth 4 -type d -name plex_theme 2>/dev/null | head -5
+    find "$TMP/x" -maxdepth 6 -type d -name plex_theme 2>/dev/null | head -8
     exit 1
 fi
 ok "جذر التطبيق الجديد: $NEW_APP"

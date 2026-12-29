@@ -327,16 +327,31 @@ CMD_TIMEOUT = 900  # ١٥ دقيقة لأي أمر تاني (migrate/backup/...)
 STUCK_MINUTES = 15  # لو الحالة فضلت «جاري» أكتر من كده، الـwatchdog بيقتل العملية ويرجّع الإعدادات
 
 
+def _is_bench_process(pid):
+    if not pid:
+        return False
+    try:
+        with open("/proc/%d/cmdline" % int(pid), "rb") as f:
+            cmdline = f.read().replace(b"\x00", b" ").decode("utf-8", "replace")
+        return "bench" in cmdline
+    except OSError:
+        return False
+
+
 def _kill_process_tree(proc):
     if proc is None:
         return
-    try:
-        os.killpg(proc.pid, signal.SIGKILL)
-    except Exception:
+    pid = getattr(proc, "pid", None)
+    if pid and _is_bench_process(pid):
         try:
-            proc.kill()
+            os.killpg(pid, signal.SIGKILL)
+            return
         except Exception:
             pass
+    try:
+        proc.kill()
+    except Exception:
+        pass
 
 
 def _run_streaming(
@@ -345,6 +360,7 @@ def _run_streaming(
     timeout,
     on_tick=None,
     on_spawn=None,
+    on_exit=None,
     cancel_event=None,
 ):
     """زي _run بس بيطبع تقدم كل ٣٠ ثانية، وبيقتل شجرة العملية لو عدّى المهلة أو اتلغى."""
@@ -406,6 +422,11 @@ def _run_streaming(
             proc.wait(timeout=5)
         except Exception:
             pass
+        if on_exit:
+            try:
+                on_exit()
+            except Exception:
+                pass
         reader_thread.join(timeout=10)
     return proc.returncode, "".join(parts)
 
@@ -438,11 +459,12 @@ def _run(args, bench_path, check=True, timeout=CMD_TIMEOUT):
 
 REQUIRED_TABLES = ("tabDocType", "tabSingles", "tabUser", "tabCompany", "tabWeb Form")
 MIN_TABLES = 300
+MAX_INSPECT_BYTES = 256 * 1024 * 1024
 
 
-def _inspect_sql_gz(path):
-    """فحص شامل لملف .sql.gz في قراءة واحدة: سلامة الـgzip، وجود SQL dump حقيقي،
-    أسماء الجداول، وهل tabCompany فيها صفوف."""
+def _inspect_sql_gz(path, on_progress=None):
+    """فحص ملف .sql.gz بحد أقصى ٢٥٦ ميجا مفكوكة (مع إشعار تقدم لو أخد وقت):
+    سلامة الـgzip، وجود SQL dump حقيقي، أسماء الجداول، وهل tabCompany فيها صفوف."""
     names = set()
     pattern = re.compile(rb"CREATE TABLE `([^`]+)`")
     has_create = False
@@ -450,12 +472,17 @@ def _inspect_sql_gz(path):
     has_company_rows = False
     company_needle = b"INSERT INTO `tabCompany`"
     tail = b""
+    total_read = 0
+    capped = False
+    last_tick = time.time()
     try:
         with gzip.open(path, "rb") as f:
-            while True:
-                chunk = f.read(4 * 1024 * 1024)
+            while total_read < MAX_INSPECT_BYTES:
+                to_read = min(4 * 1024 * 1024, MAX_INSPECT_BYTES - total_read)
+                chunk = f.read(to_read)
                 if not chunk:
                     break
+                total_read += len(chunk)
                 data = tail + chunk
                 low = data.lower()
                 if not has_create and b"create table" in low:
@@ -467,9 +494,16 @@ def _inspect_sql_gz(path):
                 for match in pattern.finditer(data):
                     names.add(match.group(1).decode("utf-8", "replace"))
                 tail = data[-256:]
+                now = time.time()
+                if on_progress and now - last_tick >= 30:
+                    last_tick = now
+                    on_progress(total_read // (1024 * 1024))
+            else:
+                if f.read(1):
+                    capped = True
     except Exception:
-        return False, False, False, 0, set(), False
-    return True, has_create, has_insert, len(names), names, has_company_rows
+        return False, False, False, 0, set(), False, False
+    return True, has_create, has_insert, len(names), names, has_company_rows, capped
 
 
 def _is_gzip_file(path):
@@ -480,25 +514,34 @@ def _is_gzip_file(path):
         return False
 
 
-def _validate_inputs(db_file, pub_file, priv_file):
-    """بيرجع (سبب الرفض أو None, عدد الجداول المتوقع, هل فيه شركات).
+def _validate_inputs(db_file, pub_file, priv_file, on_progress=None):
+    """بيرجع (سبب الرفض أو None, عدد الجداول المتوقع, هل فيه شركات, هل اتحدّ بـ256MB).
     بيتنادى قبل أي لمس للسايت — مفيش نسخة أمان ولا تعديل على site_config."""
-    gzip_ok, has_create, has_insert, count, names, has_company_rows = _inspect_sql_gz(db_file)
+    gzip_ok, has_create, has_insert, count, names, has_company_rows, capped = _inspect_sql_gz(
+        db_file, on_progress=on_progress
+    )
     if not gzip_ok:
-        return "ملف الداتابيز مش gzip سليم (فك الضغط فشل في نص الملف).", 0, False
+        return "ملف الداتابيز مش gzip سليم (فك الضغط فشل في نص الملف).", 0, False, False
     if not has_create and not has_insert:
-        return "محتوى الملف مش SQL dump (مفيش CREATE TABLE ولا INSERT INTO).", 0, False
-    if not ({"tabDocType", "tabItem", "tabSingles"} & names):
-        return "الملف مش نسخة ERPNext (مفيش أي جدول من جداول ERPNext زي tabItem أو tabDocType).", 0, False
-    missing = [t for t in REQUIRED_TABLES if t not in names]
-    if missing:
-        return "الملف ناقص — مش نسخة كاملة (جداول ناقصة: %s)." % "، ".join(missing), 0, False
-    if count < MIN_TABLES:
-        return (
-            "الملف ناقص — مش نسخة كاملة (فيه %s جدول بس، والحد الأدنى %s)." % (count, MIN_TABLES),
-            0,
-            False,
-        )
+        return "محتوى الملف مش SQL dump (مفيش CREATE TABLE ولا INSERT INTO).", 0, False, False
+    if not capped:
+        if not ({"tabDocType", "tabItem", "tabSingles"} & names):
+            return (
+                "الملف مش نسخة ERPNext (مفيش أي جدول من جداول ERPNext زي tabItem أو tabDocType).",
+                0,
+                False,
+                False,
+            )
+        missing = [t for t in REQUIRED_TABLES if t not in names]
+        if missing:
+            return "الملف ناقص — مش نسخة كاملة (جداول ناقصة: %s)." % "، ".join(missing), 0, False, False
+        if count < MIN_TABLES:
+            return (
+                "الملف ناقص — مش نسخة كاملة (فيه %s جدول بس، والحد الأدنى %s)." % (count, MIN_TABLES),
+                0,
+                False,
+                False,
+            )
     for label, path in (("ملف المرفقات العامة", pub_file), ("ملف المرفقات الخاصة", priv_file)):
         if not path:
             continue
@@ -506,8 +549,8 @@ def _validate_inputs(db_file, pub_file, priv_file):
         code, out = _run(["tar", tar_flag, path], os.path.dirname(path) or ".", check=False)
         if code != 0:
             msg = " ".join((out or "").split())[:300]
-            return "%s مش tarball سليم: %s" % (label, msg or "tar رجع خطأ"), 0, False
-    return None, count, has_company_rows
+            return "%s مش tarball سليم: %s" % (label, msg or "tar رجع خطأ"), 0, False, False
+    return None, (0 if capped else count), has_company_rows, capped
 
 
 def _last_backup_file(bench_path, site):
@@ -573,6 +616,7 @@ def _restore(
     timeout,
     on_tick=None,
     on_spawn=None,
+    on_exit=None,
     cancel_event=None,
 ):
     if not root_pw:
@@ -583,6 +627,7 @@ def _restore(
         timeout,
         on_tick=on_tick,
         on_spawn=on_spawn,
+        on_exit=on_exit,
         cancel_event=cancel_event,
     )
     if code != 0 and "No such option" in out:
@@ -592,6 +637,7 @@ def _restore(
             timeout,
             on_tick=on_tick,
             on_spawn=on_spawn,
+            on_exit=on_exit,
             cancel_event=cancel_event,
         )
     if code != 0 and _looks_like_password_prompt(out):
@@ -845,8 +891,33 @@ def _unique_backup_db_name(clean_db, root_pw, conf=None):
     return cand
 
 
+def _promotion_path(site_config_path):
+    return site_config_path + ".promotion"
+
+
+def _read_promotion(site_config_path):
+    try:
+        with open(_promotion_path(site_config_path)) as f:
+            return json.load(f) or {}
+    except Exception:
+        return {}
+
+
+def _write_promotion(site_config_path, data):
+    payload = dict(data or {})
+    payload["ts"] = time.time()
+    _atomic_write_json(_promotion_path(site_config_path), payload)
+
+
+def _clear_promotion(site_config_path):
+    try:
+        os.remove(_promotion_path(site_config_path))
+    except Exception:
+        pass
+
+
 def _kill_process_by_pid(pid):
-    if not _pid_alive(pid):
+    if not _pid_alive(pid) or not _is_bench_process(pid):
         return
     try:
         os.killpg(int(pid), signal.SIGKILL)
@@ -857,11 +928,39 @@ def _kill_process_by_pid(pid):
             pass
 
 
-def recover_if_stuck(site=None, sites_path=None):
-    """لو الاسترجاع اتقطع والموقع فضل شاور على قاعدة مؤقتة، نرجّع site_config.json الأصلي،
-    نقتل أي عملية معلقة أو اتصالات سايبة، ونشيل القاعدة المؤقتة.
+def _db_table_count(conn, db_name):
+    if not db_name:
+        return 0
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=%s",
+                (db_name,),
+            )
+            row = cur.fetchone()
+            return int(row[0]) if row else 0
+    except Exception:
+        return 0
 
-    بيتنادى من before_request وafter_migrate والـscheduler، وكمان جوه run_restore قبل أي شغل.
+
+def _db_has_usable_tables(conn, db_name):
+    if _db_table_count(conn, db_name) < 50:
+        return False
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM `%s`.`tabUser`" % db_name)
+            users = cur.fetchone()[0]
+            cur.execute("SELECT COUNT(*) FROM `%s`.`tabSingles`" % db_name)
+            singles = cur.fetchone()[0]
+            return users > 0 and singles > 0
+    except Exception:
+        return False
+
+
+def recover_if_stuck(site=None, sites_path=None):
+    """لو الاسترجاع اتقطع والموقع فضل شاور على قاعدة مؤقتة أو اتقطع أثناء الـpromotion،
+    بيقرا .promotion و.pre-restore ويوجّه الموقع لأقرب قاعدة سليمة فيها بيانات،
+    ويقتل أي عملية bench معلقة أو اتصالات سايبة، ويشيل القاعدة المؤقتة.
     """
     try:
         if site and sites_path:
@@ -874,7 +973,8 @@ def recover_if_stuck(site=None, sites_path=None):
         conf_path = os.path.join(site_path, "site_config.json")
         conf = _read_site_config(conf_path)
         db = (conf or {}).get("db_name") or ""
-        if "_rst_" not in db:
+        promo_exists = os.path.exists(_promotion_path(conf_path))
+        if "_rst_" not in db and not promo_exists:
             return False
 
         # فيه استرجاع شغال دلوقتي؟ سيب الملف في حاله — الاسترجاع هو اللي هيقرر
@@ -887,39 +987,84 @@ def recover_if_stuck(site=None, sites_path=None):
             _kill_process_by_pid(sub_pid)
 
         marker = conf_path + ".pre-restore"
-        saved = _restore_from_marker(conf_path)
-        if saved:
-            old_db = saved.get("db_name")
-        else:
-            derived = _clean_db_name(site)
-            if not derived or "_rst_" in derived:
-                return False
-            old_db = derived
-            _write_site_config(conf_path, conf, old_db)
+        saved = _read_site_config(marker) if os.path.exists(marker) else {}
+        base_conf = saved if (saved and saved.get("db_name")) else conf
+        promo = _read_promotion(conf_path) if promo_exists else {}
 
         bench_path = os.path.dirname(os.path.abspath(sites_path))
         root_pw = _root_password(bench_path)
         if not root_pw:
             root_pw, _ = _detect_root_password(bench_path)
 
+        target_db = None
+        if promo:
+            stage = promo.get("stage") or ""
+            p_orig = promo.get("original_db") or base_conf.get("db_name") or ""
+            p_clean = promo.get("clean_db") or _clean_db_name(site)
+            p_bak = promo.get("backup_db") or ""
+            try:
+                conn = _raw_root_conn(root_pw, conf=base_conf)
+                try:
+                    # لو الاسم النضيف فيه جداول كفاية (temp_moved / config_written / نهاية temp_moving) → نوجّه عليه
+                    if stage in ("temp_moved", "config_written") or _db_has_usable_tables(conn, p_clean):
+                        if _db_has_usable_tables(conn, p_clean):
+                            target_db = p_clean
+                    # وإلا لو الأصلي فاضي و_bak موجود وفيه بيانات → نوجّه على _bak
+                    if not target_db:
+                        if p_orig and _db_has_usable_tables(conn, p_orig):
+                            target_db = p_orig
+                        elif p_bak and _db_has_usable_tables(conn, p_bak):
+                            target_db = p_bak
+                        elif p_orig and "_rst_" not in p_orig:
+                            target_db = p_orig
+                    if target_db:
+                        with conn.cursor() as cur:
+                            db_user = base_conf.get("db_user") or target_db
+                            _ensure_db_grants(
+                                cur,
+                                target_db,
+                                db_user,
+                                base_conf.get("db_password") or "",
+                                conf=base_conf,
+                            )
+                finally:
+                    conn.close()
+            except Exception:
+                target_db = p_orig if (p_orig and "_rst_" not in p_orig) else None
+
+        if target_db and target_db != base_conf.get("db_name"):
+            new_conf = dict(base_conf)
+            new_conf["db_name"] = target_db
+            _write_site_config(conf_path, new_conf, target_db)
+        else:
+            restored = _restore_from_marker(conf_path)
+            if restored:
+                target_db = restored.get("db_name")
+            else:
+                derived = _clean_db_name(site)
+                if not derived or "_rst_" in derived:
+                    return False
+                target_db = derived
+                _write_site_config(conf_path, base_conf, target_db)
+
         if root_pw or _detect_root_password(bench_path)[0]:
             if not root_pw:
                 root_pw, _ = _detect_root_password(bench_path)
-            _kill_temp_connections(root_pw, conf=saved or conf)
-            for cand_temp in {db, flag_data.get("temp_db")}:
-                if cand_temp and "_rst_" in cand_temp and cand_temp != old_db:
-                    _drop_temp_db(cand_temp, root_pw, bench_path, conf=saved or conf)
+            _kill_temp_connections(root_pw, conf=base_conf)
+            for cand_temp in {db, flag_data.get("temp_db"), promo.get("temp_db")}:
+                if cand_temp and "_rst_" in cand_temp and cand_temp != target_db:
+                    _drop_temp_db(cand_temp, root_pw, bench_path, conf=base_conf)
 
-        # نحدّث حالة المستند لو كان لسه معلق على «جاري»
-        docname = flag_data.get("docname")
-        if docname:
+        docname = flag_data.get("docname") or promo.get("docname")
+        if docname and target_db and "_rst_" not in target_db:
             _mark_failed_direct(
-                saved or conf,
-                old_db,
+                base_conf,
+                target_db,
                 docname,
-                "الاسترجاع اتقطع قبل ما يكمل — الموقع رجع تلقائيًا للقاعدة الأصلية (%s)." % old_db,
+                "الاسترجاع اتقطع قبل ما يكمل — الموقع رجع تلقائيًا لقاعدة (%s)." % target_db,
             )
 
+        _clear_promotion(conf_path)
         _clear_flag(conf_path)
         try:
             os.remove(marker)
@@ -927,7 +1072,7 @@ def recover_if_stuck(site=None, sites_path=None):
             pass
 
         try:
-            frappe.conf.db_name = old_db
+            frappe.conf.db_name = target_db
             frappe.clear_cache()
         except Exception:
             pass
@@ -935,7 +1080,7 @@ def recover_if_stuck(site=None, sites_path=None):
             if getattr(frappe.local, "db", None):
                 _hard_reinit(site, sites_path)
                 frappe.log_error(
-                    "الموقع كان شاور على القاعدة المؤقتة %s — رجّعته لـ %s" % (db, old_db),
+                    "الموقع كان عالق أثناء الاسترجاع (%s) — رجّعته لـ %s" % (db, target_db),
                     "Database Restore recovery",
                 )
         except Exception:
@@ -1141,9 +1286,8 @@ def _move_db_objects(conn, src_db, dst_db):
             rows = cur.fetchall() or []
             base_tables = [r[0] for r in rows if r[1] != "VIEW"]
             views = [r[0] for r in rows if r[1] == "VIEW"]
-            for i in range(0, len(base_tables), 50):
-                chunk = base_tables[i : i + 50]
-                pairs = ", ".join("`%s`.`%s` TO `%s`.`%s`" % (src_db, t, dst_db, t) for t in chunk)
+            if base_tables:
+                pairs = ", ".join("`%s`.`%s` TO `%s`.`%s`" % (src_db, t, dst_db, t) for t in base_tables)
                 cur.execute("RENAME TABLE " + pairs)
             for v in views:
                 cur.execute("SHOW CREATE VIEW `%s`.`%s`" % (src_db, v))
@@ -1156,15 +1300,26 @@ def _move_db_objects(conn, src_db, dst_db):
             cur.execute("SET FOREIGN_KEY_CHECKS=1")
 
 
-def _promote_temp_to_clean_db(site, original_db, temp_db, original_conf, root_pw):
-    """بعد نجاح الاسترجاع في temp_db:
-    1) ينقل القاعدة القديمة (original_db) لاسم احتياطي بتاريخ (site1_local_bak_YYYYMMDD_HHMMSS)
-    2) ينقل القاعدة المسترجعة (temp_db) للاسم النظيف (site1_local)
-    3) يظبط صلاحيات المستخدم على القاعدة النظيفة
-    4) يحذف temp_db (ومستخدمها) عشان ما يفضلش أي _rst_ على السيرفر.
+def _promote_temp_to_clean_db(site, site_config_path, docname, original_db, temp_db, original_conf, root_pw):
+    """ترقية ذرّية بمراحل صريحة في .promotion:
+    pre -> orig_moving -> orig_moved -> temp_moving -> temp_moved -> config_written
     """
     clean_db = _clean_db_name(site)
     backup_db = _unique_backup_db_name(clean_db, root_pw, conf=original_conf)
+    promo_base = {
+        "original_db": original_db,
+        "clean_db": clean_db,
+        "backup_db": backup_db,
+        "temp_db": temp_db,
+        "docname": docname,
+    }
+
+    def set_stage(stage):
+        data = dict(promo_base)
+        data["stage"] = stage
+        _write_promotion(site_config_path, data)
+
+    set_stage("pre")
     conn = _raw_root_conn(root_pw, conf=original_conf)
     moved_orig_to_backup = False
     moved_temp_to_clean = False
@@ -1172,10 +1327,10 @@ def _promote_temp_to_clean_db(site, original_db, temp_db, original_conf, root_pw
         _kill_temp_connections(root_pw, conf=original_conf, target_db=temp_db)
         _kill_temp_connections(root_pw, conf=original_conf, target_db=original_db)
 
+        set_stage("orig_moving")
         if _db_names_like(original_db, root_pw, conf=original_conf):
             _move_db_objects(conn, original_db, backup_db)
             moved_orig_to_backup = True
-            # لو القاعدة القديمة كان اسمها عشوائي زي _0d5df... وفُضيت خلاص، نشيل القشرة الفاضية
             if original_db != clean_db:
                 with conn.cursor() as cur:
                     cur.execute(
@@ -1197,22 +1352,42 @@ def _promote_temp_to_clean_db(site, original_db, temp_db, original_conf, root_pw
                     extra_bak = _unique_backup_db_name(clean_db, root_pw, conf=original_conf)
                     _move_db_objects(conn, clean_db, extra_bak)
 
+        set_stage("orig_moved")
+        if os.environ.get("FRAPPE_RESTORE_PAUSE_AFTER_STAGE") == "orig_moved":
+            time.sleep(60)
+
+        set_stage("temp_moving")
         _move_db_objects(conn, temp_db, clean_db)
         moved_temp_to_clean = True
 
         db_user = original_conf.get("db_user") or clean_db
         with conn.cursor() as cur:
             _ensure_db_grants(cur, clean_db, db_user, original_conf.get("db_password") or "", conf=original_conf)
+        set_stage("temp_moved")
+
+        final_conf = dict(original_conf)
+        final_conf["db_name"] = clean_db
+        _write_site_config(site_config_path, final_conf, clean_db)
+        set_stage("config_written")
+
+        # ما بنشيلش .pre-restore ولا temp_db غير بعد ما site_config يتكتب بالاسم النضيف بنجاح
+        with conn.cursor() as cur:
             cur.execute("DROP DATABASE IF EXISTS `%s`" % temp_db)
             _drop_user_all_hosts(cur, temp_db)
+        _clear_promotion(site_config_path)
+        _clear_flag(site_config_path)
+        try:
+            os.remove(site_config_path + ".pre-restore")
+        except Exception:
+            pass
         return clean_db, backup_db
     except Exception:
-        # محاولة إنقاذ لو خطوة النقل اتعطلت في النص
         try:
             if moved_orig_to_backup and not moved_temp_to_clean and original_db == clean_db:
                 _move_db_objects(conn, backup_db, original_db)
                 with conn.cursor() as cur:
                     cur.execute("DROP DATABASE IF EXISTS `%s`" % backup_db)
+                _clear_promotion(site_config_path)
         except Exception:
             pass
         raise
@@ -1344,14 +1519,23 @@ def run_restore(docname, started_event=None, timeout_minutes=None):
             save("فشل", reason="مش لاقي ملف المرفقات الخاصة على السيرفر.")
             return
 
-        # ١) فحص الملفات قبل أي لمس للسايت أو لـ site_config.json
-        reason, expected_tables, expect_companies = _validate_inputs(db_file, pub_file, priv_file)
+        # ١) فحص الملفات قبل أي لمس للسايت أو لـ site_config.json (حد ٢٥٦ ميجا مفكوكة + تقدم)
+        def inspect_tick(mb):
+            log.append("… جاري فحص ملف النسخة (%d ميجابايت مفكوكة)" % mb)
+            flush()
+
+        reason, expected_tables, expect_companies, capped = _validate_inputs(
+            db_file, pub_file, priv_file, on_progress=inspect_tick
+        )
         if reason:
             log.append("الملف غير صالح: " + reason)
             log.append("الموقع ما اتلمسش خالص، ومتعملتش ولا نسخة أمان.")
             save("الملف غير صالح", reason=reason)
             return
-        log.append("فحص الملفات: سليم (%s جدول)." % expected_tables)
+        if capped:
+            log.append("فحص الملفات: سليم (تم فحص أول ٢٥٦ ميجابايت مفكوكة).")
+        else:
+            log.append("فحص الملفات: سليم (%s جدول)." % expected_tables)
 
         root_pw, root_src = _detect_root_password(bench_path)
         if root_src and not root_pw:
@@ -1456,6 +1640,7 @@ def run_restore(docname, started_event=None, timeout_minutes=None):
                 timeout=max(60, int(float(minutes) * 60)),
                 on_tick=tick,
                 on_spawn=on_spawn,
+                on_exit=lambda: active_proc_ref.__setitem__(0, None),
                 cancel_event=cancel_event,
             )
             add(out)
@@ -1484,18 +1669,9 @@ def run_restore(docname, started_event=None, timeout_minutes=None):
 
             # تبديل القاعدة لاسم نظيف وحفظ القديمة باسم مؤقت بتاريخ، ثم حذف القاعدة المؤقتة
             clean_db, backup_db = _promote_temp_to_clean_db(
-                site, original_db, temp_db, original_conf, root_pw
+                site, site_config_path, doc.name, original_db, temp_db, original_conf, root_pw
             )
             temp_db = None  # القاعدة المؤقتة اتنقلت واتحذفت
-
-            final_conf = dict(original_conf)
-            final_conf["db_name"] = clean_db
-            _write_site_config(site_config_path, final_conf, clean_db)
-            _clear_flag(site_config_path)
-            try:
-                os.remove(site_config_path + ".pre-restore")
-            except Exception:
-                pass
 
             _hard_reinit(site, sites_path)
             log.append("\n== التبديل ==")
@@ -1578,12 +1754,13 @@ def run_restore(docname, started_event=None, timeout_minutes=None):
                 _hard_reinit(site, sites_path)
                 _run([bench, "--site", site, "clear-cache"], bench_path, check=False)
                 log.append("site_config رجع زي ما كان: db_name = %s" % original_db)
+                try:
+                    os.remove(site_config_path + ".pre-restore")
+                except Exception:
+                    pass
             except Exception:
                 add("مقدرتش أرجّع site_config:\n" + frappe.get_traceback())
-            try:
-                os.remove(site_config_path + ".pre-restore")
-            except Exception:
-                pass
+            _clear_promotion(site_config_path)
             _clear_flag(site_config_path)
             reason_tail = ""
             if temp_db:

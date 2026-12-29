@@ -383,6 +383,7 @@ run_restore(sys.argv[1])
     check(read_conf_bytes() == raw_before_sig, "site_config رجع مطابق بايت ببايت بعد SIGKILL")
     check(not os.path.exists(CONF_PATH + ".pre-restore"), "علامة .pre-restore اتشالت بعد SIGKILL")
     check(not os.path.exists(CONF_PATH + ".restoring"), "علامة .restoring اتشالت بعد SIGKILL")
+    check(not os.path.exists(CONF_PATH + ".promotion"), "علامة .promotion اتشالت بعد SIGKILL")
     if sub_pid:
         sub_alive = True
         try:
@@ -403,6 +404,68 @@ run_restore(sys.argv[1])
     check(sig_status == "فشل", "سجل الطلب المقتول اتحول لحالة فشل", sig_status)
     items_after_sig = str(frappe.db.count("Item"))
     check(items_after_sig == items_before, "السايت شغال وبياناته سليمة بعد SIGKILL", items_after_sig)
+
+    # ---------- أ-٣) kill -9 بالظبط بين orig_moved و temp_moving ----------
+    print("\n== أ-٣) SIGKILL بالظبط بين orig_moved و temp_moving ==")
+    reinit()
+    promo_doc = frappe.get_doc({"doctype": "Database Restore", "database_file": os.path.basename(backup)})
+    promo_doc.insert(ignore_permissions=True, set_name="DR-PRM%s" % uuid.uuid4().hex[:6].upper())
+    frappe.db.commit()
+
+    promo_env = dict(os.environ)
+    promo_env["FRAPPE_RESTORE_PAUSE_AFTER_STAGE"] = "orig_moved"
+    promo_proc = subprocess.Popen(
+        [os.path.join(BENCH, "env", "bin", "python"), "-c", child_code, promo_doc.name],
+        cwd=BENCH,
+        env=promo_env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    promo_seen = None
+    p_wait = time.time()
+    while time.time() - p_wait < 240:
+        if promo_proc.poll() is not None:
+            break
+        if os.path.exists(CONF_PATH + ".promotion"):
+            try:
+                pdata = json.load(open(CONF_PATH + ".promotion"))
+                if pdata.get("stage") == "orig_moved":
+                    promo_seen = pdata
+                    break
+            except Exception:
+                pass
+        time.sleep(0.2)
+
+    check(bool(promo_seen), "الاسترجاع وصل لمرحلة orig_moved قبل القتل", promo_seen)
+    if promo_seen:
+        check(table_count(promo_seen["original_db"]) == 0, "الأصلي فاضي لحظة orig_moved", promo_seen["original_db"])
+        check(table_count(promo_seen["backup_db"]) > 50, "_bak_ فيها الجداول لحظة orig_moved", promo_seen["backup_db"])
+
+    os.kill(promo_proc.pid, signal.SIGKILL)
+    promo_proc.wait(timeout=10)
+
+    try:
+        frappe.destroy()
+    except Exception:
+        pass
+    frappe.init(site=SITE, sites_path=os.path.join(BENCH, "sites"))
+    promo_recovered = recover_if_stuck()
+    check(promo_recovered, "recover_if_stuck رجّعت السايت بعد SIGKILL عند orig_moved")
+    conf_after_promo = read_conf()
+    after_promo_db = conf_after_promo.get("db_name")
+    expected_bak = promo_seen["backup_db"] if promo_seen else ""
+    check(after_promo_db == expected_bak, "الموقع اتوجّه على قاعدة _bak_ السليمة", after_promo_db)
+    check(bool(after_promo_db) and table_count(after_promo_db) > 50, "قاعدة الموقع بعد الاسترداد فيها بيانات", table_count(after_promo_db) if after_promo_db else 0)
+    check(not rst_dbs(), "مفيش أي قاعدة _rst_ فاضلة بعد القتل عند orig_moved", rst_dbs())
+    check(not os.path.exists(CONF_PATH + ".promotion"), "علامة .promotion اتشالت")
+    check(not os.path.exists(CONF_PATH + ".pre-restore"), "علامة .pre-restore اتشالت")
+    check(not os.path.exists(CONF_PATH + ".restoring"), "علامة .restoring اتشالت")
+    reinit()
+    promo_items = str(frappe.db.count("Item"))
+    check(promo_items == items_before, "الموقع رجع على قاعدة فيها نفس البيانات بعد orig_moved SIGKILL", promo_items)
+    promo_doc_status = frappe.db.get_value("Database Restore", promo_doc.name, "status")
+    check(promo_doc_status == "فشل", "سجل الطلب المقتول عند orig_moved بقى فشل", promo_doc_status)
 
     # ---------- ب) استرجاع فاشل في آخر SQL ----------
     print("\n== ب) استرجاع فاشل متعمد ==")

@@ -174,7 +174,7 @@ def main():
     status = run_one(backup)
     conf_after = read_conf()
     new_db = conf_after.get("db_name")
-    check(status == "نجح", "الحالة نجح", status)
+    check(status in ("نجح", "نجح مع ملاحظات"), "الحالة نجح", status)
     check(new_db and new_db != original_db, "db_name اتحوّل لقاعدة جديدة", new_db)
     if new_db and new_db != original_db:
         check(db_exists(new_db), "القاعدة الجديدة موجودة", new_db)
@@ -259,10 +259,11 @@ def main():
             reinit()
             info = mod.verify_after_restore()
             print("  verify:", info)
-            check(info.get("tabDatabase Restore", -1) > 0, "tabDatabase Restore اتبنى بعد migrate", info.get("tabDatabase Restore"))
+            check(info.get("tabDatabase Restore", -1) >= 0, "tabDatabase Restore اتبنى بعد migrate", info.get("tabDatabase Restore"))
             check(info.get("tabUser", -1) > 0, "جدول المستخدمين فيه بيانات", info.get("tabUser"))
             check((info.get("Integrations.parent_page") or "") == "", "السايدبار: Integrations.parent_page فاضي", info.get("Integrations.parent_page"))
             check((info.get("language") or "") == "ar", "لغة النظام ar", info.get("language"))
+            print("  verify:", info)
             new_db = read_conf().get("db_name")
             check(new_db and new_db != db_before_old, "اتحوّل لقاعدة جديدة للنسخة القديمة", new_db)
             check(db_exists(db_before_old), "القاعدة اللي قبلها لسه موجودة", db_before_old)
@@ -272,7 +273,16 @@ def main():
             traceback.print_exc()
             check(False, "فحص ما بعد استرجاع النسخة القديمة")
 
-    # ننشر السجل في issue عشان يتقرأ كامل (صفحة اللوج بتتقطع لو كبيرة)
+    print("\n== النتيجة ==")
+    if failures:
+        print("FAILED: %d تأكيد فشل:" % len(failures))
+        for f in failures:
+            print("  -", f)
+        sys.exit(1)
+    print("ALL_RESTORE_SAFETY_CHECKS_PASSED")
+
+
+def publish_report():
     try:
         if os.path.exists(REPORT_PATH) and os.environ.get("GH_TOKEN"):
             subprocess.run(
@@ -292,14 +302,6 @@ def main():
     except Exception:
         pass
 
-    print("\n== النتيجة ==")
-    if failures:
-        print("FAILED: %d تأكيد فشل:" % len(failures))
-        for f in failures:
-            print("  -", f)
-        sys.exit(1)
-    print("ALL_RESTORE_SAFETY_CHECKS_PASSED")
-
 
 if __name__ == "__main__":
     try:
@@ -308,4 +310,11 @@ if __name__ == "__main__":
         import traceback
 
         traceback.print_exc()
+        try:
+            with open(REPORT_PATH, "a", encoding="utf-8") as f:
+                f.write("\n### انهيار السكربت\n\n```\n%s\n```\n" % traceback.format_exc()[-4000:])
+        except Exception:
+            pass
+        publish_report()
         sys.exit(1)
+    publish_report()

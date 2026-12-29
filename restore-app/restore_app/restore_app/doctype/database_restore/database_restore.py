@@ -310,6 +310,35 @@ def _persist(doc):
         frappe.log_error(frappe.get_traceback(), "Database Restore: مش قادر أكتب الحالة")
 
 
+POST_STEPS_PARTIAL = "الاسترجاع تم، بس الخطوات دي محتاجة تدخل: %s"
+
+
+@frappe.whitelist()
+def apply_arabic():
+    """التعريب بعد الاسترجاع: لغة النظام + لغة كل المستخدمين."""
+    frappe.db.set_single_value("System Settings", "language", "ar")
+    frappe.db.sql("update `tabUser` set language='ar' where ifnull(language,'') <> 'ar'")
+    frappe.db.commit()
+    return frappe.db.count("User", {"language": "ar"})
+
+
+@frappe.whitelist()
+def verify_after_restore():
+    """فحص بعد الاسترجاع: الجداول الأساسية + السايدبار + اللغة."""
+    out = {}
+    for table in ("tabUser", "tabCompany", "tabSingles", "tabDocType", "tabDatabase Restore"):
+        try:
+            out[table] = frappe.db.sql("select count(*) from `%s`" % table)[0][0]
+        except Exception:
+            out[table] = -1
+    try:
+        out["Integrations.parent_page"] = frappe.db.get_value("Workspace", "Integrations", "parent_page") or ""
+    except Exception:
+        out["Integrations.parent_page"] = "?"
+    out["language"] = frappe.db.get_single_value("System Settings", "language") or ""
+    return out
+
+
 def _read_site_config(path):
     try:
         with open(path) as f:
@@ -535,17 +564,60 @@ def run_restore(docname):
         log.append("\n== التبديل ==")
         log.append("db_name بقى %s. القاعدة القديمة (%s) زي ما هي على السيرفر." % (temp_db, original_db))
 
-        log.append("\n== migrate ==")
-        code, out = _run([bench, "--site", site, "migrate"], bench_path, check=False)
-        add(out)
-        code, out = _run([bench, "--site", site, "clear-cache"], bench_path, check=False)
-        add(out)
+        log.append("\n== الخطوات بعد الاسترجاع ==")
+        failed = []
+
+        def step(label, args):
+            code, out = _run([bench, "--site", site] + args, bench_path, check=False)
+            good = code == 0
+            log.append(("[\u2714] " if good else "[\u2716] ") + label)
+            if not good:
+                add(out[-1200:])
+                failed.append(label)
+            return good
+
+        step("migrate (بناء الجداول الناقصة زي tabDatabase Restore)", ["migrate"])
+        step("ترتيب السايدبار (eo_bridge.setup.run)", ["execute", "eo_bridge.setup.run"])
+        step("بناء ملفات الترجمة العربية", ["compile-po-to-mo", "--locale", "ar"])
+        step("لغة السايت = ar", ["set-config", "lang", "ar"])
+        step(
+            "لغة النظام وكل المستخدمين = ar",
+            [
+                "execute",
+                "restore_app.restore_app.doctype.database_restore.database_restore.apply_arabic",
+            ],
+        )
+        step("مسح الكاش", ["clear-cache"])
+
+        log.append("\n== تحقق بعد الاسترجاع ==")
+        try:
+            checks = verify_after_restore()
+            log.append(json.dumps(checks, ensure_ascii=False))
+            if checks.get("tabUser", -1) <= 0:
+                failed.append("جدول المستخدمين فاضي أو ناقص")
+            if checks.get("tabCompany", -1) <= 0:
+                failed.append("جدول الشركات فاضي أو ناقص")
+            if checks.get("tabDatabase Restore", -1) < 0:
+                failed.append("جدول Database Restore لسه مش موجود (محتاج migrate)")
+            if (checks.get("Integrations.parent_page") or "") != "":
+                failed.append("السايدبار: Integrations.parent_page = %r" % checks.get("Integrations.parent_page"))
+            if (checks.get("language") or "") != "ar":
+                failed.append("لغة النظام مش ar")
+        except Exception:
+            add(frappe.get_traceback())
+            failed.append("التحقق بعد الاسترجاع فشل")
+
         try:
             os.remove(site_config_path + ".pre-restore")
         except Exception:
             pass
-        log.append("\nخلص بنجاح.")
-        save("نجح")
+
+        if failed:
+            log.append("\nالاسترجاع تم، بس الخطوات دي محتاجة تدخل: " + "، ".join(failed))
+            save("نجح مع ملاحظات", reason=POST_STEPS_PARTIAL % "، ".join(failed))
+        else:
+            log.append("\nخلص بنجاح — كل الخطوات عدّت.")
+            save("نجح")
     except Exception:
         add("\nخطأ:\n" + frappe.get_traceback())
         log.append("\n== رجوع لإعدادات السايت الأصلية ==")

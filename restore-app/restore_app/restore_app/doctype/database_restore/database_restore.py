@@ -287,6 +287,82 @@ def _persist(doc):
         frappe.log_error(frappe.get_traceback(), "Database Restore: مش قادر أكتب الحالة")
 
 
+def _read_site_config(path):
+    try:
+        with open(path) as f:
+            return json.load(f) or {}
+    except Exception:
+        return {}
+
+
+def _write_site_config(path, conf, db_name):
+    """بيكتب site_config.json كتابة آمنة (ملف مؤقت ثم replace) من غير ما يلمس
+    أي مفتاح تاني زي db_password وencryption_key."""
+    new_conf = dict(conf or {})
+    new_conf["db_name"] = db_name
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(new_conf, f, indent=1, sort_keys=True)
+    os.replace(tmp, path)
+
+
+def _temp_db_name(site):
+    """اسم قاعدة مؤقتة فريد — الاسترجاع بيتم فيها، والقاعدة الأصلية ما بتتلمسش."""
+    import hashlib
+    import time
+
+    base = "".join(ch if (ch.isalnum() or ch == "_") else "_" for ch in site)[:24]
+    digest = hashlib.sha1(("%s-%s" % (site, time.time())).encode()).hexdigest()[:6]
+    return "%s_rst_%s" % (base, digest)
+
+
+def _verify_restored_db():
+    """يتأكد إن القاعدة اللي اترجعت فيها الجداول والبيانات الأساسية قبل التبديل."""
+    try:
+        tables = frappe.db.sql(
+            "select count(*) from information_schema.tables where table_schema = database()"
+        )[0][0]
+    except Exception as exc:
+        return False, "مش قادر أقرأ القاعدة المسترجعة: %s" % exc
+    if not tables:
+        return False, "القاعدة المسترجعة فيها 0 جدول."
+    lines = ["عدد الجداول: %s" % tables]
+    ok = True
+    checks = (
+        ("tabUser", "المستخدمين", 1),
+        ("tabCompany", "الشركات", 1),
+        ("tabSingles", "إعدادات النظام", 1),
+    )
+    for table, label, minimum in checks:
+        try:
+            count = frappe.db.sql("select count(*) from `%s`" % table)[0][0]
+            lines.append("%s: %s" % (label, count))
+            if count < minimum:
+                ok = False
+        except Exception:
+            lines.append("%s: الجدول مش موجود" % label)
+            ok = False
+    return ok, "\n".join(lines)
+
+
+def _drop_temp_db(db_name, root_pw, bench_path):
+    """تنظيف القاعدة المؤقتة ومستخدمها بعد فشل الاسترجاع."""
+    if not db_name:
+        return False, "مفيش قاعدة مؤقتة محتاجة تنظيف."
+    try:
+        from frappe.database.mariadb.setup_db import get_root_connection
+
+        conn = get_root_connection("root", root_pw)
+        with conn.cursor() as cur:
+            cur.execute("DROP DATABASE IF EXISTS `%s`" % db_name)
+            cur.execute("DROP USER IF EXISTS '%s'@'localhost'" % db_name)
+        conn.commit()
+        conn.close()
+        return True, "القاعدة المؤقتة %s ومستخدمها اتشالوا." % db_name
+    except Exception as exc:
+        return False, "مقدرتش أشيل القاعدة المؤقتة %s: %s" % (db_name, exc)
+
+
 def run_restore(docname):
     doc = frappe.get_doc("Database Restore", docname)
     if doc.status in ("نجح", "فشل", "الملف غير صالح"):
@@ -344,12 +420,37 @@ def run_restore(docname):
         return
     log.append("فحص الملفات: سليم.")
 
+    site_config_path = os.path.join(frappe.utils.get_site_path(), "site_config.json")
+    original_conf = _read_site_config(site_config_path)
+    original_db = original_conf.get("db_name")
+    temp_db = None
+
+    if not original_db:
+        # لو مفيش db_name أصلي، مفيش رجوع آمن ممكن — أوقف قبل أي لمس.
+        log.append("site_config.json مفيهوش db_name — أوقفت الاسترجاع.")
+        save("فشل", reason="site_config.json مفيهوش db_name، فمفيش رجوع آمن.")
+        return
+
     try:
         log.append("== نسخة أمان من الوضع الحالي ==")
         code, out = _run([bench, "--site", site, "backup", "--with-files"], bench_path, check=False)
         add(out)
         safety = _last_backup_file(bench_path, site)
         log.append("نسخة الأمان: %s" % (safety or "غير معروفة"))
+
+        if not root_pw:
+            # من غير باسورد root مش هنقدر نضمن قاعدة جديدة ولا تنظيف — بنوقف قبل أي لمس.
+            log.append(NO_ROOT_PASSWORD_MSG)
+            save("فشل", reason=NO_ROOT_PASSWORD_MSG)
+            return
+
+        # القاعدة الأصلية ما بتتلمسش خالص: بنسترجع في قاعدة جديدة تمامًا.
+        temp_db = _temp_db_name(site)
+        log.append("القاعدة المؤقتة: %s (القاعدة الأصلية %s مش هتتلمس)" % (temp_db, original_db))
+        _write_site_config(site_config_path, original_conf, temp_db)
+        # frappe.conf في الذاكرة لسه فيه الاسم القديم — لازم نحدّثه قبل الاتصال
+        frappe.conf.db_name = temp_db
+        _reconnect()
 
         log.append("\n== الاسترجاع ==")
         args = ["--site", site, "restore", db_file, "--force"]
@@ -358,37 +459,20 @@ def run_restore(docname):
         if priv_file:
             args += ["--with-private-files", priv_file]
         log.append("$ " + " ".join([bench] + args))
-        if not root_pw:
-            log.append("تنبيه: " + NO_ROOT_PASSWORD_MSG + " — بجرّب من غير باسورد.")
-        try:
-            code, out = _restore(bench, bench_path, args, root_pw)
-        except RootPasswordMissing:
-            add(NO_ROOT_PASSWORD_MSG)
-            save("فشل", reason=NO_ROOT_PASSWORD_MSG)
-            return
+        code, out = _restore(bench, bench_path, args, root_pw)
         add(out)
         _reconnect()
-
         if code != 0:
-            log.append("\nالاسترجاع فشل (كود %s)." % code)
-            if safety:
-                log.append("\n== رجوع لنسخة الأمان ==")
-                back = ["--site", site, "restore", safety, "--force"]
-                pub_b, priv_b = _backup_tars(safety)
-                if pub_b:
-                    back += ["--with-public-files", pub_b]
-                if priv_b:
-                    back += ["--with-private-files", priv_b]
-                log.append("$ " + " ".join([bench] + back))
-                code2, out2 = _restore(bench, bench_path, back, root_pw)
-                add(out2)
-                _reconnect()
-                if code2 == 0:
-                    log.append("نسخة الأمان اترجعت.")
-                else:
-                    log.append("رجوع نسخة الأمان فشل (كود %s)." % code2)
-            save("فشل", reason="الاسترجاع فشل — شوف الـLog، ورجعت نسخة الأمان.")
-            return
+            raise RuntimeError("الاسترجاع رجع كود %s" % code)
+
+        log.append("\n== تحقق من القاعدة المسترجعة ==")
+        verified, detail = _verify_restored_db()
+        add(detail)
+        if not verified:
+            raise RuntimeError("التحقق فشل — القاعدة المسترجعة ناقصة، مش بنبدّل.")
+
+        log.append("\n== التبديل ==")
+        log.append("db_name بقى %s. القاعدة القديمة (%s) زي ما هي على السيرفر." % (temp_db, original_db))
 
         log.append("\n== migrate ==")
         code, out = _run([bench, "--site", site, "migrate"], bench_path, check=False)
@@ -398,9 +482,24 @@ def run_restore(docname):
         log.append("\nخلص بنجاح.")
         save("نجح")
     except Exception:
-        add("\nخطأ غير متوقع:\n" + frappe.get_traceback())
+        add("\nخطأ:\n" + frappe.get_traceback())
+        log.append("\n== رجوع لإعدادات السايت الأصلية ==")
         try:
+            _write_site_config(site_config_path, original_conf, original_db)
+            frappe.conf.db_name = original_db
             _reconnect()
-            save("فشل", reason="خطأ غير متوقع أثناء الاسترجاع — شوف الـLog.")
+            _run([bench, "--site", site, "clear-cache"], bench_path, check=False)
+            log.append("site_config رجع زي ما كان: db_name = %s" % original_db)
+        except Exception:
+            add("مقدرتش أرجّع site_config:\n" + frappe.get_traceback())
+        if temp_db:
+            dropped, msg = _drop_temp_db(temp_db, root_pw, bench_path)
+            log.append(msg)
+        try:
+            save(
+                "فشل",
+                reason="الاسترجاع فشل — السايت رجع لقاعدته الأصلية (%s) والقاعدة المؤقتة اتشالت."
+                % original_db,
+            )
         except Exception:
             pass

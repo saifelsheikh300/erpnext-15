@@ -1,0 +1,2551 @@
+# Arabic (Egypt) translations added by the EasyOrders team.
+# الشغلة: نصوص hrms اللي مكانتش موجودة في ar.po بتاع frappe/erpnext/hrms.
+# الملف ده بيتجمع معاهم وقت التشغيل، فبيغطي الناقص من غير ما نلمس ملفات التطبيقات.
+msgid ""
+msgstr ""
+"Project-Id-Version: eo_bridge\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
+
+msgid "Accepted Job Applicants"
+msgstr "المتقدمين المقبولين"
+
+msgid "Active Employees"
+msgstr "الموظفين النشطين"
+
+msgid "Advance Amount must be greater than zero."
+msgstr "قيمة السلفة لازم تكون أكبر من صفر."
+
+msgid "Applicant-to-Hire Percentage"
+msgstr "نسبة المتقدمين اللي اتعيّنوا"
+
+msgid "Approved Claims (This Month)"
+msgstr "المطالبات المعتمدة (الشهر ده)"
+
+msgid "Arrear"
+msgstr "متأخرات"
+
+msgid "Bank/Cash Account Not Set"
+msgstr "الحساب البنكي/النقدي مش متحدد"
+
+msgid "Bank/Cash Account {0} must be a {1} Bank or Cash account of company {2}"
+msgstr "الحساب البنكي/النقدي {0} لازم يكون حساب {1} بنكي أو نقدي تابع لشركة {2}"
+
+msgid "Changed the Status for Other Half from {0} to {1} via Attendance Request as the status is Half Day"
+msgstr "اتغيّرت حالة النص التاني من {0} لـ{1} عن طريق طلب حضور لأن الحالة نص يوم"
+
+msgid "Closing this Job Opening for {1} may not be according to the Staffing Plan {0}.<br><br>"
+msgstr "إغلاق الوظيفة الشاغرة {1} ممكن ما يكونش متوافق مع خطة التوظيف {0}.<br><br>"
+
+msgid "Early Exit (This Month)"
+msgstr "انصراف مبكر (الشهر ده)"
+
+msgid "Employee Exits (This Year)"
+msgstr "الموظفين اللي خرجوا (السنة دي)"
+
+msgid "Employee must be a non-empty string."
+msgstr "لازم تحدد موظف."
+
+msgid "Employee {0} does not belong to Company {1}"
+msgstr "الموظف {0} مش تابع لشركة {1}"
+
+msgid "Employees Joining (This Quarter)"
+msgstr "موظفين هيبدأوا (الربع ده)"
+
+msgid "Employees Relieving (This Quarter)"
+msgstr "موظفين هيسيبوا العمل (الربع ده)"
+
+msgid "Expense Approver is mandatory"
+msgstr "معتمد المصروفات مطلوب"
+
+msgid "Expense Claims (This Month)"
+msgstr "مطالبات المصروفات (الشهر ده)"
+
+msgid "House Rent Allowance"
+msgstr "بدل سكن"
+
+msgid "Income Tax"
+msgstr "ضريبة الدخل"
+
+msgid "Invalid Shift"
+msgstr "وردية غير صحيحة"
+
+msgid "Job Offer Acceptance Rate"
+msgstr "نسبة قبول العروض الوظيفية"
+
+msgid "Job Offers (This Month)"
+msgstr "عروض وظيفية (الشهر ده)"
+
+msgid "Late Entry (This Month)"
+msgstr "دخول متأخر (الشهر ده)"
+
+msgid "Missing Payment Account"
+msgstr "حساب الدفع مش متحدد"
+
+msgid "New Hires (This Year)"
+msgstr "تعيينات جديدة (السنة دي)"
+
+msgid "On submission, attendance will be marked under this shift."
+msgstr "بعد الحفظ، الحضور هيتسجل على الوردية دي."
+
+msgid "Onboardings (This Month)"
+msgstr "تهيئة موظفين جدد (الشهر ده)"
+
+msgid "Optional. Leave blank to use the Mode of Payment set on this Advance, or the Company's Default Cash Account."
+msgstr "اختياري. سيبه فاضي عشان يستخدم طريقة الدفع المتحددة على السلفة دي، أو الحساب النقدي الافتراضي للشركة."
+
+msgid "Please select {0}."
+msgstr "اختار {0}."
+
+msgid "Professional Tax"
+msgstr "ضريبة مهنة"
+
+msgid "Promotions (This Month)"
+msgstr "ترقيات (الشهر ده)"
+
+msgid "Provident fund"
+msgstr "صندوق الادخار"
+
+msgid "Rejected Claims (This Month)"
+msgstr "المطالبات المرفوضة (الشهر ده)"
+
+msgid "Rejected Job Applicants"
+msgstr "المتقدمين المرفوضين"
+
+msgid "Return Advance"
+msgstr "رد السلفة"
+
+msgid "Select Payment Account"
+msgstr "اختار حساب الدفع"
+
+msgid "Separations (This Month)"
+msgstr "إنهاء خدمات (الشهر ده)"
+
+msgid "Set the Payment Account in {0} before making the bank entry"
+msgstr "حدد حساب الدفع في {0} قبل ما تعمل القيد البنكي"
+
+msgid "Shift Not Assigned"
+msgstr "الوردية مش متعيّنة"
+
+msgid "Shift {0} is not assigned to Employee {1} for this period."
+msgstr "الوردية {0} مش متعيّنة للموظف {1} في الفترة دي."
+
+msgid "Total Absent (This Month)"
+msgstr "إجمالي الغياب (الشهر ده)"
+
+msgid "Total Applicants (This Month)"
+msgstr "إجمالي المتقدمين (الشهر ده)"
+
+msgid "Total Declaration Submitted"
+msgstr "إجمالي الإقرارات المقدمة"
+
+msgid "Total Incentive Given(Last month)"
+msgstr "إجمالي الحوافز المصروفة (الشهر اللي فات)"
+
+msgid "Total Outgoing Salary(Last month)"
+msgstr "إجمالي الرواتب المصروفة (الشهر اللي فات)"
+
+msgid "Total Present (This Month)"
+msgstr "إجمالي الحضور (الشهر ده)"
+
+msgid "Total Salary Structure"
+msgstr "إجمالي هيكل الراتب"
+
+msgid "Training Result {0} already exists for Training Event {1}"
+msgstr "نتيجة التدريب {0} موجودة بالفعل لحدث التدريب {1}"
+
+msgid "Trainings (This Month)"
+msgstr "تدريبات (الشهر ده)"
+
+msgid "Transfers (This Month)"
+msgstr "نقل موظفين (الشهر ده)"
+
+msgid "Updated Status for Other Half from {0} to {1} for date {2} in the attendance record {3}"
+msgstr "اتحدّثت حالة النص التاني من {0} لـ{1} لتاريخ {2} في سجل الحضور {3}"
+
+msgid "Value cannot be more than {0} for {1}"
+msgstr "القيمة مش ممكن تزيد عن {0} لـ{1}"
+
+msgid "Value is too large"
+msgstr "القيمة كبيرة أوي"
+
+msgid "You are not permitted to update another employee's goal."
+msgstr "مش مسموح لك تعدّل هدف موظف تاني."
+
+msgid "You do not have access to Employee {0}"
+msgstr "مش عندك صلاحية على الموظف {0}"
+
+msgid "{0} is required for a half day request"
+msgstr "{0} مطلوب لطلب نص يوم"
+# ---- دفعة erpnext: نصوص الواجهة الناقصة في ar.po (أخطاء ورسائل تحقق وشاشات) ----
+
+msgid "(K) Valuation = Value (D) Ã· Qty (A)"
+msgstr "(K) التقييم = القيمة (D) ÷ الكمية (A)"
+
+msgid "A Customer exists with the same name: {0}"
+msgstr "فيه عميل بنفس الاسم: {0}"
+
+msgid "A Process Period Closing Voucher already exists for {0}"
+msgstr "فيه قيد إغلاق فترة شغال بالفعل على {0}"
+
+msgid "A conversion factor already exists between these UOMs."
+msgstr "فيه معامل تحويل موجود بالفعل بين وحدات القياس دي."
+
+msgid "A draft Delivery Note already exists for this Pick List: {0}. Do you still want to create a new one?"
+msgstr "فيه إشعار تسليم مسودة لقائمة الانتقاء دي: {0}. تحب تعمل واحد جديد؟"
+
+msgid "A transaction for customer {0} is blocked by its credit limit. Current outstanding: {1}, credit limit: {2}"
+msgstr "حركة العميل {0} متوقفة بسبب حد الائتمان. المستحق الحالي: {1}، حد الائتمان: {2}"
+
+msgid "A {0} cannot be made from a {1} Blanket Order"
+msgstr "مينفعش يتعمل {0} من أمر بطانية {1}"
+
+msgid "Account Name cannot be empty"
+msgstr "اسم الحساب مينفعش يبقى فاضي"
+
+msgid "Account {0} and Party Type {1} have different account types"
+msgstr "الحساب {0} ونوع الطرف {1} أنواع حساباتهم مختلفة"
+
+msgid "Account {0} must be a non-group account of type Stock"
+msgstr "الحساب {0} لازم يكون حساب فرعي (مش مجموعة) من نوع مخزون"
+
+msgid "Accounts Frozen"
+msgstr "الحسابات مقفولة"
+
+msgid "Add Another Batch"
+msgstr "أضف دفعة تانية"
+
+msgid "Add Holidays"
+msgstr "أضف أجازات"
+
+msgid "Add to Transit cannot be enabled on the standard Stock Entry Type {0}. Create a separate Stock Entry Type for transit transfers."
+msgstr "خيار الإضافة للنقل مينفعش يتفعّل على نوع قيد المخزون القياسي {0}. اعمل نوع قيد مخزون منفصل لتحويلات النقل."
+
+msgid "Additional Discount Amount ({discount_amount}) cannot exceed "
+msgstr "قيمة الخصم الإضافي ({discount_amount}) مينفعش تزيد عن"
+
+msgid "All items have already been delivered"
+msgstr "كل الأصناف اتسلّمت بالفعل"
+
+msgid "All quantities of Item {0} in {1} are already linked to Assets."
+msgstr "كل كميات الصنف {0} في {1} مربوطة بأصول بالفعل."
+
+msgid "All rejected qty of {0} {1} is already returned."
+msgstr "كل الكميات المرفوضة من {0} {1} اترجعت بالفعل."
+
+msgid "Allow UOM with conversion rate defined in Item"
+msgstr "اسمح بوحدة قياس بمعامل تحويل متعرّف في الصنف"
+
+msgid "Ambiguous Exchange Journal"
+msgstr "قيد صرف غير واضح"
+
+msgid "An employee can only appear once in an Employee Group"
+msgstr "الموظف مينفعش يتكرر أكتر من مرة في مجموعة الموظفين"
+
+msgid "Another transaction changed the committed amount of Budget {0}. Please try again."
+msgstr "فيه حركة تانية غيّرت المبلغ الملتزم بيه في ميزانية {0}. جرّب تاني."
+
+msgid "Appointment must start at the beginning of an available slot."
+msgstr "الموعد لازم يبدأ من أول فترة متاحة."
+
+msgid "Asset Gross Value"
+msgstr "القيمة الإجمالية للأصل"
+
+msgid "Asset Split"
+msgstr "تقسيم الأصل"
+
+msgid "Asset Value Adjustment cannot be posted before the last depreciation entry dated {0}"
+msgstr "تعديل قيمة الأصل مينفعش يترحّل قبل آخر قيد إهلاك بتاريخ {0}"
+
+msgid "Asset Value After Depreciation"
+msgstr "قيمة الأصل بعد الإهلاك"
+
+msgid "Asset Value Updated"
+msgstr "قيمة الأصل اتحدّثت"
+
+msgid "Asset returned by Employee {0}"
+msgstr "أصل مرجّع من الموظف {0}"
+
+msgid "Asset {0} cannot be restored, as it is not scrapped"
+msgstr "الأصل {0} مينفعش يترجع، لأنه مش مستبعد"
+
+msgid "Asset {0} cannot be split, as it is {1}"
+msgstr "الأصل {0} مينفعش يتقسّم، لأنه {1}"
+
+msgid "Asset {0} is disposed, its value cannot be adjusted"
+msgstr "الأصل {0} مستبعد، فقيمته مينفعش تتعدّل"
+
+msgid "Asset {0} was split into Asset {1} after this adjustment, so it cannot be cancelled. Adjust the value of each asset instead."
+msgstr "الأصل {0} اتقسّم لأصل {1} بعد التعديل ده، فمينفعش يتلغى. عدّل قيمة كل أصل لوحده بدل كده."
+
+msgid "Auto Repost Incorrect Valuation Entries (Weekly)"
+msgstr "إعادة ترحيل قيود التقييم الغلط تلقائيًا (أسبوعيًا)"
+
+msgid "Auto Reposting of Incorrect Valuation"
+msgstr "إعادة ترحيل التقييم الغلط تلقائيًا"
+
+msgid "Average Commission Rate"
+msgstr "متوسط نسبة العمولة"
+
+msgid "BOM Operations"
+msgstr "عمليات قائمة مكونات المواد"
+
+msgid "Bank Account {0} does not belong to Company {1}"
+msgstr "الحساب البنكي {0} مش تابع للشركة {1}"
+
+msgid "Bank Account {0} does not belong to {1} {2}"
+msgstr "الحساب البنكي {0} مش تابع لـ {1} {2}"
+
+msgid "Bank Account {0} is missing or disabled"
+msgstr "الحساب البنكي {0} ناقص أو متوقف"
+
+msgid "Bank Account {0} must be a company account belonging to {1}"
+msgstr "الحساب البنكي {0} لازم يكون حساب شركة تابع لـ {1}"
+
+msgid "Bank {0} is not linked with Plaid"
+msgstr "البنك {0} مش مربوط بـ Plaid"
+
+msgid "Batch Nos {0} does not belong to Item {1}"
+msgstr "أرقام الدفعات {0} مش تابعة للصنف {1}"
+
+msgid "Batch Size cannot be negative."
+msgstr "حجم الدفعة مينفعش يكون بالسالب."
+
+msgid "Batch {0} does not belong to Item {1}"
+msgstr "الدفعة {0} مش تابعة للصنف {1}"
+
+msgid "Batch {0} is not available in the selected warehouse {1}"
+msgstr "الدفعة {0} مش متاحة في المخزن المختار {1}"
+
+msgid "Batches"
+msgstr "الدفعات"
+
+msgid "Batches Exists In Future Transaction(s)"
+msgstr "الدفعات موجودة في حركات مستقبلية"
+
+msgid "Blanket Order {0} is a {1} order and cannot be used on a {2}"
+msgstr "أمر البطانية {0} أمر {1} ومينفعش يتستخدم على {2}"
+
+msgid "Blanket Order {0} is for {1}, not {2}"
+msgstr "أمر البطانية {0} لـ {1}، مش لـ {2}"
+
+msgid "Books Closed Through"
+msgstr "الدفاتر مقفولة حتى"
+
+msgid "CPU"
+msgstr "المعالج"
+
+msgid "CST"
+msgstr "CST"
+
+msgid "Calendar Event is set by the appointment and cannot be set by hand."
+msgstr "الموعد بيتحدد من الحجز ومينفعش يتحدد بإيدك."
+
+msgid "Cancel Asset Repair {0} instead, it cancels this Stock Entry"
+msgstr "الغي إصلاح الأصل {0} بدل كده، هو اللي بيلغي قيد المخزون ده"
+
+msgid "Cancel or delete the deferred revenue entries for Sales Invoice {0} before cancelling this credit note."
+msgstr "الغي أو امسح قيود الإيراد المؤجل لفاتورة مبيعات {0} قبل ما تلغي إشعار الدائن ده."
+
+msgid "Cancel the Process Period Closing Voucher document to stop processing"
+msgstr "الغي مستند قيد إغلاق الفترة عشان توقف المعالجة"
+
+msgid "Cannot Cancel Timesheet"
+msgstr "مينفعش تلغي كشف ساعات العمل"
+
+msgid "Cannot Start Deletion"
+msgstr "مينفعش تبدأ الحذف"
+
+msgid "Cannot activate BOM {0} because sub-assembly BOMs {1} are not active"
+msgstr "مينفعش تفعّل قائمة المكونات {0} لأن قوائم المكونات الفرعية {1} مش مفعّلة"
+
+msgid "Cannot assign a disabled Department"
+msgstr "مينفعش تحدد قسم متوقف"
+
+msgid "Cannot cancel since the asset's depreciation schedule has changed or depreciation has been posted after this allocation was submitted"
+msgstr "مينفعش تلغي لأن جدول إهلاك الأصل اتغيّر أو فيه إهلاك اترحّل بعد ترحيل التوزيع ده"
+
+msgid "Cannot cancel: {0} {1} would then supply {2} less of Batch {3} of Item {4} than its receipts already consumed."
+msgstr "مينفعش تلغي: {0} {1} هيبقى بيوفّر {2} أقل من الدفعة {3} للصنف {4} عن اللي استلمته بالفعل."
+
+msgid "Cannot cancel: {0} {1} would then supply {2} less of Item {3} than its receipts already consumed and its returns took back."
+msgstr "مينفعش تلغي: {0} {1} هيبقى بيوفّر {2} أقل من الصنف {3} عن اللي استلمه واترجع منه."
+
+msgid "Cannot change Account Type for {0} after ledger entries exist"
+msgstr "مينفعش تغيّر نوع الحساب لـ {0} بعد ما بقى فيه قيود في دفتر الأستاذ"
+
+msgid "Cannot change Report Type of {0} from {1} to {2} because Period Closing Voucher {3} has closed a period with ledger entries of the account or its child accounts. Cancel {3} and the Period Closing Vouchers after it, starting with the latest, and try again."
+msgstr "مينفعش تغيّر نوع التقرير لـ {0} من {1} لـ {2} لأن قيد إغلاق الفترة {3} قفل فترة فيها قيود على الحساب ده أو حساباته الفرعية. الغي {3} وقيد إغلاق الفترة اللي بعده، وابدأ من الأحدث، وجرّب تاني."
+
+msgid "Cannot change Report Type of {0} while the GL Entry Processing Status of Period Closing Voucher {1} is {2}. Try again after it is Completed."
+msgstr "مينفعش تغيّر نوع التقرير لـ {0} وحالة معالجة قيود الأستاذ لقيد إغلاق الفترة {1} هي {2}. جرّب تاني بعد ما تخلص."
+
+msgid "Cannot change the company or company shareholder status while shares or submitted share transfers exist"
+msgstr "مينفعش تغيّر الشركة أو حالة مساهم الشركة وفيه أسهم أو تحويلات أسهم مرحّلة"
+
+msgid "Cannot change {0} for company {1} since it has active assets in this category"
+msgstr "مينفعش تغيّر {0} للشركة {1} لأن عندها أصول شغالة في الفئة دي"
+
+msgid "Cannot create Intercompany Sales Invoice. Purchase Invoice {0} already has Sales Invoice {1}."
+msgstr "مينفعش تعمل فاتورة مبيعات بين الشركات. فاتورة الشراء {0} عندها فاتورة مبيعات {1} بالفعل."
+
+msgid "Cannot create Intercompany {0}. All items in the source {1} have already been fully invoiced. "
+msgstr "مينفعش تعمل {0} بين الشركات. كل الأصناف في {1} اتعملها فواتير بالكامل."
+
+msgid "Cannot create Intercompany {0}. All items in the source {1} have already been fully ordered. "
+msgstr "مينفعش تعمل {0} بين الشركات. كل الأصناف في {1} اتعملها طلبات بالكامل."
+
+msgid "Cannot create Intercompany {0}. {1} {2} was created from {0} {3}."
+msgstr "مينفعش تعمل {0} بين الشركات. {1} {2} اتعمل من {0} {3}."
+
+msgid "Cannot create a Sales Invoice against Lost Quotation {0}."
+msgstr "مينفعش تعمل فاتورة مبيعات على عرض أسعار ضايع {0}."
+
+msgid "Cannot deactivate or cancel BOM as it is used in the active Subcontracting BOM {0}"
+msgstr "مينفعش توقف أو تلغي قائمة المكونات لأنها مستخدمة في قائمة مكونات التصنيع لدى الغير المفعّلة {0}"
+
+msgid "Cannot delete a shareholder with shares or submitted share transfers"
+msgstr "مينفعش تمسح مساهم عنده أسهم أو تحويلات أسهم مرحّلة"
+
+msgid "Cannot delete {0} while {1} records exist"
+msgstr "مينفعش تمسح {0} وفيه سجلات {1} موجودة"
+
+msgid "Cannot disable perpetual inventory, as there are existing Stock Ledger Entries for the company {0}. Please cancel the stock transactions first and try again."
+msgstr "مينفعش توقف الجرد المستمر لأن فيه حركات سجل مخزن للشركة {0}. الغي حركات المخزون الأول وجرّب تاني."
+
+msgid "Cannot disable {0} for Item {1} because warehouse {2} has open quantities ({3}). Complete, close or cancel the transactions that hold them first."
+msgstr "مينفعش توقف {0} للصنف {1} لأن المخزن {2} فيه كميات مفتوحة ({3}). اخلص أو اقفل أو الغي الحركات اللي ماسكاها الأول."
+
+msgid "Cannot distribute Additional Costs based on {0}, as the finished goods have zero {0}."
+msgstr "مينفعش توزّع التكاليف الإضافية على أساس {0}، لأن المنتج التام {0} بتاعه صفر."
+
+msgid "Cannot generate the closing balance of Closing Stock Balance {0} while Repost Item Valuation entries dated on or before {1} are pending. Try again once they are completed."
+msgstr "مينفعش أطلع رصيد الإقفال لرصيد المخزون الختامي {0} وفيه قيود إعادة تقييم الأصناف بتاريخ {1} أو قبله لسه معلّقة. جرّب تاني بعد ما تخلص."
+
+msgid "Cannot make Customer Group {0} a group while it has customers"
+msgstr "مينفعش تخلي مجموعة العميل {0} مجموعة وفيه عملاء تحتها"
+
+msgid "Cannot merge Unit of Measure {0} into {1} because Item {2} uses both."
+msgstr "مينفعش تدمج وحدة القياس {0} في {1} لأن الصنف {2} بيستخدم الاتنين."
+
+msgid "Cannot merge into {0}. Its balance after the merge would be in {1}, but its Balance must be is {2}."
+msgstr "مينفعش تدمج في {0}. رصيده بعد الدمج هيبقى في {1}، لكن رصيده لازم يكون {2}."
+
+msgid "Cannot produce more Item {0} than Sales Order quantity {1} {2}"
+msgstr "مينفعش تنتج من الصنف {0} أكتر من كمية أمر البيع {1} {2}"
+
+msgid "Cannot repost item valuation from {0} because {1} {2} falls in the closed Accounting Period {3}"
+msgstr "مينفعش تعيد تقييم الأصناف من {0} لأن {1} {2} واقع في الفترة المحاسبية المقفولة {3}"
+
+msgid "Cannot select a Group type Supplier Group. Please select a non-group Supplier Group."
+msgstr "مينفعش تختار مجموعة موردين من نوع مجموعة. اختار مجموعة موردين فرعية."
+
+msgid "Cannot uniquely match exchange journals {0} to {1}. Review and cancel the matching exchange journal and reconciliation journal instead."
+msgstr "مينفعش نطابق قيود الصرف {0} مع {1} بشكل واضح. راجع والغي قيد الصرف وقيد المطابقة المطابقين بدل كده."
+
+msgid "Cannot update items of Quotation {0} because it has expired."
+msgstr "مينفعش تحدّث أصناف عرض الأسعار {0} لأنه انتهت صلاحيته."
+
+msgid "Cannot update items of Quotation {0} because it is {1}."
+msgstr "مينفعش تحدّث أصناف عرض الأسعار {0} لأنه {1}."
+
+msgid "Cash on Delivery"
+msgstr "الدفع عند التسليم"
+
+msgid "Certificate Limit must be greater than 0"
+msgstr "حد الشهادة لازم يكون أكبر من صفر"
+
+msgid "Check Serial No"
+msgstr "تحقق من رقم المسلسل"
+
+msgid "Cheque Print Format Requires Review"
+msgstr "قالب طباعة الشيك محتاج مراجعة"
+
+msgid "Circular reference found for account {0}"
+msgstr "فيه مرجع دائري للحساب {0}"
+
+msgid "Class A"
+msgstr "فئة أ"
+
+msgid "Class B"
+msgstr "فئة ب"
+
+msgid "Closing Account {0} cannot be a group account"
+msgstr "حساب الإقفال {0} مينفعش يكون حساب مجموعة"
+
+msgid "Closing Account {0} does not belong to Company {1}"
+msgstr "حساب الإقفال {0} مش تابع للشركة {1}"
+
+msgid "Closing Account {0} is disabled"
+msgstr "حساب الإقفال {0} متوقف"
+
+msgid "Closing Stock Balance Failed"
+msgstr "رصيد المخزون الختامي فشل"
+
+msgid "Commitment Version"
+msgstr "نسخة الالتزام"
+
+msgid "Company cannot be changed for Warehouse {0} as it has child warehouses"
+msgstr "مينفعش تغيّر الشركة للمخزن {0} لأن تحته مخازن فرعية"
+
+msgid "Company cannot be changed for Warehouse {0} as it has stock transactions"
+msgstr "مينفعش تغيّر الشركة للمخزن {0} لأن فيه حركات مخزون"
+
+msgid "Company is mandatory when Based On is Amount"
+msgstr "الشركة إلزامية لما الأساس يكون مبلغ"
+
+msgid "Company is mandatory when Data Based On is Amount"
+msgstr "الشركة إلزامية لما أساس البيانات يكون مبلغ"
+
+msgid "Company is required"
+msgstr "الشركة مطلوبة"
+
+msgid "Company must be text"
+msgstr "الشركة لازم تكون نص"
+
+msgid "Company {0} does not exist or has no abbreviation"
+msgstr "الشركة {0} مش موجودة أو ملهاش اختصار"
+
+msgid "Company {0} does not match the company of Maintenance Schedule {1}"
+msgstr "الشركة {0} مش مطابقة لشركة جدول الصيانة {1}"
+
+msgid "Components Returned"
+msgstr "المكونات اترجعت"
+
+msgid "Components can be returned only against a draft Job Card, or after Work Order {0} is Completed or Closed"
+msgstr "المكونات تترجع بس على بطاقة عمل مسودة، أو بعد ما أمر العمل {0} يخلص أو يتقفل"
+
+msgid "Conversion Rate from {0} to {1} must be greater than zero."
+msgstr "معامل التحويل من {0} لـ {1} لازم يكون أكبر من صفر."
+
+msgid "Conversion Rate must be greater than zero."
+msgstr "معامل التحويل لازم يكون أكبر من صفر."
+
+msgid "Convert at Reporting Date Exchange Rate"
+msgstr "حوّل بسعر صرف تاريخ التقرير"
+
+msgid "Convert company currency amounts to account currency at the exchange rate on To Date"
+msgstr "حوّل مبالغ عملة الشركة لعملة الحساب بسعر الصرف في تاريخ النهاية"
+
+msgid "Cost Center Allocation {0} for {1} is already valid from {2}"
+msgstr "توزيع مركز التكلفة {0} لـ {1} ساري من {2} بالفعل"
+
+msgid "Cost Center {0} does not belong to Company {1}"
+msgstr "مركز التكلفة {0} مش تابع للشركة {1}"
+
+msgid "Cost Center {0} is a group cost center and cannot be used in an allocation"
+msgstr "مركز التكلفة {0} مركز تكلفة مجموعة ومينفعش يتستخدم في توزيع"
+
+msgid "Cost Center {0} is disabled"
+msgstr "مركز التكلفة {0} متوقف"
+
+msgid "Could not get directions from Google Maps. Please check the Error Log."
+msgstr "مقدرتش أجيب الاتجاهات من جوجل مابس. راجع سجل الأخطاء."
+
+msgid "Create Contact"
+msgstr "أنشئ جهة اتصال"
+
+msgid "Create Visit"
+msgstr "أنشئ زيارة"
+
+msgid "Created by Scheduler"
+msgstr "اتعمل بواسطة المجدول"
+
+msgid "Credit Manager"
+msgstr "مدير الائتمان"
+
+msgid "Currency must be same as {0} {1} ({2})"
+msgstr "العملة لازم تكون نفس {0} {1} ({2})"
+
+msgid "Currency of Price List {0} cannot be changed because it has {1} Item Prices in {2}. Create a new Price List for {3} instead."
+msgstr "عملة قائمة الأسعار {0} مينفعش تتغيّر لأن فيها {1} سعر صنف في {2}. اعمل قائمة أسعار جديدة لـ {3} بدل كده."
+
+msgid "Current BOM and New BOM must have the same company and currency"
+msgstr "قائمة المكونات الحالية والجديدة لازم يكونوا نفس الشركة ونفس العملة"
+
+msgid "Customer > Customer Group > Territory"
+msgstr "العميل > مجموعة العميل > الإقليم"
+
+msgid "Customer Group is mandatory to merge invoices based on Customer Group"
+msgstr "مجموعة العميل إلزامية عشان تجميع الفواتير على أساس مجموعة العميل"
+
+msgid "Customer Name is mandatory"
+msgstr "اسم العميل إلزامي"
+
+msgid "Customer {0} is not enrolled in a Loyalty Program"
+msgstr "العميل {0} مش مشترك في برنامج الولاء"
+
+msgid "Customers can be notified only for a submitted Delivery Trip"
+msgstr "العملاء بيتنبّهوا بس على رحلة تسليم مرحّلة"
+
+msgid "Customs Duty"
+msgstr "الرسوم الجمركية"
+
+msgid "Debtor/Creditor"
+msgstr "مدين/دائن"
+
+msgid "Debtor/Creditor Advance"
+msgstr "دفعة مقدمة مدين/دائن"
+
+msgid "Default In-Transit Warehouse {0} must be a Transit ledger warehouse of Company {1}"
+msgstr "مخزن النقل الافتراضي {0} لازم يكون مخزن نقل تابع للشركة {1}"
+
+msgid "Default Price List {0} is not applicable for {1}"
+msgstr "قائمة الأسعار الافتراضية {0} مش منطبقة على {1}"
+
+msgid "Delete Leads, Addresses and Contacts"
+msgstr "امسح العملاء المحتملين والعناوين وجهات الاتصال"
+
+msgid "Deleted custom fields related to the dimension {0}"
+msgstr "حقول مخصصة اتمسحت ومرتبطة بالبعد {0}"
+
+msgid "Delivery Note {0} is closed and cannot be invoiced"
+msgstr "إشعار التسليم {0} مقفول ومينفعش يتعمله فاتورة"
+
+msgid "Delivery Notes are already on another Delivery Trip: {0}"
+msgstr "إشعارات التسليم موجودة بالفعل في رحلة تسليم تانية: {0}"
+
+msgid "Delivery Notes {0} do not belong to Company {1}"
+msgstr "إشعارات التسليم {0} مش تابعة للشركة {1}"
+
+msgid "Department company cannot be changed"
+msgstr "شركة القسم مينفعش تتغيّر"
+
+msgid "Detached attachments are retained in {0} for review."
+msgstr "المرفقات المنفصلة محفوظة في {0} للمراجعة."
+
+msgid "Did you mean {0}?"
+msgstr "تقصد {0}؟"
+
+msgid "Difference Account {0} cannot be a Stock account"
+msgstr "حساب الفرق {0} مينفعش يكون حساب مخزون"
+
+msgid "Disabled Item Tax Template"
+msgstr "قالب ضريبة الصنف متوقف"
+
+msgid "Discount Percentage can be applied either against a Price List or for all Price List."
+msgstr "نسبة الخصم تتحسب يا إما على قائمة أسعار معينة أو على كل قوائم الأسعار."
+
+msgid "Discount applied in the reference document currency."
+msgstr "الخصم محسوب بعملة المستند المرجعي."
+
+msgid "Discount must be between 0 and 100"
+msgstr "الخصم لازم يكون بين 0 و100"
+
+msgid "Dispatch Attachment {0} must be a Print Format for Delivery Note"
+msgstr "مرفق الإرسال {0} لازم يكون قالب طباعة لإشعار التسليم"
+
+msgid "Downtime overlaps with {0} for workstation {1}"
+msgstr "وقت التوقف متداخل مع {0} لمحطة العمل {1}"
+
+msgid "Dunning Letter Text of Dunning Type {0} could not be rendered: {1}"
+msgstr "مقدرتش أطبع نص خطاب المطالبة لنوع المطالبة {0}: {1}"
+
+msgid "Dunning {0} has already been settled through Dunning {1}."
+msgstr "المطالبة {0} اتسددت بالفعل من خلال المطالبة {1}."
+
+msgid "Duplicate Additional Cost"
+msgstr "تكلفة إضافية مكررة"
+
+msgid "Education Cess"
+msgstr "ضريبة التعليم"
+
+msgid "Enter a valid http or https URL"
+msgstr "ادخل رابط http أو https صحيح"
+
+msgid "Enter the Incoming Rate (Costing) in the {0} Item table."
+msgstr "ادخل سعر الوارد (التكلفة) في جدول أصناف {0}."
+
+msgid "Even if there are multiple Pricing Rules with highest priority, then following internal priorities are applied:"
+msgstr "حتى لو فيه أكتر من قاعدة تسعير بأعلى أولوية، الأولويات الداخلية دي بتتطبق:"
+
+msgid "Every row of Item {0} in {1} {2} already has a Quality Inspection"
+msgstr "كل سطر في الصنف {0} في {1} {2} عنده فحص جودة بالفعل"
+
+msgid "Excess Return"
+msgstr "مرتجع بالزيادة"
+
+msgid "Exchange Journal Mismatch"
+msgstr "عدم تطابق قيد الصرف"
+
+msgid "Exchange Rate Missing"
+msgstr "سعر الصرف ناقص"
+
+msgid "Exchange journal {0} could not be matched to reconciliation journal {1}."
+msgstr "قيد الصرف {0} مقدرناش نطابقه مع قيد المطابقة {1}."
+
+msgid "Exchange rate from {0} to {1} on {2} not found. Create a {3} record and run the report again."
+msgstr "سعر الصرف من {0} لـ {1} في {2} مش موجود. اعمل سجل {3} وشغّل التقرير تاني."
+
+msgid "Excise Duty"
+msgstr "ضريبة الإنتاج"
+
+msgid "Expected End Date cannot be before the Expected End Date of child tasks {0}."
+msgstr "تاريخ النهاية المتوقع مينفعش يكون قبل تاريخ النهاية المتوقع للمهام الفرعية {0}."
+
+msgid "Expires in a week or less"
+msgstr "بينتهي خلال أسبوع أو أقل"
+
+msgid "Expires today or already expired"
+msgstr "بينتهي النهارده أو انتهى بالفعل"
+
+msgid "Fetch Value From {0} is not a {1} field of the parent document"
+msgstr "جلب القيمة من {0} مش حقل {1} في المستند الأب"
+
+msgid "Financial digests are sent only to enabled System Users with read access to the company and all records behind the enabled financial sections."
+msgstr "الملخصات المالية بتتبعت بس لمستخدمي النظام المفعّلين اللي عندهم صلاحية قراءة على الشركة وكل السجلات اللي ورا الأقسام المالية المفعّلة."
+
+msgid "Finished Good Quantity {0} is more than the {1} that the returned components cover. Set it to {1} or less."
+msgstr "كمية المنتج التام {0} أكتر من {1} اللي المكونات المرجعة بتغطيه. خليها {1} أو أقل."
+
+msgid "Finished good quantity being consumed ({0} in stock UOM) must equal the quantity "
+msgstr "كمية المنتج التام المستهلكة ({0} بوحدة المخزون) لازم تساوي الكمية"
+
+msgid "For Quantity ({0}) cannot be more than {1}, the qty transferred to Work Order {2} that is not yet produced."
+msgstr "الكمية ({0}) مينفعش تزيد عن {1}، الكمية المحوّلة لأمر العمل {2} واللي لسه ما اتصنعتش."
+
+msgid "For item <b>{0}</b>, only <b>{1}</b> asset have been created or linked to <b>{2}</b>. "
+msgstr "للصنف <b>{0}</b>، اتعمل أو اتربط بس <b>{1}</b> أصل بـ<b>{2}</b>."
+
+msgid "Foreign Currency Translation Reserve"
+msgstr "احتياطي ترجمة العملات الأجنبية"
+
+msgid "From UOM and To UOM must be different."
+msgstr "من وحدة وإلى وحدة لازم يكونوا مختلفين."
+
+msgid "Fulfilment terms cannot be added or removed after submission."
+msgstr "شروط التنفيذ مينفعش تتضاف أو تتشال بعد الترحيل."
+
+msgid "GL Balance (Account Currency)"
+msgstr "رصيد دفتر الأستاذ (بعملة الحساب)"
+
+msgid "Google Maps directions request failed"
+msgstr "طلب اتجاهات جوجل مابس فشل"
+
+msgid "Group Warehouse"
+msgstr "مخزن مجموعة"
+
+msgid "How Pricing Rule is applied?"
+msgstr "قاعدة التسعير بتتطبق إزاي؟"
+
+msgid "How often should Project and Company be updated based on Sales Transactions? Daily refreshes nightly; Monthly refreshes on the 1st of each month."
+msgstr "المشروع والشركة بيتحدّثوا على أساس حركات البيع كل قد إيه؟ يومي بيتحدّث ليلًا؛ شهري بيتحدّث أول كل شهر."
+
+msgid "If checked, the rejected quantity is billed anywhere in the purchase cycle."
+msgstr "لو متفعّل، الكمية المرفوضة بتتحسب عليها فاتورة في أي نقطة في دورة الشراء."
+
+msgid "If enabled, a weekly job checks the stock ledger entries of the current fiscal year. For each item and warehouse with an incorrect entry, it creates a Repost Item Valuation from that entry."
+msgstr "لو متفعّل، شغل أسبوعي بيراجع حركات سجل المخزن للسنة المالية الحالية. وكل صنف ومخزن فيه حركة غلط، بيعمل إعادة تقييم صنف من الحركة دي."
+
+msgid "If enabled, the system will generate an accounting entry for material rejected anywhere in the purchase cycle."
+msgstr "لو متفعّل، النظام هيعمل قيد محاسبي للمواد المرفوضة في أي نقطة في دورة الشراء."
+
+msgid "If multiple Pricing Rules continue to prevail, users are asked to set Priority manually to resolve conflict."
+msgstr "لو فضل أكتر من قاعدة تسعير متعارضة، المستخدمين بيتطلب منهم يحددوا الأولوية يدويًا لحل التعارض."
+
+msgid "If selected Pricing Rule is made for 'Rate', it will overwrite Price List. Pricing Rule rate is the final rate, so no further discount should be applied. Hence, in transactions like Sales Order, Purchase Order etc, it will be fetched in 'Rate' field, rather than 'Price List Rate' field."
+msgstr "لو قاعدة التسعير المختارة معمولة على «السعر»، هتكتب فوق قائمة الأسعار. سعر قاعدة التسعير هو السعر النهائي، فمينفعش يتطبق خصم تاني. ولذلك في حركات زي أمر البيع وأمر الشراء، هيتجاب في حقل «السعر» مش في «سعر قائمة الأسعار»."
+
+msgid "If two or more Pricing Rules are found based on the above conditions, Priority is applied. Priority is a number between 0 to 20 while default value is zero (blank). Higher number means it will take precedence if there are multiple Pricing Rules with same conditions."
+msgstr "لو اتلاقى قاعدتين تسعير أو أكتر على الشروط دي، الأولوية بتتطبق. الأولوية رقم من 0 لـ20 والقيمة الافتراضية صفر (فاضي). الرقم الأعلى معناه إنه له الأسبقية لو فيه أكتر من قاعدة بنفس الشروط."
+
+msgid "If you have any questions, please get back to us."
+msgstr "لو عندك أي استفسار، كلمنا."
+
+msgid "If you want auto pick batch bundle, then kindly set Batch Number Series in Item {0}"
+msgstr "لو عايز اختيار الدفعة تلقائيًا، حدد سلسلة أرقام الدفعات في الصنف {0}"
+
+msgid "If you want auto pick serial bundle, then kindly set Serial No Series in Item {0}"
+msgstr "لو عايز اختيار المسلسل تلقائيًا، حدد سلسلة أرقام المسلسل في الصنف {0}"
+
+msgid "If you want auto pick serial/batch bundle, then kindly enable 'Auto Create Serial and Batch Bundle' in Stock Settings."
+msgstr "لو عايز اختيار المسلسل/الدفعة تلقائيًا، فعّل «إنشاء مسلسل ودفعة تلقائيًا» في إعدادات المخزون."
+
+msgid "In row {0} of Appointment Booking Slots: "
+msgstr "في السطر {0} من فترات حجز المواعيد:"
+
+msgid "Include Item in Manufacturing"
+msgstr "ضمّن الصنف في التصنيع"
+
+msgid "Income Account is required to collect dunning fees or interest."
+msgstr "حساب الإيراد مطلوب لتحصيل رسوم المطالبة أو الفوايد."
+
+msgid "Increment must be greater than 0"
+msgstr "الزيادة لازم تكون أكبر من 0"
+
+msgid "Inter Company Purchase Invoice"
+msgstr "فاتورة شراء بين الشركات"
+
+msgid "Interest From"
+msgstr "الفوايد من"
+
+msgid "Interest is charged from this date: the due date, or the date of the latest earlier dunning that has been paid"
+msgstr "الفوايد بتتحسب من التاريخ ده: تاريخ الاستحقاق، أو تاريخ آخر مطالبة سابقة اتسددت"
+
+msgid "Internal Purchase Invoice"
+msgstr "فاتورة شراء داخلية"
+
+msgid "Invalid Account Currency"
+msgstr "عملة الحساب غير صحيحة"
+
+msgid "Invalid Accounts"
+msgstr "حسابات غير صحيحة"
+
+msgid "Invalid Attribute Values"
+msgstr "قيم خصائص غير صحيحة"
+
+msgid "Invalid Cashier"
+msgstr "كاشير غير صحيح"
+
+msgid "Invalid Clearance Date"
+msgstr "تاريخ تخليص غير صحيح"
+
+msgid "Invalid Item Code"
+msgstr "كود صنف غير صحيح"
+
+msgid "Invalid Item Code or Item Group"
+msgstr "كود صنف أو مجموعة أصناف غير صحيحة"
+
+msgid "Invalid Item Selection"
+msgstr "اختيار صنف غير صحيح"
+
+msgid "Invalid Party"
+msgstr "طرف غير صحيح"
+
+msgid "Invalid Party Type"
+msgstr "نوع طرف غير صحيح"
+
+msgid "Invalid Posting Date and Time"
+msgstr "تاريخ ووقت ترحيل غير صحيح"
+
+msgid "Invalid Supplier Group"
+msgstr "مجموعة موردين غير صحيحة"
+
+msgid "Invalid Tax Row"
+msgstr "سطر ضريبة غير صحيح"
+
+msgid "Invalid Terms and Conditions query order"
+msgstr "ترتيب استعلام الشروط والأحكام غير صحيح"
+
+msgid "Invalid Voucher"
+msgstr "مستند غير صحيح"
+
+msgid "Invalid company address filter"
+msgstr "فلتر عنوان الشركة غير صحيح"
+
+msgid "Invalid currency: {0}"
+msgstr "عملة غير صحيحة: {0}"
+
+msgid "Invalid transaction date"
+msgstr "تاريخ حركة غير صحيح"
+
+msgid "Invalid video URL"
+msgstr "رابط فيديو غير صحيح"
+
+msgid "Inventory Dimension {0} cannot be deleted as stock transactions exist against it"
+msgstr "بعد المخزون {0} مينفعش يتمسح لأن فيه حركات مخزون عليه"
+
+msgid "Invoiced Amount (Excl. Tax)"
+msgstr "المبلغ المفوتر (من غير الضريبة)"
+
+msgid "Invoices {0} of this POS session are not in this POS Closing Entry. Create the POS Closing Entry again to include them."
+msgstr "الفواتير {0} في جلسة نقطة البيع دي مش في قيد إقفال نقطة البيع. اعمل قيد الإقفال تاني عشان تشملها."
+
+msgid "Is Rate of Depreciation Entered"
+msgstr "هل نسبة الإهلاك متسجلة"
+
+msgid "It can be up to {0} as per the Overproduction Percentage For Work Order ({1}) in Manufacturing Settings."
+msgstr "ممكن يوصل لـ {0} حسب نسبة الإنتاج الزائد لأمر العمل ({1}) في إعدادات التصنيع."
+
+msgid "It contains {0}, which cannot be used. Use only letters, numbers, spaces and {1}."
+msgstr "فيه {0}، ومينفعش يتستخدم. استخدم حروف وأرقام ومسافات و{1} بس."
+
+msgid "It has more than one running number ({0}), but only the first one is used. Keep only one."
+msgstr "فيه أكتر من رقم تشغيل ({0})، بس الأول بس اللي بيتستخدم. سيب واحد بس."
+
+msgid "Item Code > Item Group > Brand"
+msgstr "كود الصنف > مجموعة الأصناف > العلامة التجارية"
+
+msgid "Item Price cannot be created for the template item {0}"
+msgstr "سعر الصنف مينفعش يتعمل للصنف القالب {0}"
+
+msgid "Item Tax Row {0}: Account {1} is a group account"
+msgstr "سطر ضريبة الصنف {0}: الحساب {1} حساب مجموعة"
+
+msgid "Item Tax Template {0} does not belong to Company {1}"
+msgstr "قالب ضريبة الصنف {0} مش تابع للشركة {1}"
+
+msgid "Item Tax Template {0} is disabled"
+msgstr "قالب ضريبة الصنف {0} متوقف"
+
+msgid "Item row {0} does not belong to {1} {2}."
+msgstr "سطر الصنف {0} مش تابع لـ {1} {2}."
+
+msgid "Item {0} is already a component of Product Bundle {1}; nested bundles are not supported."
+msgstr "الصنف {0} مكوّن بالفعل في حزمة المنتج {1}؛ الحزم المتداخلة مش مدعومة."
+
+msgid "Item {0} is missing from this disassembly. Get the items again."
+msgstr "الصنف {0} ناقص من التفكيك ده. هات الأصناف تاني."
+
+msgid "Item {0} is not a batch or serial no item"
+msgstr "الصنف {0} مش صنف دفعات أو مسلسل"
+
+msgid "Item {0} is not a stock item."
+msgstr "الصنف {0} مش صنف مخزون."
+
+msgid "Item {0} is not part of the BOM {1} and cannot be added to this disassembly."
+msgstr "الصنف {0} مش جزء من قائمة المكونات {1} ومينفعش يتضاف للتفكيك ده."
+
+msgid "Item {0} must be a stock Item"
+msgstr "الصنف {0} لازم يكون صنف مخزون"
+
+msgid "Item {0} not found"
+msgstr "الصنف {0} مش موجود"
+
+msgid "Item {0} quantity ({1} in stock UOM) does not match the BOM quantity {2}."
+msgstr "كمية الصنف {0} ({1} بوحدة المخزون) مش مطابقة لكمية قائمة المكونات {2}."
+
+msgid "Item {0}: Ordered qty {1} {2} exceeds the minimum order qty {3} {2} by {4} {2} due to purchase UOM rounding."
+msgstr "الصنف {0}: الكمية المطلوبة {1} {2} تزيد عن أقل كمية طلب {3} {2} بـ{4} {2} بسبب تقريب وحدة الشراء."
+
+msgid "Item {0}: cannot return {1} to the store, {2} {3} has only {4} of it left unconsumed."
+msgstr "الصنف {0}: مينفعش ترجّع {1} للمخزن، {2} {3} فضل منه {4} بس مش مستهلك."
+
+msgid "Items {0} are not Customer Provided Items"
+msgstr "الأصناف {0} مش أصناف موفرة من العميل"
+
+msgid "Job Card {0} has more components returned than transferred. Cancel its return entries first."
+msgstr "بطاقة العمل {0} فيها مكونات مرجعة أكتر من المحوّلة. الغي قيود الإرجاع بتاعتها الأول."
+
+msgid "Job Card {0} is not for workstation {1}"
+msgstr "بطاقة العمل {0} مش لمحطة العمل {1}"
+
+msgid "Job Card {0} is not open"
+msgstr "بطاقة العمل {0} مش مفتوحة"
+
+msgid "Job Card {0}: Completed Qty and Process Loss of operation {1} add up to {2}, but the previous operation {3} completed only {4}. Reduce {5} to {6}."
+msgstr "بطاقة العمل {0}: الكمية المكتملة وفاقد العملية {1} مجموعهم {2}، لكن العملية السابقة {3} خلّصت {4} بس. قلل {5} لـ{6}."
+
+msgid "Journal Entries are already created for Supplier {0}"
+msgstr "قيود اليومية اتعملت بالفعل للمورد {0}"
+
+msgid "Lead {0} is added more than once"
+msgstr "العميل المحتمل {0} متضاف أكتر من مرة"
+
+msgid "Lead {0} is already converted to Customer {1}"
+msgstr "العميل المحتمل {0} اتحوّل بالفعل لعميل {1}"
+
+msgid "Lead {0} is already in Prospect {1}"
+msgstr "العميل المحتمل {0} موجود بالفعل في الفرصة {1}"
+
+msgid "Lead {0} is already in another Prospect"
+msgstr "العميل المحتمل {0} موجود بالفعل في فرصة تانية"
+
+msgid "Lost On"
+msgstr "خسر في"
+
+msgid "Loyalty Points can be redeemed in a Payment Request only for Shopping Cart orders"
+msgstr "نقاط الولاء تتفدي في طلب دفع بس لطلبات سلة التسوق"
+
+msgid "Loyalty Points to redeem must be greater than 0."
+msgstr "نقاط الولاء اللي هتتفدي لازم تكون أكبر من 0."
+
+msgid "Make Payment"
+msgstr "ادفع"
+
+msgid "Manufacture entries take it from the Default Operating Cost Account of Company {0}."
+msgstr "قيود التصنيع بتاخد من حساب التكلفة التشغيلية الافتراضي للشركة {0}."
+
+msgid "Manufactured Qty ({0}) cannot be less than the Disassembled Qty ({1}) of Work Order {2}. Cancel the disassembly first."
+msgstr "الكمية المصنّعة ({0}) مينفعش تكون أقل من الكمية المفككة ({1}) لأمر العمل {2}. الغي التفكيك الأول."
+
+msgid "Material Request {0} is stopped"
+msgstr "طلب المواد {0} متوقف"
+
+msgid "Maximum Samples - {0} can be retained for Item {1}."
+msgstr "أقصى عدد عينات - {0} ممكن يتحفظ للصنف {1}."
+
+msgid "Merging is only possible if following properties are same in both records. Is Group, Root Type, Company, Account Currency and, for ledger accounts, Account Type"
+msgstr "الدمج ممكن بس لو الخصائص دي زي بعض في السجلين: هل مجموعة، النوع الجذري، الشركة، عملة الحساب، ولحسابات الأستاذ كمان نوع الحساب"
+
+msgid "Message (if any)"
+msgstr "رسالة (لو فيه)"
+
+msgid "Missing Account Types"
+msgstr "أنواع حسابات ناقصة"
+
+msgid "Missing Company"
+msgstr "الشركة ناقصة"
+
+msgid "Missing Disassembly Item"
+msgstr "صنف تفكيك ناقص"
+
+msgid "Missing Expense Account"
+msgstr "حساب مصروف ناقص"
+
+msgid "Missing Invoices"
+msgstr "فواتير ناقصة"
+
+msgid "Missing POS Fields"
+msgstr "حقول نقطة بيع ناقصة"
+
+msgid "Mode of Payment {0} is disabled."
+msgstr "طريقة الدفع {0} متوقفة."
+
+msgid "My Filter"
+msgstr "الفلتر بتاعي"
+
+msgid "Nested Product Bundle"
+msgstr "حزمة منتج متداخلة"
+
+msgid "Net 30 Days "
+msgstr "صافي 30 يوم"
+
+msgid "Net Change in Other Balance Sheet Accounts"
+msgstr "صافي التغيّر في حسابات الميزانية التانية"
+
+msgid "Net change from Asset Value Adjustments"
+msgstr "صافي التغيّر من تعديلات قيمة الأصول"
+
+msgid "New Asset Value cannot be negative"
+msgstr "قيمة الأصل الجديدة مينفعش تكون بالسالب"
+
+msgid "New BOM {0} must be submitted and active"
+msgstr "قائمة المكونات الجديدة {0} لازم تكون مرحّلة ومفعّلة"
+
+msgid "New Year"
+msgstr "سنة جديدة"
+
+msgid "No Available Purchase Row"
+msgstr "مفيش سطر شراء متاح"
+
+msgid "No Credit Note was created because the returned items were not invoiced"
+msgstr "مفيش إشعار دائن اتعمل لأن الأصناف المرجعة مكانتش متفوتورة"
+
+msgid "No Items with Bill of Materials to Manufacture or all items already manufactured"
+msgstr "مفيش أصناف بقوائم مكونات للتصنيع أو كل الأصناف اتصنعت بالفعل"
+
+msgid "No exchange rate found for {0} to {1} on {2}. Create a Currency Exchange record, or enable live rates in Currency Exchange Settings."
+msgstr "مفيش سعر صرف موجود من {0} لـ {1} في {2}. اعمل سجل صرف عملة، أو فعّل الأسعار الحية في إعدادات صرف العملة."
+
+msgid "No exchange rate was found for {0} to {1} on {2}. Please set the Exchange Rate, or create a Currency Exchange record for a rate of 1."
+msgstr "مفيش سعر صرف موجود من {0} لـ {1} في {2}. حدد سعر الصرف، أو اعمل سجل صرف عملة بسعر 1."
+
+msgid "Not permitted to query these fields in Terms and Conditions"
+msgstr "مش مسموح تستعلم عن الحقول دي في الشروط والأحكام"
+
+msgid "Not permitted to view Contact {0}"
+msgstr "مش مسموح تشوف جهة الاتصال {0}"
+
+msgid "Note: On checking Is Mandatory the accounting dimension will become mandatory against that specific account for all accounting transactions"
+msgstr "ملاحظة: لو فعّلت «إلزامي» البعد المحاسبي هيبقى إلزامي على الحساب ده في كل الحركات المحاسبية"
+
+msgid "Note: System will not check over-delivery and over-booking for Item {0} as quantity or amount is 0"
+msgstr "ملاحظة: النظام مش هيتحقق من الزيادة في التسليم أو الحجز للصنف {0} لأن الكمية أو المبلغ صفر"
+
+msgid "Nothing picked in this Pick List is left to deliver."
+msgstr "مفيش حاجة اتنتقت في قائمة الانتقاء دي فضلت للتسليم."
+
+msgid "Nothing to Produce"
+msgstr "مفيش حاجة للتصنيع"
+
+msgid "Number of days after the invoice due date before canceling the subscription or marking it as unpaid"
+msgstr "عدد الأيام بعد تاريخ استحقاق الفاتورة قبل إلغاء الاشتراك أو اعتباره غير مدفوع"
+
+msgid "Numeric Values cannot be changed for Attribute {0} as it is used in variants"
+msgstr "القيم الرقمية مينفعش تتغيّر للخاصية {0} لأنها مستخدمة في المتغيرات"
+
+msgid "Only a POS Closing Entry with status Failed can be retried"
+msgstr "مينفعش تعيد محاولة قيد إقفال نقطة البيع إلا لو حالته فشل"
+
+msgid "Only a submitted Delivery Note can be closed or reopened"
+msgstr "إشعار التسليم المرحّل بس هو اللي ممكن يتقفل أو يتفتح تاني"
+
+msgid "Only a submitted Production Plan can be closed or re-opened"
+msgstr "خطة الإنتاج المرحّلة بس هي اللي ممكن تتقفل أو تتفتح تاني"
+
+msgid "Only a submitted Purchase Receipt can be closed or reopened"
+msgstr "إشعار استلام المشتريات المرحّل بس هو اللي ممكن يتقفل أو يتفتح تاني"
+
+msgid "Only a submitted Quotation can be set as Lost."
+msgstr "عرض الأسعار المرحّل بس هو اللي ممكن يتحط ضايع."
+
+msgid "Only a submitted Repost Item Valuation with status Failed can be restarted"
+msgstr "إعادة تقييم الصنف المرحّلة وحالتها فشل بس هي اللي ممكن تتبدأ تاني"
+
+msgid "Only a submitted Sales Order can be put On Hold, Closed or re-opened"
+msgstr "أمر البيع المرحّل بس هو اللي ممكن يتحط معلّق أو يتقفل أو يتفتح تاني"
+
+msgid "Only a submitted Work Order can be closed, stopped or resumed"
+msgstr "أمر العمل المرحّل بس هو اللي ممكن يتقفل أو يتوقف أو يكمل"
+
+msgid "Only a submitted deletion with status Queued or Failed can be started. {0} is {1} with status {2}."
+msgstr "الحذف المرحّل وحالته في الانتظار أو فشل بس هو اللي ممكن يبدأ. {0} حالته {1} وحالة العملية {2}."
+
+msgid "Only system users can fetch exchange rates from an external provider."
+msgstr "مستخدمي النظام بس هما اللي يقدروا يجيبوا أسعار الصرف من مزوّد خارجي."
+
+msgid "Only {0} Loyalty Points of Customer {1} are free. The other points are used in open Shopping Cart orders."
+msgstr "{0} نقطة ولاء بس من نقاط العميل {1} متاحة. النقاط التانية مستخدمة في طلبات سلة تسوق مفتوحة."
+
+msgid "Open Quantities"
+msgstr "كميات مفتوحة"
+
+msgid "Operation Name"
+msgstr "اسم العملية"
+
+msgid "Operation {0} has already completed or lost {1}, more than the {2} that operation {3} would have. Cancel the Job Cards of operation {0} first."
+msgstr "العملية {0} خلّصت أو خسرت {1} بالفعل، أكتر من {2} اللي العملية {3} هتكون عملتها. الغي بطاقات عمل العملية {0} الأول."
+
+msgid "Overlapping Slabs"
+msgstr "شرائح متداخلة"
+
+msgid "PDC (Draft)"
+msgstr "شيك مؤجل (مسودة)"
+
+msgid "PDC (Draft) Ref"
+msgstr "مرجع الشيك المؤجل (مسودة)"
+
+msgid "Packing Slip cannot be cancelled as Delivery Note {0} is already submitted."
+msgstr "قائمة محتويات الشحنة مينفعش تتلغى لأن إشعار التسليم {0} مرحّل بالفعل."
+
+msgid "Parent Department must be a group"
+msgstr "القسم الأب لازم يكون مجموعة"
+
+msgid "Parent Department must belong to the same company"
+msgstr "القسم الأب لازم يكون تابع لنفس الشركة"
+
+msgid "Parent Warehouse {0} must be a group warehouse of Company {1}"
+msgstr "المخزن الأب {0} لازم يكون مخزن مجموعة تابع للشركة {1}"
+
+msgid "Party Type must be Customer or Supplier"
+msgstr "نوع الطرف لازم يكون عميل أو مورد"
+
+msgid "Party Type {0} is not valid for {1} {2}"
+msgstr "نوع الطرف {0} مش صحيح لـ {1} {2}"
+
+msgid "Payment Ledger Balance (Account Currency)"
+msgstr "رصيد دفتر المدفوعات (بعملة الحساب)"
+
+msgid "Payment Term Discount"
+msgstr "خصم شروط الدفع"
+
+msgid "Payment Term Discounts Calculated"
+msgstr "خصومات شروط الدفع اتحسبت"
+
+msgid "Period Closing Voucher {0} has GL Entry Processing Status {1}. Complete or cancel it before closing the next period."
+msgstr "قيد إغلاق الفترة {0} حالة معالجة قيود الأستاذ بتاعته {1}. اخلصه أو الغيه قبل ما تقفل الفترة اللي بعده."
+
+msgid "Period Closing Voucher {0} has already been processed"
+msgstr "قيد إغلاق الفترة {0} اتعالج بالفعل"
+
+msgid "Period Closing Voucher {0} must be submitted before processing"
+msgstr "قيد إغلاق الفترة {0} لازم يترحّل قبل المعالجة"
+
+msgid "Pickup Date cannot be before today"
+msgstr "تاريخ الاستلام مينفعش يكون قبل النهارده"
+
+msgid "Plaid transaction {0} could not be imported"
+msgstr "حركة Plaid {0} مقدرتش تتدخل"
+
+msgid "Please add accounts for the following Account Types: {0}"
+msgstr "أضف حسابات لأنواع الحسابات دي: {0}"
+
+msgid "Please attach a CSV file to rename"
+msgstr "ارفق ملف CSV لإعادة التسمية"
+
+msgid "Please correct {0} in the {1} section of the {2} tab. {3} has these problems:"
+msgstr "صحّح {0} في قسم {1} في تبويب {2}. {3} عنده المشاكل دي:"
+
+msgid "Please enter Account Name for every row in the uploaded template"
+msgstr "ادخل اسم الحساب لكل سطر في القالب المرفوع"
+
+msgid "Please make sure you really want to delete all the transactions for {0}. Your master data will remain as it is. Naming series counters will not be reset. This action cannot be undone."
+msgstr "اتأكد إنك فعلًا عايز تمسح كل حركات {0}. البيانات الأساسية هتفضل زي ما هي. عدّادات سلاسل الترقيم مش هتتصفّر. الخطوة دي مينفعش تترجع."
+
+msgid "Please resolve the errors in the Error Log, then book the failed invoices with a new Process Deferred Accounting. Failed run: {0}"
+msgstr "حل الأخطاء في سجل الأخطاء، وبعدها سجّل الفواتير الفاشلة بمعالجة محاسبة مؤجلة جديدة. التشغيل الفاشل: {0}"
+
+msgid "Please save the document before creating or updating the Print Format."
+msgstr "احفظ المستند قبل إنشاء أو تحديث قالب الطباعة."
+
+msgid "Please select a Task"
+msgstr "اختار مهمة"
+
+msgid "Please select an Account"
+msgstr "اختار حساب"
+
+msgid "Please select at least one Lost Reason"
+msgstr "اختار سبب خسارة واحد على الأقل"
+
+msgid "Please set Serial No Series in the item {0} or create Serial and Batch Bundle manually."
+msgstr "حدد سلسلة أرقام المسلسل في الصنف {0} أو اعمل مسلسل ودفعة يدويًا."
+
+msgid "Please set a default Asset Shift Factor to use shift based depreciation."
+msgstr "حدد معامل وردية افتراضي للأصل عشان تستخدم إهلاك بالورديات."
+
+msgid "Please set {0} in Company {1}"
+msgstr "حدد {0} في الشركة {1}"
+
+msgid "Post the depreciation entries of Asset {0} due on or before {1} first"
+msgstr "رحّل قيود إهلاك الأصل {0} المستحقة في {1} أو قبله الأول"
+
+msgid "Posting Date and Time {0} cannot be before {1}, when Stock Entry {2} manufactured this finished good."
+msgstr "تاريخ ووقت الترحيل {0} مينفعش يكون قبل {1}، لما قيد المخزون {2} صنّع المنتج التام ده."
+
+msgid "Posting Date and Time {0} cannot be before {1}, when Stock Entry {2} sent this material."
+msgstr "تاريخ ووقت الترحيل {0} مينفعش يكون قبل {1}، لما قيد المخزون {2} بعت المادة دي."
+
+msgid "Posting Date and Time {0} cannot be before {1}, when {2} {3} sent this material."
+msgstr "تاريخ ووقت الترحيل {0} مينفعش يكون قبل {1}، لما {2} {3} بعت المادة دي."
+
+msgid "Previous Depreciation Schedule"
+msgstr "جدول الإهلاك السابق"
+
+msgid "Previous period is not closed. Close the period from {0} first."
+msgstr "الفترة السابقة مش مقفولة. اقفل الفترة من {0} الأول."
+
+msgid "Price List {0} is not applicable for country {1}"
+msgstr "قائمة الأسعار {0} مش منطبقة على الدولة {1}"
+
+msgid "Price List {0} is the default in {1}, so it must stay applicable for {2}"
+msgstr "قائمة الأسعار {0} هي الافتراضية في {1}، فلازم تفضل منطبقة على {2}"
+
+msgid "Price UOM"
+msgstr "وحدة سعر"
+
+msgid "Pricing Rule is first selected based on 'Apply On' field, which can be Item, Item Group or Brand."
+msgstr "قاعدة التسعير بتتختار الأول على أساس حقل «تُطبق على»، اللي ممكن يكون صنف أو مجموعة أصناف أو علامة تجارية."
+
+msgid "Pricing Rule is made to overwrite Price List / define discount percentage, based on some criteria."
+msgstr "قاعدة التسعير معمولة عشان تكتب فوق قائمة الأسعار أو تحدد نسبة خصم، على أساس شروط معينة."
+
+msgid "Pricing Rules are further filtered based on quantity."
+msgstr "قواعد التسعير بتتفلتر كمان على أساس الكمية."
+
+msgid "Print Format Conflict"
+msgstr "تعارض قوالب الطباعة"
+
+msgid "Print Format Creation"
+msgstr "إنشاء قالب طباعة"
+
+msgid "Print Format {0} already exists and could not be identified as generated by this template. "
+msgstr "قالب الطباعة {0} موجود بالفعل ومقدرناش نتأكد إنه اتعمل من القالب ده."
+
+msgid "Print Preview"
+msgstr "معاينة الطباعة"
+
+msgid "Process Deferred Accounting ({0}) failed for {1}"
+msgstr "معالجة المحاسبة المؤجلة ({0}) فشلت لـ {1}"
+
+msgid "Process Period Closing Voucher must be submitted before processing"
+msgstr "قيد إغلاق الفترة لازم يترحّل قبل المعالجة"
+
+msgid "Production Plan {0} is {1}"
+msgstr "خطة الإنتاج {0} حالتها {1}"
+
+msgid "Prospect Name"
+msgstr "اسم الفرصة"
+
+msgid "Purchase Order Required for Purchase Invoice & Receipt Creation"
+msgstr "أمر شراء مطلوب لإنشاء فاتورة الشراء والإشعار"
+
+msgid "Purchase Receipt Required for Purchase Invoice Creation"
+msgstr "إشعار استلام مشتريات مطلوب لإنشاء فاتورة الشراء"
+
+msgid "Purchase Receipt {0} is closed and cannot be invoiced"
+msgstr "إشعار استلام المشتريات {0} مقفول ومينفعش يتعمله فاتورة"
+
+msgid "Quality Inspection {0} is used by {1} {2}. Cancel {2} first."
+msgstr "فحص الجودة {0} مستخدم في {1} {2}. الغي {2} الأول."
+
+msgid "Quantity Exceeded"
+msgstr "الكمية اتعدّت"
+
+msgid "Rate must be at least 0 and less than 100"
+msgstr "السعر لازم يكون 0 أو أكتر وأقل من 100"
+
+msgid "Rebuild Bins"
+msgstr "إعادة بناء الأرصدة"
+
+msgid "Recalculate Valuation Rate is only allowed for a Purchase Receipt or a Purchase Invoice with Update Stock"
+msgstr "إعادة حساب سعر التقييم مسموحة بس لإشعار استلام مشتريات أو فاتورة شراء بتحديث المخزون"
+
+msgid "Receipt Document Type {0} is not supported"
+msgstr "نوع مستند الاستلام {0} مش مدعوم"
+
+msgid "Reposting will start within the timeslot configured in {0}"
+msgstr "إعادة الترحيل هتبدأ في الفترة المحددة في {0}"
+
+msgid "Republic Day"
+msgstr "عيد الجمهورية"
+
+msgid "Requesting payment against {0} {1} for amount {2}"
+msgstr "طلب دفع مقابل {0} {1} بمبلغ {2}"
+
+msgid "Reserved Batch Conflict"
+msgstr "تعارض في الدفعة المحجوزة"
+
+msgid "Return Warehouse"
+msgstr "مخزن المرتجع"
+
+msgid "Return quantity {0} is more than the quantity {1} transferred against Job Card {2}."
+msgstr "كمية المرتجع {0} أكتر من الكمية {1} المحوّلة على بطاقة العمل {2}."
+
+msgid "Returned exchange rate must be a positive finite number."
+msgstr "سعر الصرف المرتجع لازم يكون رقم موجب منتهي."
+
+msgid "Returns of {0} would take back more of raw material {1} than it consumed. Use Reset Raw Materials Table to pick the raw materials again."
+msgstr "مرتجعات {0} هترجّع من المادة الخام {1} أكتر من اللي استهلكته. استخدم «إعادة تعيين جدول المواد الخام» تختار المواد الخام تاني."
+
+msgid "Role Allowed to Close Books & Make Changes to Closed Periods"
+msgstr "الدور المسموح له يقفل الدفاتر ويعدّل في الفترات المقفولة"
+
+msgid "Route {0} is already used by another Sales Partner. Please choose another route."
+msgstr "المسار {0} مستخدم بالفعل مع شريك بيع تاني. اختار مسار تاني."
+
+msgid "Routing {0} is disabled"
+msgstr "التوجيه {0} متوقف"
+
+msgid "Row #{0}: A Product Bundle cannot contain its own parent Item {1}."
+msgstr "السطر #{0}: حزمة منتج مينفعش تحتوي الصنف الأب بتاعها {1}."
+
+msgid "Row #{0}: Acceptance Criteria Formula is required for parameter {1}"
+msgstr "السطر #{0}: معادلة معايير القبول مطلوبة للمعامل {1}"
+
+msgid "Row #{0}: Acceptance Criteria Value is required for parameter {1}"
+msgstr "السطر #{0}: قيمة معايير القبول مطلوبة للمعامل {1}"
+
+msgid "Row #{0}: Additional Costs account {1} is not in the company currency {2}. Select an account in {2}."
+msgstr "السطر #{0}: حساب التكاليف الإضافية {1} مش بعملة الشركة {2}. اختار حساب بـ{2}."
+
+msgid "Row #{0}: After rounding, the Putaway Rules can put away only {1} of the {2} stock qty of Item {3}. Change the qty or untick Apply Putaway Rule."
+msgstr "السطر #{0}: بعد التقريب، قواعد التخزين تقدر تخزّن {1} بس من كمية المخزون {2} للصنف {3}. غيّر الكمية أو شيل علامة تطبيق قاعدة التخزين."
+
+msgid "Row #{0}: Asset {1} cannot be sold before its last depreciation entry dated {2}"
+msgstr "السطر #{0}: الأصل {1} مينفعش يتباع قبل آخر قيد إهلاك بتاريخ {2}"
+
+msgid "Row #{0}: Asset {1} is already added in another row"
+msgstr "السطر #{0}: الأصل {1} متضاف بالفعل في سطر تاني"
+
+msgid "Row #{0}: Asset {1} is not an asset of Item {2} in Company {3}"
+msgstr "السطر #{0}: الأصل {1} مش أصل للصنف {2} في الشركة {3}"
+
+msgid "Row #{0}: Asset {1} must be submitted"
+msgstr "السطر #{0}: الأصل {1} لازم يترحّل"
+
+msgid "Row #{0}: BOM is not specified for subcontracting item {1}"
+msgstr "السطر #{0}: قائمة المكونات مش محددة لصنف التصنيع لدى الغير {1}"
+
+msgid "Row #{0}: Cannot allocate {1} against {2} {3}, only {4} is remaining"
+msgstr "السطر #{0}: مينفعش تخصص {1} على {2} {3}، فاضل {4} بس"
+
+msgid "Row #{0}: Cannot change the item of an existing row from {1} to {2}. Remove the row and add a new one instead."
+msgstr "السطر #{0}: مينفعش تغيّر صنف سطر موجود من {1} لـ {2}. شيل السطر وضيف واحد جديد بدل كده."
+
+msgid "Row #{0}: Cannot delete item {1} which is already ordered on {2} {3}."
+msgstr "السطر #{0}: مينفعش تمسح الصنف {1} لأن عليه طلب بالفعل في {2} {3}."
+
+msgid "Row #{0}: Cannot set quantity less than delivered and reserved quantity. Unreserve stock before reducing the quantity."
+msgstr "السطر #{0}: مينفعش تحدد كمية أقل من الكمية المسلّمة والمحجوزة. فكّ حجز المخزون قبل ما تقلل الكمية."
+
+msgid "Row #{0}: Cannot transfer {1} {2} of Item {3}. "
+msgstr "السطر #{0}: مينفعش تحوّل {1} {2} من الصنف {3}."
+
+msgid "Row #{0}: Commission Rate must be between 0 and 100"
+msgstr "السطر #{0}: نسبة العمولة لازم تكون بين 0 و100"
+
+msgid "Row #{0}: Consumed Asset {1} cannot be capitalized before its last depreciation entry dated {2}"
+msgstr "السطر #{0}: الأصل المستهلك {1} مينفعش يترسمل قبل آخر قيد إهلاك بتاريخ {2}"
+
+msgid "Row #{0}: Consumed Asset {1} is added more than once"
+msgstr "السطر #{0}: الأصل المستهلك {1} متضاف أكتر من مرة"
+
+msgid "Row #{0}: Contact {1} does not belong to Customer {2}"
+msgstr "السطر #{0}: جهة الاتصال {1} مش تابعة للعميل {2}"
+
+msgid "Row #{0}: Contribution (%) must be between 0 and 100"
+msgstr "السطر #{0}: النسبة (%) لازم تكون بين 0 و100"
+
+msgid "Row #{0}: Customer {1} of POS Invoice {2} is not in Customer Group {3}"
+msgstr "السطر #{0}: العميل {1} لفاتورة نقطة البيع {2} مش في مجموعة العميل {3}"
+
+msgid "Row #{0}: Delivery Note Item does not belong to Delivery Note {1}"
+msgstr "السطر #{0}: صنف إشعار التسليم مش تابع لإشعار التسليم {1}"
+
+msgid "Row #{0}: Delivery Note {1} is added more than once"
+msgstr "السطر #{0}: إشعار التسليم {1} متضاف أكتر من مرة"
+
+msgid "Row #{0}: Delivery Note {1} must be submitted"
+msgstr "السطر #{0}: إشعار التسليم {1} لازم يترحّل"
+
+msgid "Row #{0}: Delivery Note {1} was created from Sales Invoice {2}, which already bills it"
+msgstr "السطر #{0}: إشعار التسليم {1} اتعمل من فاتورة مبيعات {2}، وهي بتفوتره بالفعل"
+
+msgid "Row #{0}: Depreciation Amount must be greater than zero"
+msgstr "السطر #{0}: مبلغ الإهلاك لازم يكون أكبر من صفر"
+
+msgid "Row #{0}: Depreciation Posting Date is more than one depreciation period after the Available-for-use Date"
+msgstr "السطر #{0}: تاريخ ترحيل الإهلاك بعد تاريخ الإتاحة للاستخدام بأكتر من فترة إهلاك"
+
+msgid "Row #{0}: Due Date must match the {1}."
+msgstr "السطر #{0}: تاريخ الاستحقاق لازم يطابق {1}."
+
+msgid "Row #{0}: Dunning charges must have a negative deduction amount."
+msgstr "السطر #{0}: رسوم المطالبة لازم يكون مبلغ خصمها بالسالب."
+
+msgid "Row #{0}: Dunning charges must use the income account {1} configured on Dunning {2}."
+msgstr "السطر #{0}: رسوم المطالبة لازم تستخدم حساب الإيراد {1} المحدد في المطالبة {2}."
+
+msgid "Row #{0}: Dunning charges require a Receive payment from a Customer."
+msgstr "السطر #{0}: رسوم المطالبة بتحتاج استلام دفعة من عميل."
+
+msgid "Row #{0}: Dunning {1} belongs to a different company."
+msgstr "السطر #{0}: المطالبة {1} تابعة لشركة تانية."
+
+msgid "Row #{0}: Dunning {1} belongs to a different customer."
+msgstr "السطر #{0}: المطالبة {1} تابعة لعميل تاني."
+
+msgid "Row #{0}: Dunning {1} must be submitted."
+msgstr "السطر #{0}: المطالبة {1} لازم تترحّل."
+
+msgid "Row #{0}: Either Target Qty or Target Amount is mandatory"
+msgstr "السطر #{0}: الكمية المستهدفة أو المبلغ المستهدف إلزامي"
+
+msgid "Row #{0}: Installation can only be recorded against a submitted Delivery Note"
+msgstr "السطر #{0}: التركيب بيتسجل بس على إشعار تسليم مرحّل"
+
+msgid "Row #{0}: Item {1} cannot be used inside its own sub-assembly"
+msgstr "السطر #{0}: الصنف {1} مينفعش يتستخدم جوه التجميعة الفرعية بتاعته"
+
+msgid "Row #{0}: Item {1} does not match item {2} sent by {3}."
+msgstr "السطر #{0}: الصنف {1} مش مطابق للصنف {2} اللي بعته {3}."
+
+msgid "Row #{0}: Item {1} exceeds the quantity in {2} {3} by {4} {5}, counting all documents made against it."
+msgstr "السطر #{0}: الصنف {1} يزيد عن الكمية في {2} {3} بـ{4} {5}، بحساب كل المستندات اللي اتعملت عليه."
+
+msgid "Row #{0}: Item {1} is not an alternative of Item {2}"
+msgstr "السطر #{0}: الصنف {1} مش بديل للصنف {2}"
+
+msgid "Row #{0}: Item {1} is not in Blanket Order {2}"
+msgstr "السطر #{0}: الصنف {1} مش في أمر البطانية {2}"
+
+msgid "Row #{0}: Item {1} is not part of the source manufacture entry and cannot be "
+msgstr "السطر #{0}: الصنف {1} مش جزء من قيد التصنيع المصدر ومينفعش"
+
+msgid "Row #{0}: Item {1} is not the item {2} picked in {3}."
+msgstr "السطر #{0}: الصنف {1} مش الصنف {2} المنتقى في {3}."
+
+msgid "Row #{0}: Item {1} is transferred more than the {2} allowed in {3}."
+msgstr "السطر #{0}: الصنف {1} محوّل أكتر من {2} المسموح في {3}."
+
+msgid "Row #{0}: Item {1} must be taken from {2}, where {3} sent it."
+msgstr "السطر #{0}: الصنف {1} لازم يتاخد من {2}، اللي {3} بعته منه."
+
+msgid "Row #{0}: Item {1} quantity ({2} in stock UOM) does not match the quantity "
+msgstr "السطر #{0}: كمية الصنف {1} ({2} بوحدة المخزون) مش مطابقة للكمية"
+
+msgid "Row #{0}: Item {1} was picked from {2}, not {3}."
+msgstr "السطر #{0}: الصنف {1} اتنتقى من {2}، مش من {3}."
+
+msgid "Row #{0}: Minimum Value cannot be greater than Maximum Value for parameter {1}"
+msgstr "السطر #{0}: الحد الأدنى مينفعش يكون أكبر من الحد الأقصى للمعامل {1}"
+
+msgid "Row #{0}: Mode of Payment {1} is added more than once"
+msgstr "السطر #{0}: طريقة الدفع {1} متضافة أكتر من مرة"
+
+msgid "Row #{0}: Only {1} of Item {2} can be returned against Subcontracting Order {3}"
+msgstr "السطر #{0}: {1} بس من الصنف {2} ممكن يترجع على أمر التصنيع لدى الغير {3}"
+
+msgid "Row #{0}: Opening Amount for {1} cannot be negative"
+msgstr "السطر #{0}: الرصيد الافتتاحي لـ {1} مينفعش يكون بالسالب"
+
+msgid "Row #{0}: Outstanding must be positive and cannot exceed the unpaid invoice or installment amount."
+msgstr "السطر #{0}: المستحق لازم يكون موجب ومينفعش يزيد عن مبلغ الفاتورة أو القسط غير المدفوع."
+
+msgid "Row #{0}: Parameter {1} is added more than once"
+msgstr "السطر #{0}: المعامل {1} متضاف أكتر من مرة"
+
+msgid "Row #{0}: Parcel count must be at least 1"
+msgstr "السطر #{0}: عدد الطرود لازم يكون 1 على الأقل"
+
+msgid "Row #{0}: Parcel {1} cannot be negative"
+msgstr "السطر #{0}: الطرد {1} مينفعش يكون بالسالب"
+
+msgid "Row #{0}: Parent Row No points to item {1}, not {2}"
+msgstr "السطر #{0}: رقم السطر الأب بيشير للصنف {1}، مش {2}"
+
+msgid "Row #{0}: Payment Schedule must belong to the selected Sales Invoice."
+msgstr "السطر #{0}: جدول الدفع لازم يكون تابع لفاتورة المبيعات المختارة."
+
+msgid "Row #{0}: Payment must be overdue on the Dunning Posting Date."
+msgstr "السطر #{0}: الدفعة لازم تكون متأخرة في تاريخ ترحيل المطالبة."
+
+msgid "Row #{0}: Percentage (%) for Cost Center {1} must be greater than 0"
+msgstr "السطر #{0}: النسبة (%) لمركز التكلفة {1} لازم تكون أكبر من 0"
+
+msgid "Row #{0}: Please select a valid Quality Inspection with Item Code {1}."
+msgstr "السطر #{0}: اختار فحص جودة صحيح بكود الصنف {1}."
+
+msgid "Row #{0}: Please select a valid Quality Inspection with Reference Type {1} and Reference Name {2}."
+msgstr "السطر #{0}: اختار فحص جودة صحيح بنوع المرجع {1} واسم المرجع {2}."
+
+msgid "Row #{0}: Rate must be same as {1}: {2}"
+msgstr "السطر #{0}: السعر لازم يكون نفس {1}: {2}"
+
+msgid "Row #{0}: Rate {1} differs from the rate {2} agreed in Blanket Order {3}"
+msgstr "السطر #{0}: السعر {1} مختلف عن السعر {2} المتفق عليه في أمر البطانية {3}"
+
+msgid "Row #{0}: Sales Invoice {1} must have the same {2} as this Dunning."
+msgstr "السطر #{0}: فاتورة المبيعات {1} لازم يكون عندها نفس {2} بتاعة المطالبة دي."
+
+msgid "Row #{0}: Schedule Date cannot be before the Available-for-use Date {1}"
+msgstr "السطر #{0}: تاريخ الجدول مينفعش يكون قبل تاريخ الإتاحة للاستخدام {1}"
+
+msgid "Row #{0}: Select an accessible, submitted Sales Invoice."
+msgstr "السطر #{0}: اختار فاتورة مبيعات مرحّلة تقدر توصلها."
+
+msgid "Row #{0}: Serial and Batch Bundle {1} belongs to {2} {3}. Select or create another bundle."
+msgstr "السطر #{0}: المسلسل والدفعة {1} تابعين لـ {2} {3}. اختار أو اعمل حزمة تانية."
+
+msgid "Row #{0}: Set a Rate of Depreciation or an Expected Value After Useful Life for the Written Down Value method"
+msgstr "السطر #{0}: حدد نسبة إهلاك أو قيمة متوقعة بعد العمر الإنتاجي لطريقة القيمة المتناقصة"
+
+msgid "Row #{0}: Source Warehouse is required for item {1} before Submit"
+msgstr "السطر #{0}: المخزن المصدر مطلوب للصنف {1} قبل الترحيل"
+
+msgid "Row #{0}: Target Warehouse must be {1}, as on Delivery Note {2}"
+msgstr "السطر #{0}: المخزن الهدف لازم يكون {1}، زي إشعار التسليم {2}"
+
+msgid "Row #{0}: The Finished Good row of Scrap Item {1} is not on this receipt. Remove the Scrap Item row."
+msgstr "السطر #{0}: سطر المنتج التام لصنف الهالك {1} مش في الإشعار ده. شيل سطر صنف الهالك."
+
+msgid "Row #{0}: The batch {1} is disabled."
+msgstr "السطر #{0}: الدفعة {1} متوقفة."
+
+msgid "Row #{0}: The valuation rate of Item {1} rounds to 0 in the invoice currency. Increase the precision of Rate or enter the rate."
+msgstr "السطر #{0}: سعر تقييم الصنف {1} بيتقرّب لصفر بعملة الفاتورة. زوّد دقة السعر أو ادخل السعر."
+
+msgid "Row #{0}: This Additional Costs row repeats a cost of the Subcontracting Order. Remove it."
+msgstr "السطر #{0}: سطر التكاليف الإضافية ده بيكرر تكلفة من أمر التصنيع لدى الغير. شيله."
+
+msgid "Row #{0}: UOM {1} has no conversion factor in Item {2}. Add it to the Item's UOMs table, or disable {3} in Stock Settings."
+msgstr "السطر #{0}: وحدة القياس {1} ملهاش معامل تحويل في الصنف {2}. ضيفها في جدول وحدات قياس الصنف، أو وقّف {3} في إعدادات المخزون."
+
+msgid "Row #{0}: UOM {1} is not configured for Item {2}. Add a UOM conversion on the Item or use its stock UOM."
+msgstr "السطر #{0}: وحدة القياس {1} مش متظبطة للصنف {2}. ضيف تحويل وحدة على الصنف أو استخدم وحدة المخزون بتاعته."
+
+msgid "Row #{0}: Unreserve stock before changing the UOM or conversion factor of Item {1}."
+msgstr "السطر #{0}: فكّ حجز المخزون قبل ما تغيّر وحدة القياس أو معامل التحويل للصنف {1}."
+
+msgid "Row #{0}: Unreserve stock before deleting item {1}."
+msgstr "السطر #{0}: فكّ حجز المخزون قبل ما تمسح الصنف {1}."
+
+msgid "Row #{0}: Work Order {1} does not allow alternative items"
+msgstr "السطر #{0}: أمر العمل {1} مش بيسمح بأصناف بديلة"
+
+msgid "Row #{0}: select the serial and batch numbers for the new quantity of Item {1}"
+msgstr "السطر #{0}: اختار أرقام المسلسل والدفعة للكمية الجديدة من الصنف {1}"
+
+msgid "Row #{0}: the selected serial / batch qty is {1} but the picked qty is {2}. Select only what was picked."
+msgstr "السطر #{0}: كمية المسلسل/الدفعة المختارة {1} لكن الكمية المنتقاة {2}. اختار اللي اتنتقى بس."
+
+msgid "Row #{0}: {1} assets of {2} are linked to {3}, which keeps only {4} after this return. Cancel the extra submitted assets or delete the extra draft assets first."
+msgstr "السطر #{0}: {1} أصل من {2} مربوطين بـ{3}، واللي بيفضل عنده {4} بس بعد المرتجع ده. الغي الأصول الإضافية المرحّلة أو امسح الأصول الإضافية المسودة الأول."
+
+msgid "Row #{0}: {1} does not hold enough of item {2} at the rate of {3}, at which {4} received it. Move the goods back to {5} and return them from there."
+msgstr "السطر #{0}: {1} مش ماسك كفاية من الصنف {2} بسعر {3}، اللي {4} استلمه بيه. رجّع البضاعة لـ{5} وارجعها من هناك."
+
+msgid "Row #{0}: {1} is already a member of this team."
+msgstr "السطر #{0}: {1} عضو في الفريق ده بالفعل."
+
+msgid "Row #{0}: {1} is already included in this Dunning."
+msgstr "السطر #{0}: {1} متضمّن بالفعل في المطالبة دي."
+
+msgid "Row #{0}: {1} must match the Payment Schedule."
+msgstr "السطر #{0}: {1} لازم يطابق جدول الدفع."
+
+msgid "Row #{0}: {1} {2} belongs to Company {3}, not {4}"
+msgstr "السطر #{0}: {1} {2} تابع للشركة {3}، مش {4}"
+
+msgid "Row #{0}: {1} {2} is already in another Payment Order"
+msgstr "السطر #{0}: {1} {2} موجود بالفعل في أمر دفع تاني"
+
+msgid "Row #{0}: {1} {2} is already paid"
+msgstr "السطر #{0}: {1} {2} مدفوع بالفعل"
+
+msgid "Row #{0}: {1} {2} is not allocated against {3} {4}"
+msgstr "السطر #{0}: {1} {2} مش مخصص على {3} {4}"
+
+msgid "Row #{0}: {1} {2} must be submitted"
+msgstr "السطر #{0}: {1} {2} لازم يترحّل"
+
+msgid "Row {0} in {1} and row {2} in {3} apply to the same quantity and amount. Change the ranges, set a different {4}, or enable {5} on both rows."
+msgstr "السطر {0} في {1} والسطر {2} في {3} بيتطبقوا على نفس الكمية والمبلغ. غيّر النطاقات، أو حدد {4} مختلف، أو فعّل {5} على السطرين."
+
+msgid "Row {0} of Additional Costs: enter an Expense Account."
+msgstr "السطر {0} من التكاليف الإضافية: ادخل حساب مصروف."
+
+msgid "Row {0}: A target already exists for this fiscal year and item group."
+msgstr "السطر {0}: فيه هدف موجود بالفعل للسنة المالية ومجموعة الأصناف دي."
+
+msgid "Row {0}: Account {1} cannot be used for landed cost charges"
+msgstr "السطر {0}: الحساب {1} مينفعش يتستخدم لتكاليف الشحن الواصل"
+
+msgid "Row {0}: Account {1} is disabled"
+msgstr "السطر {0}: الحساب {1} متوقف"
+
+msgid "Row {0}: Account {1} is disabled."
+msgstr "السطر {0}: الحساب {1} متوقف."
+
+msgid "Row {0}: Account {1} must be a ledger account of type Bank, Cash or Receivable."
+msgstr "السطر {0}: الحساب {1} لازم يكون حساب أستاذ من نوع بنك أو نقدية أو مدينون."
+
+msgid "Row {0}: Applicable Charges for Item {1} cannot be negative"
+msgstr "السطر {0}: الرسوم المطبقة على الصنف {1} مينفعش تكون بالسالب"
+
+msgid "Row {0}: Applicable Charges for Item {1} cannot be positive"
+msgstr "السطر {0}: الرسوم المطبقة على الصنف {1} مينفعش تكون بالموجب"
+
+msgid "Row {0}: Employee {1} is already working at this time on another Job Card"
+msgstr "السطر {0}: الموظف {1} شغال بالفعل في الوقت ده على بطاقة عمل تانية"
+
+msgid "Row {0}: Employee {1} is already working from {2} to {3} on Job Card {4}"
+msgstr "السطر {0}: الموظف {1} شغال بالفعل من {2} لـ {3} على بطاقة العمل {4}"
+
+msgid "Row {0}: Finished Good {1} has no Service Item row."
+msgstr "السطر {0}: المنتج التام {1} ملهوش سطر صنف خدمة."
+
+msgid "Row {0}: Please enter Account Name"
+msgstr "السطر {0}: ادخل اسم الحساب"
+
+msgid "Row {0}: Recipient {1} must be an enabled System User."
+msgstr "السطر {0}: المستلم {1} لازم يكون مستخدم نظام مفعّل."
+
+msgid "Row {0}: Serial/Batch has been reset to values linked with Work Order {1}"
+msgstr "السطر {0}: المسلسل/الدفعة اتعادوا لقيم مرتبطة بأمر العمل {1}"
+
+msgid "Row {0}: Subcontracted Item {1} is not a finished good of {2} {3}"
+msgstr "السطر {0}: الصنف المتصنّع لدى الغير {1} مش منتج تام في {2} {3}"
+
+msgid "Row {0}: Target Qty and Target Amount cannot be negative"
+msgstr "السطر {0}: الكمية المستهدفة والمبلغ المستهدف مينفعش يكونوا بالسالب"
+
+msgid "Row {0}: Timesheet {1} belongs to Customer {2}"
+msgstr "السطر {0}: كشف ساعات العمل {1} تابع للعميل {2}"
+
+msgid "Row {0}: Total packed qty cannot be greater than {1} for the Item {2}."
+msgstr "السطر {0}: إجمالي الكمية المعبأة مينفعش يزيد عن {1} للصنف {2}."
+
+msgid "Row {0}: Voucher is not eligible for clearance with the selected filters."
+msgstr "السطر {0}: المستند مش مؤهل للتخليص بالفلاتر المختارة."
+
+msgid "Row {0}: {1} cannot be {2} when {3} is {4}"
+msgstr "السطر {0}: {1} مينفعش يكون {2} لما {3} يكون {4}"
+
+msgid "Row {0}: {1} is a {2} account and cannot be used as {3} Account. Please select a different account."
+msgstr "السطر {0}: {1} حساب {2} ومينفعش يتستخدم كحساب {3}. اختار حساب تاني."
+
+msgid "Row {0}: {1} is not a valid Party Type"
+msgstr "السطر {0}: {1} مش نوع طرف صحيح"
+
+msgid "Rows {0}: the items already have stock transactions in these warehouses, use the purpose Stock Reconciliation instead of Opening Stock"
+msgstr "الأسطر {0}: الأصناف عندها حركات مخزون بالفعل في المخازن دي، استخدم غرض جرد المخزون بدل المخزون الافتتاحي"
+
+msgid "S&H Education Cess"
+msgstr "ضريبة التعليم على الشحن والمناولة"
+
+msgid "SMS Settings.allowed_roles not found. Update the Frappe Framework app to a "
+msgstr "SMS Settings.allowed_roles مش موجود. حدّث تطبيق Frappe Framework لـ"
+
+msgid "Sales Order status cannot be set to {0}"
+msgstr "حالة أمر البيع مينفعش تتحدد لـ {0}"
+
+msgid "Sales Order {0} has reserved stock. Unreserve it before closing."
+msgstr "أمر البيع {0} عنده مخزون محجوز. فكّ الحجز قبل ما تقفله."
+
+msgid "Sales Person {0} cannot be disabled because {1} {2} is unfinished."
+msgstr "مندوب البيع {0} مينفعش يتوقف لأن {1} {2} لسه ما خلصش."
+
+msgid "Sales Person {0} is repeated in the sales team."
+msgstr "مندوب البيع {0} متكرر في فريق البيع."
+
+msgid "Save the Production Plan before creating Material Requests"
+msgstr "احفظ خطة الإنتاج قبل إنشاء طلبات المواد"
+
+msgid "Search values..."
+msgstr "ابحث في القيم..."
+
+msgid "Select a Finance Book, as Asset {0} has named finance books"
+msgstr "اختار دفتر مالي، لأن الأصل {0} عنده دفاتر مالية بالاسم"
+
+msgid "Select a valid Sales Order row for Item {0}."
+msgstr "اختار سطر أمر بيع صحيح للصنف {0}."
+
+msgid "Select the stock Account to compare with the stock value"
+msgstr "اختار حساب المخزون اللي تقارن بيه قيمة المخزون"
+
+msgid "Selected Qty Does Not Match Picked Qty"
+msgstr "الكمية المختارة مش مطابقة للكمية المنتقاة"
+
+msgid "Selected {0} does not contain the Item Code {1}"
+msgstr "الاختيار {0} مش فيه كود الصنف {1}"
+
+msgid "Serial No / Batch No are mandatory for Item {0}"
+msgstr "رقم المسلسل / رقم الدفعة إلزامي للصنف {0}"
+
+msgid "Serial No Exists In Future Transaction(s)"
+msgstr "رقم المسلسل موجود في حركات مستقبلية"
+
+msgid "Serial No and Batch No are not allowed for Item {0}"
+msgstr "رقم المسلسل ورقم الدفعة مش مسموحين للصنف {0}"
+
+msgid "Serial No {0} does not belong to Batch No {1}"
+msgstr "رقم المسلسل {0} مش تابع لرقم الدفعة {1}"
+
+msgid "Serial No {0} is already present in the warehouse {1}."
+msgstr "رقم المسلسل {0} موجود بالفعل في المخزن {1}."
+
+msgid "Serial No {0} is in warehouse {1} but is reserved for {2} {3} via {4}. Please use an unreserved serial number or cancel the reservation."
+msgstr "رقم المسلسل {0} في المخزن {1} لكنه محجوز لـ {2} {3} من خلال {4}. استخدم رقم مسلسل غير محجوز أو الغي الحجز."
+
+msgid "Serial No {0} is not present in the warehouse {1}."
+msgstr "رقم المسلسل {0} مش موجود في المخزن {1}."
+
+msgid "Serial No {0} is still in stock in Warehouse {1} and was not delivered to a customer."
+msgstr "رقم المسلسل {0} لسه في مخزن {1} وماتسلّمش لعميل."
+
+msgid "Serial No {0} was delivered to Customer {1}, not to {2}."
+msgstr "رقم المسلسل {0} اتسلّم للعميل {1}، مش لـ {2}."
+
+msgid "Serial Nos {0} does not belong to Item {1}"
+msgstr "أرقام المسلسلات {0} مش تابعة للصنف {1}"
+
+msgid "Serial and Batch Bundle not set for item {0} in warehouse {1}"
+msgstr "المسلسل والدفعة مش متظبطين للصنف {0} في المخزن {1}"
+
+msgid "Serial and Batch Bundle {0} is not posted by {1} {2}. A bundle is submitted with the transaction it belongs to."
+msgstr "المسلسل والدفعة {0} مش مرحّلين من {1} {2}. الحزمة بتترحّل مع الحركة اللي هي تابعة لها."
+
+msgid "Service Tax"
+msgstr "ضريبة الخدمة"
+
+msgid "Set an Item Price for item {0} before removing or replacing its Rate pricing rule."
+msgstr "حدد سعر صنف للصنف {0} قبل ما تشيل أو تستبدل قاعدة تسعيره."
+
+msgid "Set {0} in Item {1} or disable {2} in {3}"
+msgstr "حدد {0} في الصنف {1} أو وقّف {2} في {3}"
+
+msgid "Share balances can only be changed through Share Transfer"
+msgstr "أرصدة الأسهم بتتغيّر بس من خلال نقل المشاركة"
+
+msgid "Shift Factor must be greater than zero."
+msgstr "معامل الوردية لازم يكون أكبر من صفر."
+
+msgid "Shipping Charges"
+msgstr "رسوم الشحن"
+
+msgid "Show Future and Draft Payments"
+msgstr "اعرض الدفعات المستقبلية والمسودة"
+
+msgid "Show Incorrect Entries"
+msgstr "اعرض القيود الغلط"
+
+msgid "Since the stock reconciliation exists for future dates, cancel it first. For Serial/Batch, if you want to make a backdated transaction, avoid using stock reconciliation. For more details about the transaction, please refer to the list below."
+msgstr "بما إن جرد المخزون موجود لتواريخ مستقبلية، الغيه الأول. للمسلسل/الدفعة، لو عايز تعمل حركة بتاريخ رجعي، بلاش تستخدم جرد المخزون. لتفاصيل أكتر عن الحركة، راجع القائمة تحت."
+
+msgid "Skip Unchanged Entries"
+msgstr "تخطَّ القيود اللي ما اتغيّرتش"
+
+msgid "Some description"
+msgstr "وصف ما"
+
+msgid "Split Quantity must be greater than zero"
+msgstr "كمية التقسيم لازم تكون أكبر من صفر"
+
+msgid "Standard Stock Entry Type {0} cannot be deleted"
+msgstr "نوع قيد المخزون القياسي {0} مينفعش يتمسح"
+
+msgid "Standard rated supplies with no VAT Emirate"
+msgstr "توريدات بالسعر القياسي من غير إمارة ضريبة قيمة مضافة"
+
+msgid "Status cannot be changed because an ordered Quotation exists."
+msgstr "الحالة مينفعش تتغيّر لأن فيه عرض أسعار متطلَّب."
+
+msgid "Status {0} is set from the Opportunity's Quotations"
+msgstr "الحالة {0} بتتحدد من عروض أسعار الفرصة"
+
+msgid "Stock Frozen"
+msgstr "المخزون مقفول"
+
+msgid "Stock Reposting Ongoing"
+msgstr "إعادة ترحيل المخزون شغالة"
+
+msgid "Stock Reserved"
+msgstr "المخزون محجوز"
+
+msgid "Stock cannot exist for Item {0} since it has variants"
+msgstr "المخزون مينفعش يتوجد للصنف {0} لأن عنده متغيرات"
+
+msgid "Stock transactions on or before {0} are frozen because {1} in {2} is set to this date. Change the date, or ask a user with the role set in {3} to post this transaction."
+msgstr "حركات المخزون في {0} أو قبله مقفولة لأن {1} في {2} متحدد بالتاريخ ده. غيّر التاريخ، أو اطلب من مستخدم عنده الدور المحدد في {3} يرجّح الحركة دي."
+
+msgid "Stock transactions that are {0} or more days old are frozen because of {1} in {2}. Change the number of days, or ask a user with the role set in {3} to post this transaction."
+msgstr "حركات المخزون اللي عمرها {0} يوم أو أكتر مقفولة بسبب {1} في {2}. غيّر عدد الأيام، أو اطلب من مستخدم عنده الدور المحدد في {3} يرجّح الحركة دي."
+
+msgid "Stop reposting an item and warehouse at a later Stock Reconciliation, or when its balance is the same as the saved ledger. Reposts made by stock transactions set this."
+msgstr "بيوقف إعادة تقييم صنف ومخزن عند جرد مخزون لاحق، أو لما رصيده يبقى نفس الأستاذ المحفوظ. الحركات المخزنية بتظبط ده."
+
+msgid "Subcontracting Order Cost"
+msgstr "تكلفة أمر التصنيع لدى الغير"
+
+msgid "Submit your Quotation"
+msgstr "ارحّل عرض أسعارك"
+
+msgid "Superseded By"
+msgstr "مستبدَل بـ"
+
+msgid "Supplier > Supplier Type"
+msgstr "المورد > نوع المورد"
+
+msgid "Supplier Invoice {0} is already imported in Purchase Invoice {1}"
+msgstr "فاتورة المورد {0} مستوردة بالفعل في فاتورة الشراء {1}"
+
+msgid "Task {0} does not belong to Asset Maintenance {1}"
+msgstr "المهمة {0} مش تابعة لصيانة الأصل {1}"
+
+msgid "Template Type"
+msgstr "نوع القالب"
+
+msgid "Templates cannot be merged"
+msgstr "القوالب مينفعش تندمج"
+
+msgid "Terms and Conditions queries require dictionary filters"
+msgstr "استعلامات الشروط والأحكام بتحتاج فلاتر من نوع قاموس"
+
+msgid "Terms and Conditions {0} could not be rendered due to missing permissions."
+msgstr "الشروط والأحكام {0} مقدرناش نطبعها بسبب صلاحيات ناقصة."
+
+msgid "Terms and Conditions {0} could not be rendered: {1}"
+msgstr "الشروط والأحكام {0} مقدرناش نطبعها: {1}"
+
+msgid "Terms and Conditions {0} is disabled"
+msgstr "الشروط والأحكام {0} متوقفة"
+
+msgid "Terms and Conditions {0} is not applicable to {1}"
+msgstr "الشروط والأحكام {0} مش منطبقة على {1}"
+
+msgid "Test Shopping cart taxes with Tax Rule"
+msgstr "اختبر ضرائب سلة التسوق بقاعدة الضريبة"
+
+msgid "Thank you for your business!"
+msgstr "شكرًا لتعاملك معانا!"
+
+msgid "The Blank Template contains just the account type and root type required to build the Chart of Accounts. Please enter the account names and add more rows as per your requirement."
+msgstr "القالب الفاضي فيه نوع الحساب والنوع الجذري بس المطلوبين لبناء شجرة الحسابات. ادخل أسماء الحسابات وضيف سطور على حسب احتياجك."
+
+msgid "The Sample Template contains all the required accounts pre filled in the template. You can add more accounts or change existing accounts in the template as per your choice."
+msgstr "قالب العينة فيه كل الحسابات المطلوبة متعبّية في القالب. تقدر تضيف حسابات أكتر أو تغيّر الحسابات الموجودة في القالب على حسب اختيارك."
+
+msgid "The Serial and Batch Bundle {0} does not belong to Item {1} or Warehouse {2} or {3} no {4}"
+msgstr "المسلسل والدفعة {0} مش تابعين للصنف {1} أو المخزن {2} أو {3} رقم {4}"
+
+msgid "The Subcontracting Order additional cost row this cost is a share of"
+msgstr "سطر التكلفة الإضافية في أمر التصنيع لدى الغير اللي التكلفة دي حصة منه"
+
+msgid "The account-payee message in Print Format {0} could not be identified unambiguously. "
+msgstr "رسالة الحساب-المستفيد في قالب الطباعة {0} مقدرناش نحددها بشكل واضح."
+
+msgid "The batch {0} is reserved for {1} in the warehouse {2} and the remaining quantity is not enough to cover the reservations. So, cannot proceed with the {3} {4}."
+msgstr "الدفعة {0} محجوزة لـ {1} في المخزن {2} والكمية الباقية مش كفاية لتغطية الحجوزات. فمينفعش نكمل {3} {4}."
+
+msgid "The cost of items consumed in Asset Capitalization {0} has changed, but its Target Asset {1} is already submitted. Cancel the Target Asset and this Asset Capitalization, then repost."
+msgstr "تكلفة الأصناف المستهلكة في رسملة الأصل {0} اتغيّرت، لكن الأصل الهدف {1} مرحّل بالفعل. الغي الأصل الهدف ورسملة الأصل دي، وبعدها رحّل تاني."
+
+msgid "The depreciation schedule this allocation replaced, restored when the allocation is cancelled"
+msgstr "جدول الإهلاك اللي التوزيع ده استبدله، بيرجع لما التوزيع يتلغى"
+
+msgid "The driver must be active to submit a Delivery Trip."
+msgstr "السواق لازم يكون مفعّل عشان ترحّل رحلة تسليم."
+
+msgid "The driver's licence must be valid on the departure date."
+msgstr "رخصة السواق لازم تكون سارية في تاريخ التحرك."
+
+msgid "The following cancelled repost entries exist for <b>{0}</b>:<br><br>{1}<br><br>"
+msgstr "قيود إعادة الترحيل الملغية دي موجودة لـ <b>{0}</b>:<br><br>{1}<br><br>"
+
+msgid "The licence expiry date cannot precede its issuing date."
+msgstr "تاريخ انتهاء الرخصة مينفعش يكون قبل تاريخ إصدارها."
+
+msgid "The parent account {0} does not exist in the uploaded template"
+msgstr "الحساب الأب {0} مش موجود في القالب المرفوع"
+
+msgid "The reference document {0} can not be an Inventory Dimension."
+msgstr "المستند المرجعي {0} مينفعش يكون بعد مخزون."
+
+msgid "The reference document {0} can not be child table."
+msgstr "المستند المرجعي {0} مينفعش يكون جدول فرعي."
+
+msgid "The reposting data file {0} is corrupted. Resuming this repost without it would silently skip the affected transactions during GL reposting. Restart the repost to regenerate it."
+msgstr "ملف بيانات إعادة الترحيل {0} تالف. لو كملنا من غيره هنعدي على الحركات المتأثرة في إعادة ترحيل الأستاذ من غير ما ناخد بالنا. ابدأ إعادة الترحيل تاني عشان يتولّد من جديد."
+
+msgid "The reposting data file {0} is missing. Resuming this repost without it would silently skip the affected transactions during GL reposting. Restart the repost to regenerate it."
+msgstr "ملف بيانات إعادة الترحيل {0} مش موجود. لو كملنا من غيره هنعدي على الحركات المتأثرة في إعادة ترحيل الأستاذ من غير ما ناخد بالنا. ابدأ إعادة الترحيل تاني عشان يتولّد من جديد."
+
+msgid "The running number {0} must be separated from the text next to it by a dot (.). Write it as {1}."
+msgstr "رقم التشغيل {0} لازم يتفصل عن النص اللي جنبه بنقطة (.). اكتبه كده {1}."
+
+msgid "The total Work Order quantity {0} in Material Request {1} cannot be greater than allowed requested quantity {2} for Item {3}"
+msgstr "إجمالي كمية أمر العمل {0} في طلب المواد {1} مينفعش يزيد عن الكمية المطلوبة المسموحة {2} للصنف {3}"
+
+msgid "The type of transaction of Serial and Batch Bundle {0} is {1} but as per the Actual Qty {2} for the item {3} in the {4} {5} the type of transaction should be {6}"
+msgstr "نوع حركة المسلسل والدفعة {0} هو {1} لكن حسب الكمية الفعلية {2} للصنف {3} في {4} {5} نوع الحركة المفروض يكون {6}"
+
+msgid "The user can not change value of the field {0} because stock transactions exists against the dimension {1}."
+msgstr "المستخدم مينفعش يغيّر قيمة الحقل {0} لأن فيه حركات مخزون على البعد {1}."
+
+msgid "The value {0} cannot be removed as it is assigned to an existing Item {1}."
+msgstr "القيمة {0} مينفعش تتشال لأنها معيّنة لصنف موجود {1}."
+
+msgid "The {0} # {1} does not exist"
+msgstr "{0} رقم {1} مش موجود"
+
+msgid "The {0} # {1} should be submitted first."
+msgstr "{0} رقم {1} لازم يترحّل الأول."
+
+msgid "Then Pricing Rules are filtered out based on Customer, Customer Group, Territory, Supplier, Supplier Type, Campaign, Sales Partner etc."
+msgstr "بعد كده قواعد التسعير بتتفلتر على أساس العميل، مجموعة العميل، الإقليم، المورد، نوع المورد، الحملة، شريك البيع وغيرهم."
+
+msgid "There are no letters or numbers before the running number, so every {0} would look like {1} for every item. Add a prefix before it, for example {2}."
+msgstr "مفيش حروف أو أرقام قبل رقم التشغيل، فهيكون شكل كل {0} زي {1} لكل صنف. ضيف بادئة قبله، مثلًا {2}."
+
+msgid "There are no overdue payments to include in this Dunning."
+msgstr "مفيش دفعات متأخرة تتضمّن في المطالبة دي."
+
+msgid "This Gift Card cannot be used by this customer"
+msgstr "كارت الهدية ده مينفعش يستخدمه العميل ده"
+
+msgid "This schedule was restored when Asset Shift Allocation {0} was cancelled."
+msgstr "الجدول ده رجع لما توزيع وردية الأصل {0} اتلغى."
+
+msgid "Time logs cannot be changed when a Timesheet is cancelled."
+msgstr "سجلات الوقت مينفعش تتغيّر وكشف ساعات العمل ملغي."
+
+msgid "To not apply Pricing Rule in a particular transaction, all applicable Pricing Rules should be disabled."
+msgstr "عشان قاعدة التسعير ماتتطبقش في حركة معينة، لازم كل قواعد التسعير المنطبقة تكون متوقفة."
+
+msgid "Total Depreciation Amount {0} must be equal to the depreciable value {1}"
+msgstr "إجمالي مبلغ الإهلاك {0} لازم يساوي القيمة القابلة للإهلاك {1}"
+
+msgid "Total qty {0} of Serial and Batch Bundle {1} is not equal to Actual Qty {2} in the {3} {4}"
+msgstr "إجمالي كمية المسلسل والدفعة {1} = {0} مش مساوي للكمية الفعلية {2} في {3} {4}"
+
+msgid "Total quantity {0} in the Serial and Batch Bundle {1} does not match with the quantity {2} for the Item {3} in the {4} # {5}"
+msgstr "إجمالي الكمية {0} في المسلسل والدفعة {1} مش مطابق للكمية {2} للصنف {3} في {4} رقم {5}"
+
+msgid "Transaction not allowed against closed Work Order {0}"
+msgstr "حركة غير مسموحة على أمر عمل مقفول {0}"
+
+msgid "UOM {0} cannot be removed from the Item as Item Price {1} uses it."
+msgstr "وحدة القياس {0} مينفعش تتشال من الصنف لأن سعر الصنف {1} بيستخدمها."
+
+msgid "UOM {0} has no conversion factor in Item {1}."
+msgstr "وحدة القياس {0} ملهاش معامل تحويل في الصنف {1}."
+
+msgid "Unable to read file {0}"
+msgstr "مقدرتش أقرأ الملف {0}"
+
+msgid "Unable to repost incorrect Stock Ledger Entry {0}"
+msgstr "مقدرتش أعيد ترحيل حركة سجل المخزن الغلط {0}"
+
+msgid "Unit of Measure {0} is disabled."
+msgstr "وحدة القياس {0} متوقفة."
+
+msgid "Unposted Depreciation"
+msgstr "إهلاك غير مرحّل"
+
+msgid "Unsubscribe from this campaign"
+msgstr "إلغاء الاشتراك من الحملة دي"
+
+msgid "User {0} is disabled. Only a user who can edit Users can enable it."
+msgstr "المستخدم {0} متوقف. بس مستخدم عنده صلاحية تعديل المستخدمين يقدر يفعّله."
+
+msgid "User {0} is not in Applicable for Users of POS Profile {1}"
+msgstr "المستخدم {0} مش ضمن المطبق عليهم في ملف نقطة البيع {1}"
+
+msgid "VAT"
+msgstr "ضريبة القيمة المضافة"
+
+msgid "Value Adjustment Amount"
+msgstr "مبلغ تعديل القيمة"
+
+msgid "Value must be greater than zero."
+msgstr "القيمة لازم تكون أكبر من صفر."
+
+msgid "Value of goods must be greater than 0"
+msgstr "قيمة البضاعة لازم تكون أكبر من 0"
+
+msgid "Value {0} for Attribute {1} must be a number for Item {2}"
+msgstr "قيمة {0} للخاصية {1} لازم تكون رقم للصنف {2}"
+
+msgid "Visual Plant Floor"
+msgstr "مخطط أرضية المصنع"
+
+msgid "Voucher Already Reconciled"
+msgstr "المستند متطابق بالفعل"
+
+msgid "Warehouse Mismatch"
+msgstr "عدم تطابق المخزن"
+
+msgid "Warehouse Type {0} is required by the system and cannot be deleted"
+msgstr "نوع المخزن {0} مطلوب من النظام ومينفعش يتمسح"
+
+msgid "Warehouse {0} can not be converted to group as it is an Item's default warehouse"
+msgstr "المخزن {0} مينفعش يتحوّل لمجموعة لأنه المخزن الافتراضي لصنف"
+
+msgid "Warehouse {0} can not be converted to group as quantity exists for Item {1}"
+msgstr "المخزن {0} مينفعش يتحوّل لمجموعة لأن فيه كمية للصنف {1}"
+
+msgid "Warehouse {0} cannot be disabled as stock exists for Item {1}"
+msgstr "المخزن {0} مينفعش يتوقف لأن فيه مخزون للصنف {1}"
+
+msgid "Warehouse {0} is a group warehouse"
+msgstr "المخزن {0} مخزن مجموعة"
+
+msgid "Warehouse {0} is a group warehouse. Select a warehouse that is not a group."
+msgstr "المخزن {0} مخزن مجموعة. اختار مخزن مش مجموعة."
+
+msgid "Warehouse {0} must be an enabled warehouse that is not a group."
+msgstr "المخزن {0} لازم يكون مخزن مفعّل ومش مجموعة."
+
+msgid "Warehouse {0} of item {1} is a group warehouse. Select a warehouse that is not a group."
+msgstr "المخزن {0} للصنف {1} مخزن مجموعة. اختار مخزن مش مجموعة."
+
+msgid "Warranty Claims {0} do not belong to Customer {1} and Company {2}"
+msgstr "مطالبات الضمان {0} مش تابعة للعميل {1} والشركة {2}"
+
+msgid "Work Order status cannot be set to {0}"
+msgstr "حالة أمر العمل مينفعش تتحدد لـ {0}"
+
+msgid "Work Order {0} must be submitted"
+msgstr "أمر العمل {0} لازم يترحّل"
+
+msgid "Workstation Type {0} has no Workstation"
+msgstr "نوع محطة العمل {0} ملهوش محطة عمل"
+
+msgid "Write Off Amount cannot be greater than {0}"
+msgstr "مبلغ الشطب مينفعش يزيد عن {0}"
+
+msgid "You are not permitted to access this file."
+msgstr "مش مسموح لك توصل للملف ده."
+
+msgid "You are not permitted to link an address to a Company"
+msgstr "مش مسموح لك تربط عنوان بشركة"
+
+msgid "You are not permitted to link or update User {0}"
+msgstr "مش مسموح لك تربط أو تحدّث المستخدم {0}"
+
+msgid "You are not permitted to view {0}"
+msgstr "مش مسموح لك تشوف {0}"
+
+msgid "You cannot cancel this transaction because the {0} below are used in later transactions. Cancel those transactions first."
+msgstr "مينفعش تلغي الحركة دي لأن {0} اللي تحت مستخدمة في حركات بعدها. الغي الحركات دي الأول."
+
+msgid "You cannot post this backdated transaction because the {0} below are used in later transactions. Cancel those transactions first, or post this transaction after them."
+msgstr "مينفعش ترحّل الحركة بتاريخ رجعي دي لأن {0} اللي تحت مستخدمة في حركات بعدها. الغي الحركات دي الأول، أو رحّل الحركة دي بعدها."
+
+msgid "You cannot repost item valuation on or before {0} because {1} in {2} is set to this date. Change the date, or ask a user with the role set in {3} to repost."
+msgstr "مينفعش تعيد تقييم الأصناف في {0} أو قبله لأن {1} في {2} متحدد بالتاريخ ده. غيّر التاريخ، أو اطلب من مستخدم عنده الدور المحدد في {3} يعيد الترحيل."
+
+msgid "You do not have permission to select Mode of Payment {0}"
+msgstr "مش عندك صلاحية تختار طريقة الدفع {0}"
+
+msgid "You need read permission on {0} and {1} to get advances."
+msgstr "محتاج صلاحية قراءة على {0} و{1} عشان تجيب الدفعات المقدمة."
+
+msgid "and {0} more"
+msgstr "و{0} كمان"
+
+msgid "{0} Account Not Allowed"
+msgstr "حساب {0} غير مسموح"
+
+msgid "{0} As the full stock is reserved for other sales orders, you're not allowed to consume the stock."
+msgstr "{0} بما إن كل المخزون محجوز لأوامر بيع تانية، مينفعش تستهلك المخزون."
+
+msgid "{0} As {1} units are reserved for other sales orders, you are allowed to consume only {2} units."
+msgstr "{0} بما إن {1} وحدة محجوزة لأوامر بيع تانية، مسموح لك تستهلك {2} وحدة بس."
+
+msgid "{0} account {1} does not belong to company {2}"
+msgstr "{0} الحساب {1} مش تابع للشركة {2}"
+
+msgid "{0} and {1} are required"
+msgstr "{0} و{1} مطلوبين"
+
+msgid "{0} are mandatory in POS Settings"
+msgstr "{0} إلزامي في إعدادات نقطة البيع"
+
+msgid "{0} cannot be changed for Serial No."
+msgstr "{0} مينفعش يتغيّر لرقم المسلسل."
+
+msgid "{0} cannot be used in Dunning Letter Text"
+msgstr "{0} مينفعش يتستخدم في نص خطاب المطالبة"
+
+msgid "{0} cannot be used in Terms and Conditions"
+msgstr "{0} مينفعش يتستخدم في الشروط والأحكام"
+
+msgid "{0} draft Delivery Note documents already exist for this Pick List: {1}. Do you still want to create a new one?"
+msgstr "فيه {0} إشعار تسليم مسودة لقائمة الانتقاء دي: {1}. تحب تعمل واحد جديد؟"
+
+msgid "{0} has submitted assets linked to it. You need to cancel the assets to create purchase return."
+msgstr "{0} عنده أصول مرحّلة مربوطة بيه. لازم تلغي الأصول عشان تعمل مرتجع شراء."
+
+msgid "{0} is a mandatory Accounting Dimension. <br>"
+msgstr "{0} بعد محاسبي إلزامي. <br>"
+
+msgid "{0} is mandatory for a {1} Blanket Order"
+msgstr "{0} إلزامي لأمر بطانية {1}"
+
+msgid "{0} is mandatory in POS Settings"
+msgstr "{0} إلزامي في إعدادات نقطة البيع"
+
+msgid "{0} is missing an opening {{ or a closing }}."
+msgstr "{0} ناقصه {{ فتح أو }} قفل."
+
+msgid "{0} is not a field of {1}, so it would be left blank."
+msgstr "{0} مش حقل في {1}، فهيفضل فاضي."
+
+msgid "{0} is not a valid Party Type"
+msgstr "{0} مش نوع طرف صحيح"
+
+msgid "{0} is required for the {1} party"
+msgstr "{0} مطلوب للطرف {1}"
+
+msgid "{0} must be a non-group Cost Center of {1}"
+msgstr "{0} لازم يكون مركز تكلفة فرعي (مش مجموعة) في {1}"
+
+msgid "{0} must be a non-negative integer"
+msgstr "{0} لازم يكون رقم صحيح غير سالب"
+
+msgid "{0} must be greater than 0"
+msgstr "{0} لازم يكون أكبر من 0"
+
+msgid "{0} must be greater than zero"
+msgstr "{0} لازم يكون أكبر من صفر"
+
+msgid "{0} must be on its own between dots, otherwise it is left blank. Write it as {1}."
+msgstr "{0} لازم يكون لوحده بين النقطتين، وإلا هيفضل فاضي. اكتبه كده {1}."
+
+msgid "{0} must be {1}, the same as in {2}"
+msgstr "{0} لازم يكون {1}، زي ما هو في {2}"
+
+msgid "{0} of raw material {1} was not consumed by {2} or was already returned. Use Reset Raw Materials Table to pick the raw materials again."
+msgstr "{0} من المادة الخام {1} ماستهلكتهاش {2} أو اترجعت بالفعل. استخدم «إعادة تعيين جدول المواد الخام» تختار المواد الخام تاني."
+
+msgid "{0} {1} does not belong to Company {2}"
+msgstr "{0} {1} مش تابع للشركة {2}"
+
+msgid "{0} {1} does not belong to {2} {3}"
+msgstr "{0} {1} مش تابع لـ {2} {3}"
+
+msgid "{0} {1} has no conversion factor in this Item. Add it to the UOMs table, or disable {2} in Stock Settings."
+msgstr "{0} {1} ملهاش معامل تحويل في الصنف ده. ضيفها في جدول وحدات القياس، أو وقّف {2} في إعدادات المخزون."
+
+msgid "{0} {1} has unsubscribed from emails"
+msgstr "{0} {1} ألغى الاشتراك من الإيميلات"
+
+msgid "{0} {1} is already in Payment Order {2}"
+msgstr "{0} {1} موجود بالفعل في أمر الدفع {2}"
+
+msgid "{0} {1} is not linked to Customer {2}"
+msgstr "{0} {1} مش مربوط بالعميل {2}"
+
+msgid "{0} {1} is not linked to {2} {3}"
+msgstr "{0} {1} مش مربوط بـ {2} {3}"
+
+msgid "{0} {1} is not the {0} of {2} {3}"
+msgstr "{0} {1} مش {0} بتاع {2} {3}"
+
+msgid "{0}: Clearance date cannot be before cheque date."
+msgstr "{0}: تاريخ التخليص مينفعش يكون قبل تاريخ الشيك."
+
+msgid "{0}: Clearance date cannot be before posting date."
+msgstr "{0}: تاريخ التخليص مينفعش يكون قبل تاريخ الترحيل."
+
+msgid "{0}: Only submitted vouchers can be cleared."
+msgstr "{0}: المستندات المرحّلة بس هي اللي ممكن تتخلص."
+
+msgid "{0}: Unreconcile the voucher from its Bank Transaction before changing the clearance date."
+msgstr "{0}: فكّ مطابقة المستند من حركة البنك بتاعته قبل ما تغيّر تاريخ التخليص."
+
+msgid "{0}: remove invalid value(s) {1}"
+msgstr "{0}: شيل القيم غير الصحيحة {1}"
+
+msgid "{0}: select the typed value {1} from the list or clear it"
+msgstr "{0}: اختار القيمة المكتوبة {1} من القائمة أو امسحها"
+
+msgid "{0}: {1} has an invalid {2}"
+msgstr "{0}: {1} فيه {2} غير صحيح"
+
+# ---- دفعة frappe: نصوص الواجهة الناقصة ----
+
+msgid "A DocType's name should start with a letter and can only "
+msgstr "اسم الـDocType لازم يبدأ بحرف، ومسموح بحروف"
+
+msgid "A Field (or a docfield) defines a property of a DocType. You can define the column name, label, datatype and more for DocFields. For instance, a ToDo doctype has fields description, status and priority. These ultimately become columns in the database table tabToDo."
+msgstr "الحقل (أو docfield) بيحدد خاصية في الـDocType. تقدر تحدد اسم العمود والاسم المعروض ونوع البيانات وأكتر. مثلًا، DocType المهام عنده حقول الوصف والحالة والأولوية، ودي في الآخر بتتحول لأعمدة في جدول قاعدة البيانات tabToDo."
+
+msgid "A new public event {{ doc.subject }} on {{ doc.starts_on }} is created"
+msgstr "حدث عام جديد {{ doc.subject }} بتاريخ {{ doc.starts_on }} اتعمل"
+
+msgid "All Time"
+msgstr "كل الأوقات"
+
+msgid "Allow this user to log in only from these networks, in CIDR notation. Separate multiple networks with commas, e.g. 10.0.0.0/24, 203.0.113.7/32, 2001:db8::/32. A single address is saved as /32 (IPv4) or /128 (IPv6)."
+msgstr "اسمح للمستخدم ده يسجّل دخول من الشبكات دي بس، بصيغة CIDR. افصل بين الشبكات بفاصلة، مثال: 10.0.0.0/24، 203.0.113.7/32، 2001:db8::/32. العنوان الواحد بيتحفظ كـ/32 (IPv4) أو /128 (IPv6)."
+
+msgid "Bulleted list"
+msgstr "قائمة نقطية"
+
+msgid "Check this to make the DocType as Custom"
+msgstr "علّم هنا عشان تخلي الـDocType مخصص"
+
+msgid "Clear Cache"
+msgstr "امسح الكاش"
+
+msgid "Couldn't copy. Select the text and copy it yourself."
+msgstr "مقدرتش أنسخ. حدد النص وانسخه بنفسك."
+
+msgid "Custom "
+msgstr "مخصص"
+
+msgid "Description changed"
+msgstr "الوصف اتغيّر"
+
+msgid "DocType files can only be written in developer mode."
+msgstr "ملفات الـDocType بتتكتب بس في وضع المطور."
+
+msgid "Either key, IP flag, or User flag is required."
+msgstr "مطلوب مفتاح أو علامة IP أو علامة مستخدم."
+
+msgid "Event Date"
+msgstr "تاريخ الحدث"
+
+msgid "Expressions cannot use {0} of a document"
+msgstr "التعبيرات مينفعش تستخدم {0} من مستند"
+
+msgid "Field "
+msgstr "الحقل"
+
+msgid "IP range {0} overlaps with {1}"
+msgstr "نطاق IP {0} متداخل مع {1}"
+
+msgid "Invalid IP Range"
+msgstr "نطاق IP غير صحيح"
+
+msgid "It is fetched from field {0}. Check that {0} is set and has a {1} that you are allowed to access."
+msgstr "بيتجاب من الحقل {0}. اتأكد إن {0} متحدد وعنده {1} مسموح لك توصله."
+
+msgid "Link for About Us Page is "
+msgstr "رابط صفحة «من نحن» هو"
+
+msgid "Manage Events"
+msgstr "إدارة الأحداث"
+
+msgid "New Email on {0}"
+msgstr "إيميل جديد بتاريخ {0}"
+
+msgid "New comment {{ doc.content }} created"
+msgstr "تعليق جديد {{ doc.content }} اتعمل"
+
+msgid "New comment {{ doc.content }} saved"
+msgstr "تعليق جديد {{ doc.content }} اتحفظ"
+
+msgid "New user {{ doc.name }} created"
+msgstr "مستخدم جديد {{ doc.name }} اتعمل"
+
+msgid "Numbered list"
+msgstr "قائمة مرقّمة"
+
+msgid "OAuth has been enabled but not authorised. Please use "
+msgstr "OAuth اتفعّل بس مش مصرّح بيه. استخدم"
+
+msgid "Overlapping IP Ranges"
+msgstr "نطاقات IP متداخلة"
+
+msgid "PDF printing via "
+msgstr "طباعة PDF عن طريق"
+
+msgid "Select From Date"
+msgstr "اختار من تاريخ"
+
+msgid "Select a Module to which this DocType would belong"
+msgstr "اختار الوحدة اللي الـDocType ده يتبعها"
+
+msgid "Set it to a {0} that you are allowed to access."
+msgstr "حدده على {0} مسموح لك توصله."
+
+msgid "Some Restrict IP entries could not be converted to CIDR notation"
+msgstr "فيه سجلات تقييد IP مقدرناش نحولها لصيغة CIDR"
+
+msgid "These entries no longer allow the IP addresses they used to, so these users may not be able to log in. Correct them in each user's Restrict IP field, for example 10.0.0.0/24 or 2001:db8::/32."
+msgstr "السجلات دي مبقتش بتسمح بعناوين الـIP اللي كانت مسموحة، فالمستخدمين دول ممكن ميعرفوش يسجّلوا دخول. صحّحها في حقل تقييد IP بتاع كل مستخدم، مثلًا 10.0.0.0/24 أو 2001:db8::/32."
+
+msgid "To configure Auto Repeat, enable "
+msgstr "عشان تظبط التكرار التلقائي، فعّل"
+
+msgid "You do not have permission to access field: {0}"
+msgstr "مش عندك صلاحية توصل للحقل: {0}"
+
+msgid "Your User Permissions require field {0} in row {1} of this {2} record."
+msgstr "صلاحيات المستخدم بتاعتك محتاجة الحقل {0} في السطر {1} من سجل {2} ده."
+
+msgid "Your User Permissions require field {0} in this {1} record."
+msgstr "صلاحيات المستخدم بتاعتك محتاجة الحقل {0} في سجل {1} ده."
+
+msgid "busy"
+msgstr "مشغول"
+
+msgid "idle"
+msgstr "فاضي"
+
+msgid "{0} is not a valid IP address or network in CIDR notation, such as {1} or {2}"
+msgstr "{0} مش عنوان IP صحيح أو شبكة بصيغة CIDR، زي {1} أو {2}"
+
+msgid "{0} sent an email on {1} {2}"
+msgstr "{0} بعت إيميل بتاريخ {1} {2}"
+
+# ---- دفعة eo_bridge: تسميات الحقول والشاشات ----
+
+msgid "API Base URL (testing)"
+msgstr "رابط الـAPI (اختبار)"
+
+msgid "Attempts"
+msgstr "المحاولات"
+
+msgid "Automatic Cancel / Refund"
+msgstr "إلغاء / استرجاع تلقائي"
+
+msgid "Create Missing Customers"
+msgstr "إنشاء العملاء الناقصين"
+
+msgid "Create Missing Items (not recommended)"
+msgstr "إنشاء الأصناف الناقصة (مش مستحسن)"
+
+msgid "Customer Phone"
+msgstr "تليفون العميل"
+
+msgid "Daily Sync Hour"
+msgstr "ساعة المزامنة اليومية"
+
+msgid "Delivery Lead Days"
+msgstr "أيام مهلة التسليم"
+
+msgid "ERPNext Defaults"
+msgstr "الإعدادات الافتراضية في ERPNext"
+
+msgid "ERPNext Documents"
+msgstr "مستندات ERPNext"
+
+msgid "EasyOrders"
+msgstr "إيزي أوردرز"
+
+msgid "EasyOrders API Key (read)"
+msgstr "مفتاح API لإيزي أوردرز (قراءة)"
+
+msgid "EasyOrders Code"
+msgstr "كود إيزي أوردرز"
+
+msgid "EasyOrders Order ID"
+msgstr "رقم طلب إيزي أوردرز"
+
+msgid "EasyOrders Payment Method"
+msgstr "طريقة دفع إيزي أوردرز"
+
+msgid "EasyOrders SKU"
+msgstr "SKU إيزي أوردرز"
+
+msgid "EasyOrders Shipping"
+msgstr "شحن إيزي أوردرز"
+
+msgid "EasyOrders Status"
+msgstr "حالة إيزي أوردرز"
+
+msgid "EasyOrders Store ID"
+msgstr "رقم متجر إيزي أوردرز"
+
+msgid "EasyOrders Total"
+msgstr "إجمالي إيزي أوردرز"
+
+msgid "Endpoint"
+msgstr "نقطة النهاية"
+
+msgid "Event Key"
+msgstr "مفتاح الحدث"
+
+msgid "Failed Attempts"
+msgstr "محاولات فاشلة"
+
+msgid "HTTP Status"
+msgstr "حالة HTTP"
+
+msgid "Last Attempt"
+msgstr "آخر محاولة"
+
+msgid "Last Attempt At"
+msgstr "آخر محاولة في"
+
+msgid "Last Error"
+msgstr "آخر خطأ"
+
+msgid "Last Event At"
+msgstr "آخر حدث في"
+
+msgid "Last Failure Reason"
+msgstr "سبب آخر فشل"
+
+msgid "Last Push"
+msgstr "آخر دفع"
+
+msgid "Last Pushed Qty"
+msgstr "آخر كمية مدفوعة"
+
+msgid "Last Status"
+msgstr "آخر حالة"
+
+msgid "Last Successful Sync"
+msgstr "آخر مزامنة ناجحة"
+
+msgid "Last Synced At"
+msgstr "آخر مزامنة في"
+
+msgid "Linked DocType"
+msgstr "نوع المستند المرتبط"
+
+msgid "Linked Document"
+msgstr "المستند المرتبط"
+
+msgid "Max Pushes per Run"
+msgstr "أقصى عدد دفعات في التشغيل"
+
+msgid "Max Retries"
+msgstr "أقصى عدد محاولات"
+
+msgid "Modes"
+msgstr "الأوضاع"
+
+msgid "Needs Review"
+msgstr "محتاج مراجعة"
+
+msgid "New Status"
+msgstr "الحالة الجديدة"
+
+msgid "Next Retry At"
+msgstr "إعادة المحاولة القادمة في"
+
+msgid "Old Status"
+msgstr "الحالة القديمة"
+
+msgid "Payload"
+msgstr "الحِمل (Payload)"
+
+msgid "Payload Hash"
+msgstr "بصمة الحِمل"
+
+msgid "Payload Retention (days)"
+msgstr "الاحتفاظ بالحِمل (أيام)"
+
+msgid "Payment Method Map"
+msgstr "خريطة طرق الدفع"
+
+msgid "Processed At"
+msgstr "اتعالج في"
+
+msgid "Product Taager Code"
+msgstr "كود منتج Taager"
+
+msgid "Push Stock Quantities to EasyOrders"
+msgstr "دفع كميات المخزون لإيزي أوردرز"
+
+msgid "Pushed At"
+msgstr "مدفوع في"
+
+msgid "Pushed Qty"
+msgstr "الكمية المدفوعة"
+
+msgid "Quarantine Reason"
+msgstr "سبب العزل"
+
+msgid "Raw Payload"
+msgstr "الحِمل الخام"
+
+msgid "Received At"
+msgstr "اتستلم في"
+
+msgid "Reconcile Open Orders Daily"
+msgstr "طابق الطلبات المفتوحة يوميًا"
+
+msgid "Review Reason"
+msgstr "سبب المراجعة"
+
+msgid "Sales Order Submit Mode"
+msgstr "وضع ترحيل أمر البيع"
+
+msgid "Secret Verified"
+msgstr "السر متأكد منه"
+
+msgid "Shipping Item"
+msgstr "صنف الشحن"
+
+msgid "Stock Sync (ERPNext to EasyOrders)"
+msgstr "مزامنة المخزون (من ERPNext لإيزي أوردرز)"
+
+msgid "Sync Interval (minutes)"
+msgstr "فترة المزامنة (دقايق)"
+
+msgid "Sync Mode"
+msgstr "وضع المزامنة"
+
+msgid "Sync Status"
+msgstr "حالة المزامنة"
+
+msgid "The EasyOrders API allows 40 requests per minute per key."
+msgstr "واجهة إيزي أوردرز بتسمح بـ40 طلب في الدقيقة لكل مفتاح."
+
+msgid "Variant Taager Code"
+msgstr "كود متغير Taager"
+
+msgid "Webhook Secret - New Orders"
+msgstr "سر الـwebhook - الطلبات الجديدة"
+
+msgid "Webhook Secret - Order Status"
+msgstr "سر الـwebhook - حالة الطلب"
+
+# ---- دفعة eta_compliance: تسميات شاشة الفاتورة الإلكترونية ----
+
+msgid "API Base URL"
+msgstr "رابط الـAPI الأساسي"
+
+msgid "Activity Code"
+msgstr "كود النشاط"
+
+msgid "Branch ID"
+msgstr "كود الفرع"
+
+msgid "Identity URL"
+msgstr "رابط خدمة الهوية"
+
+msgid "Internal ID"
+msgstr "المعرّف الداخلي"
+
+msgid "Invoice cancelled in ERPNext"
+msgstr "الفاتورة اتلغت في ERPNext"
+
+msgid "Long ID"
+msgstr "المعرّف الطويل"
+
+msgid "Submission UUID"
+msgstr "معرّف الإرسال (UUID)"
+

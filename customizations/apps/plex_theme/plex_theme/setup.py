@@ -700,6 +700,50 @@ def run(repo_dir=None):
     frappe.db.commit(); frappe.clear_cache(); print(out)
     return out
 
+def reapply_theme():
+    """يرجّع شكل الموقع + التكويد الهرمي من غير أي ملفات من الريبو.
+
+    بتتنادى بعد أي تفريت (factory reset) أو استرجاع، عشان الشكل يرجع تلقائي:
+        bench --site site1.local execute plex_theme.setup.reapply_theme
+    """
+    out = {}
+    for name, fn in (("workspaces", apply_workspaces), ("languages", languages),
+                     ("ui_strings", ui_strings), ("item_codes", install_item_codes)):
+        try:
+            out[name] = fn()
+        except Exception as e:
+            out[name] = "خطأ: " + str(e)
+    try:
+        frappe.db.commit()
+        frappe.clear_cache()
+    except Exception:
+        pass
+    return out
+
+
+def theme_health():
+    """أرقام مختصرة تقول إن الشكل اتطبق فعلًا (بتتنادى من سكربت التفريت)."""
+    out = {}
+    try:
+        out["arabic_translations"] = frappe.db.count("Translation", {"language": "ar"})
+    except Exception as e:
+        out["arabic_translations"] = "خطأ: " + str(e)
+    try:
+        out["arabic_workspaces"] = frappe.db.count("Translation", {"language": "ar", "source_text": ["in", list(WORKSPACE_NAMES)]})
+    except Exception as e:
+        out["arabic_workspaces"] = "خطأ: " + str(e)
+    try:
+        out["language"] = frappe.db.get_single_value("System Settings", "language")
+    except Exception as e:
+        out["language"] = "خطأ: " + str(e)
+    try:
+        out["item_code_fields"] = bool(frappe.db.exists("Custom Field", "Item Group-custom_item_group_code"))
+        out["item_code_script"] = bool(frappe.db.exists("Server Script", "Item Code Auto Hierarchical"))
+    except Exception as e:
+        out["item_code_fields"] = "خطأ: " + str(e)
+    return out
+
+
 def ui_strings():
     """ترجمات الواجهة اللي مش في ملفات .po — نفس القاموس اللي في v16."""
     import json as _json

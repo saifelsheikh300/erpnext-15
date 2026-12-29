@@ -237,6 +237,29 @@ def ensure_warehouse():
     return name
 
 
+def ensure_stock(items):
+    """رصيد افتتاحي — من غيره الفواتير بترفض بسبب مخزون سالب."""
+    wh = ensure_warehouse()
+    if not items:
+        return
+    if frappe.db.exists("Stock Entry", {"stock_entry_type": "Material Receipt", "company": COMPANY, "remarks": "DEMO-OPENING"}):
+        return
+    try:
+        doc = frappe.get_doc({
+            "doctype": "Stock Entry",
+            "stock_entry_type": "Material Receipt",
+            "company": COMPANY,
+            "remarks": "DEMO-OPENING",
+            "items": [{"item_code": it, "qty": 100, "t_warehouse": wh, "basic_rate": 100} for it in items],
+        })
+        doc.insert(ignore_permissions=True)
+        doc.submit()
+        frappe.db.commit()
+        log("رصيد افتتاحي اتعمل: %d صنف × 100" % len(items))
+    except Exception as e:
+        log("رصيد افتتاحي فشل: %s" % e)
+
+
 def ensure_invoices(company, items):
     if not items:
         log("مفيش أصناف — الفواتير هتتخطى")
@@ -364,6 +387,7 @@ def main(mode="create"):
     company = ensure_company()
     ensure_attributes()
     items = ensure_items(company)
+    ensure_stock(items)
     ensure_parties(company)
     ensure_invoices(company, items)
     print("DEMO_COUNTS " + json.dumps(counts(), ensure_ascii=False))
@@ -384,7 +408,7 @@ fi
 cp "$PY" "$TARGET"
 export DEMO_MODE="$MODE"
 export DEMO_AUTORUN=1
-echo "DEMO_SCRIPT=envpython-v10"
+echo "DEMO_SCRIPT=envpython-v11"
 # مجلدات اللوج بتاعة frappe لازم تكون موجودة قبل أي اتصال بالداتابيز:
 # bench logs في <parent>/logs، ولوج السايت في sites/<site>/logs — bench بيعملها، env/bin/python لأ.
 mkdir -p "$BENCH_DIR/logs" "$(dirname "$BENCH_DIR")/logs" "$BENCH_DIR/sites/$SITE/logs" "$BENCH_DIR/$SITE/logs" 2>/dev/null || true

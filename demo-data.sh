@@ -400,6 +400,8 @@ def main(mode="create"):
         return
     company = ensure_company()
     ensure_attributes()
+    ensure_party_types()
+    ensure_fiscal_year()
     items = ensure_items(company)
     ensure_stock(items)
     ensure_parties(company)
@@ -422,7 +424,7 @@ fi
 cp "$PY" "$TARGET"
 export DEMO_MODE="$MODE"
 export DEMO_AUTORUN=1
-echo "DEMO_SCRIPT=envpython-v13"
+echo "DEMO_SCRIPT=envpython-v14"
 # مجلدات اللوج بتاعة frappe لازم تكون موجودة قبل أي اتصال بالداتابيز:
 # bench logs في <parent>/logs، ولوج السايت في sites/<site>/logs — bench بيعملها، env/bin/python لأ.
 mkdir -p "$BENCH_DIR/logs" "$(dirname "$BENCH_DIR")/logs" "$BENCH_DIR/sites/$SITE/logs" "$BENCH_DIR/$SITE/logs" 2>/dev/null || true

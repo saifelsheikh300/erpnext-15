@@ -4,6 +4,10 @@ name: demo-tunnel-items
 # Administrator / admin — اللينك ووقت الانتهاء بيتطبعوا في ملخص التشغيل.
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/demo-tunnel-items.yml'
+      - 'customizations/apps/plex_theme/**'
     inputs:
       hold_hours:
         description: "عدد ساعات بقاء البيئة شغالة (1-5)"

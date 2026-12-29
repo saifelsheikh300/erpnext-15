@@ -700,6 +700,57 @@ def run(repo_dir=None):
     frappe.db.commit(); frappe.clear_cache(); print(out)
     return out
 
+def branding():
+    """اللوجو والفافيكون من ملفات التطبيق نفسه (public/) — مش صفوف بتتحفظ في الداتابيز.
+
+    لو التطبيق فيه public/images/logo.png بيتكتب في Website Settings أوتوماتيك،
+    فأي استرجاع داتابيز من جهاز تاني بيمسح الصفوف → الـafter_migrate بيرجّعها.
+    """
+    out = {"logo": None}
+    base = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public")
+    found = None
+    for rel in ("images/logo.png", "images/logo.svg", "logo.png", "logo.svg"):
+        if os.path.exists(os.path.join(base, rel)):
+            found = "/assets/plex_theme/" + rel
+            break
+    if not found:
+        out["note"] = "مفيش ملف لوجو في التطبيق (public/images/logo.png) — اللوجو لسه من الداتابيز"
+        return out
+    try:
+        ws = frappe.get_doc("Website Settings")
+        changed = False
+        for field in ("app_logo", "favicon"):
+            if ws.get(field) != found:
+                ws.set(field, found)
+                changed = True
+        if changed:
+            ws.flags.ignore_permissions = True
+            ws.save()
+        out["logo"] = found
+        out["changed"] = changed
+    except Exception as e:
+        out["error"] = str(e)
+    return out
+
+
+def after_migrate():
+    """هوك after_migrate: أي migrate أو استرجاع داتابيز بيرجّع الشكل والتكويد لوحدهم.
+
+    ده اللي بيخلي التركيب النظيف يطلع بالشكل من أول لحظة، والاسترجاع مايقلبش الشكل.
+    """
+    out = {}
+    try:
+        out["theme"] = reapply_theme()
+    except Exception as e:
+        out["theme"] = "خطأ: " + str(e)
+    try:
+        out["branding"] = branding()
+    except Exception as e:
+        out["branding"] = "خطأ: " + str(e)
+    print(out)
+    return out
+
+
 def reapply_theme():
     """يرجّع شكل الموقع + التكويد الهرمي من غير أي ملفات من الريبو.
 

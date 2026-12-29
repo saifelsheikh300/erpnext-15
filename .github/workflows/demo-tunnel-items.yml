@@ -269,6 +269,36 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           cd "$BENCH"
           bench set-config -g default_site "$SITE" >/dev/null 2>&1
+          # ===== workers: من غيرهم أي استيراد بيفضل Pending في RQ =====
+          bench --site "$SITE" enable-scheduler >/dev/null 2>&1 || true
+          for Q in short default long; do
+            nohup bench --site "$SITE" worker --queue "$Q" > "/tmp/worker-$Q.log" 2>&1 &
+          done
+          sleep 10
+          echo "WORKER_PROCS=$(pgrep -fc 'bench.*worker' || echo 0)"
+          redis-cli -p 11000 ping >/dev/null 2>&1 || true
+          BEFORE=$(redis-cli -p 11000 dbsize 2>/dev/null)
+          bench --site "$SITE" execute frappe.enqueue --args '["frappe.utils.now"]' --kwargs '{"queue":"short"}' > /tmp/enq.log 2>&1 || true
+          sleep 5
+          AFTER=$(redis-cli -p 11000 dbsize 2>/dev/null)
+          FINISHED=0
+          for i in $(seq 1 30); do
+            FINISHED=$(redis-cli -p 11000 --scan --pattern 'rq:job:*' 2>/dev/null | head -40 | while read -r k; do redis-cli -p 11000 hget "$k" status 2>/dev/null; done | grep -c finished)
+            [ "${FINISHED:-0}" -ge 1 ] 2>/dev/null && break
+            sleep 2
+          done
+          QLEN=$(redis-cli -p 11000 llen rq:queue:short 2>/dev/null)
+          echo "REDIS_KEYS_BEFORE=${BEFORE:-?} AFTER=${AFTER:-?} FINISHED_JOBS=${FINISHED:-0} QUEUE_SHORT=${QLEN:-?}"
+          if [ "${FINISHED:-0}" -ge 1 ] 2>/dev/null; then
+            echo "WORKER_OK"
+          else
+            echo "WORKER_FAIL"
+            echo "--- worker-short.log ---"
+            tail -20 /tmp/worker-short.log 2>/dev/null
+            echo "--- enq.log ---"
+            tail -10 /tmp/enq.log 2>/dev/null
+            exit 1
+          fi
           nohup bench serve --port 8000 > /tmp/serve.log 2>&1 &
           for i in $(seq 1 60); do
             curl -fsS -o /dev/null -H "Host: $SITE" http://127.0.0.1:8000/api/method/ping && break

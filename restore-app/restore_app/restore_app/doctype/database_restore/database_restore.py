@@ -1091,10 +1091,16 @@ def run_restore(docname):
         _write_marker(site_config_path, original_conf)
         _set_flag(site_config_path)
 
+        # لازم نكتب الاسم المؤقت في site_config قبل bench restore:
+        # _new_site جوه frappe بيعمل frappe.init (بيقرا الملف) وبعدها setup_database(force)
+        # بيعمل DROP على frappe.conf.db_name — فلو الملف لسه على القاعدة الأصلية، الأصلية بتتمسح.
+        # (ده بالظبط اللي مسح قاعدة سيف الصبح). فبنكتب المؤقت الأول، وبأي فشل بنرجّع الأصلي فورًا.
+        _write_site_config(site_config_path, original_conf, temp_db)
+        frappe.conf.db_name = temp_db
+
         log.append("\n== الاسترجاع ==")
         flush()
-        # site_config ما بيتلمسش هنا خالص — بنقول لـbench يشتغل على قاعدة تانية باسم --db-name
-        args = ["--site", site, "restore", db_file, "--force", "--db-name", temp_db]
+        args = ["--site", site, "restore", db_file, "--force"]
         if pub_file:
             args += ["--with-public-files", pub_file]
         if priv_file:
@@ -1142,7 +1148,8 @@ def run_restore(docname):
             _hard_reinit(site, sites_path)
             raise RuntimeError("التحقق فشل — القاعدة المسترجعة ناقصة، مش بنبدّل.")
 
-        # التبديل النهائي: كتابة ذرّية لـsite_config مع باسورد القاعدة الجديدة
+        # التبديل النهائي: بنثبّت الاسم المؤقت + باسورد القاعدة الجديدة اللي bench كتبها،
+        # كتابة ذرّية، وبعدها نعيد قراءة الإعدادات
         switch_conf = dict(mid_conf or {})
         if not switch_conf.get("db_password"):
             switch_conf = dict(original_conf)

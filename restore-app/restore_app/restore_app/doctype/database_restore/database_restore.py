@@ -702,14 +702,35 @@ def _read_site_config(path):
 
 
 def _write_site_config(path, conf, db_name):
-    """بيكتب site_config.json كتابة آمنة (ملف مؤقت ثم replace) من غير ما يلمس
-    أي مفتاح تاني زي db_password وencryption_key."""
+    """بيكتب site_config.json كتابة ذرّية (ملف مؤقت + fsync + rename) من غير ما
+    يلمس أي مفتاح تاني زي db_password وencryption_key."""
     new_conf = dict(conf or {})
     new_conf["db_name"] = db_name
     tmp = path + ".tmp"
     with open(tmp, "w") as f:
         json.dump(new_conf, f, indent=1, sort_keys=True)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, path)
+    try:
+        dir_fd = os.open(os.path.dirname(path) or ".", os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    except Exception:
+        pass
+
+
+def _write_marker(site_config_path, conf):
+    """علامة الرجوع: الإعدادات الأصلية كاملة، بتتكتب ذرّيًا قبل أي لمس."""
+    marker = site_config_path + ".pre-restore"
+    tmp = marker + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(conf or {}, f, indent=1, sort_keys=True)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, marker)
 
 
 def _recover_interrupted_restore(site_config_path):
@@ -743,23 +764,32 @@ def _temp_db_name(site):
     return "%s_rst_%s" % (base, digest)
 
 
-def _verify_restored_db(db_name=None):
-    """يتأكد إن القاعدة اللي اترجعت فيها الجداول والبيانات الأساسية قبل التبديل."""
+def _verify_restored_db(db_name=None, root_pw=None):
+    """يتأكد إن القاعدة المسترجعة فيها الجداول والبيانات — باتصال root مباشر،
+    مش من اتصال frappe (عشان ما نعتمدش على حالة العملية الحالية)."""
+    if not db_name:
+        return False, "مفيش اسم قاعدة للتحقق."
     try:
-        current = frappe.db.sql("select database()")[0][0]
-        if db_name and current != db_name:
-            return False, "الاتصال على قاعدة غلط: %s بدل %s" % (current, db_name)
+        conn = _root_conn(root_pw)
     except Exception as exc:
-        return False, "مش قادر أعرف القاعدة الحالية: %s" % exc
+        return False, "مش قادر أفتح اتصال root للتحقق: %s" % exc
     try:
-        tables = frappe.db.sql(
-            "select count(*) from information_schema.tables where table_schema = database()"
+        tables = conn.sql(
+            "select count(*) from information_schema.tables where table_schema=%s", (db_name,)
         )[0][0]
     except Exception as exc:
+        try:
+            conn.close()
+        except Exception:
+            pass
         return False, "مش قادر أقرأ القاعدة المسترجعة: %s" % exc
     if not tables:
+        try:
+            conn.close()
+        except Exception:
+            pass
         return False, "القاعدة المسترجعة فيها 0 جدول."
-    lines = ["عدد الجداول: %s" % tables]
+    lines = ["عدد الجداول في %s: %s" % (db_name, tables)]
     ok = True
     checks = [
         ("tabUser", "المستخدمين", 1),
@@ -780,13 +810,17 @@ def _verify_restored_db(db_name=None):
         )
     for table, label, minimum in checks:
         try:
-            count = frappe.db.sql("select count(*) from `%s`" % table)[0][0]
+            count = conn.sql("select count(*) from `%s`.`%s`" % (db_name, table))[0][0]
             lines.append("%s: %s" % (label, count))
             if count < minimum:
                 ok = False
         except Exception:
             lines.append("%s: الجدول مش موجود" % label)
             ok = False
+    try:
+        conn.close()
+    except Exception:
+        pass
     return ok, "\n".join(lines)
 
 
@@ -1006,16 +1040,13 @@ def run_restore(docname):
         # القاعدة الأصلية ما بتتلمسش خالص: بنسترجع في قاعدة جديدة تمامًا.
         temp_db = _temp_db_name(site)
         log.append("القاعدة المؤقتة: %s (القاعدة الأصلية %s مش هتتلمس)" % (temp_db, original_db))
-        with open(site_config_path + ".pre-restore", "w") as f:
-            json.dump(original_conf, f, indent=1, sort_keys=True)
-        _write_site_config(site_config_path, original_conf, temp_db)
-        # frappe.conf في الذاكرة لسه فيه الاسم القديم — لازم نحدّثه قبل الاتصال
-        frappe.conf.db_name = temp_db
-        _reconnect()
+        # علامة الرجوع: الإعدادات الأصلية كاملة قبل أي حاجة
+        _write_marker(site_config_path, original_conf)
 
         log.append("\n== الاسترجاع ==")
         flush()
-        args = ["--site", site, "restore", db_file, "--force"]
+        # site_config ما بيتلمسش هنا خالص — بنقول لـbench يشتغل على قاعدة تانية باسم --db-name
+        args = ["--site", site, "restore", db_file, "--force", "--db-name", temp_db]
         if pub_file:
             args += ["--with-public-files", pub_file]
         if priv_file:
@@ -1035,9 +1066,12 @@ def run_restore(docname):
         code, out = _restore(bench, bench_path, args, root_pw, on_tick=tick)
         add(out)
         flush()
-        # الاسترجاع بيعيد كتابة site_config (اسم القاعدة وباسوردها) — نقراه من جديد
-        _hard_reinit(site, sites_path)
+        # bench بيكتب site_config بنفسه أثناء الاسترجاع (اسم القاعدة + باسورد جديد).
+        # بناخد نسخة منه، وبأي فشل بنرجّع الأصلي فورًا.
+        mid_conf = _read_site_config(site_config_path)
         if code != 0:
+            _write_site_config(site_config_path, original_conf, original_db)
+            _hard_reinit(site, sites_path)
             raise RuntimeError("الاسترجاع رجع كود %s" % code)
 
         global _expected_tables, _expect_companies
@@ -1052,11 +1086,20 @@ def run_restore(docname):
             pass
 
         log.append("\n== تحقق من القاعدة المسترجعة ==")
-        verified, detail = _verify_restored_db(temp_db)
+        verified, detail = _verify_restored_db(temp_db, root_pw)
         add(detail)
         if not verified:
+            # نرجّع الإعدادات الأصلية قبل ما نرمي الخطأ
+            _write_site_config(site_config_path, original_conf, original_db)
+            _hard_reinit(site, sites_path)
             raise RuntimeError("التحقق فشل — القاعدة المسترجعة ناقصة، مش بنبدّل.")
 
+        # التبديل النهائي: كتابة ذرّية لـsite_config مع باسورد القاعدة الجديدة
+        switch_conf = dict(mid_conf or {})
+        if not switch_conf.get("db_password"):
+            switch_conf = dict(original_conf)
+        _write_site_config(site_config_path, switch_conf, temp_db)
+        _hard_reinit(site, sites_path)
         log.append("\n== التبديل ==")
         log.append("db_name بقى %s. القاعدة القديمة (%s) زي ما هي على السيرفر." % (temp_db, original_db))
 

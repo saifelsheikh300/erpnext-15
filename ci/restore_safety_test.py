@@ -110,11 +110,20 @@ def run_one(backup_path):
     reason = frappe.db.get_value("Database Restore", doc.name, "reason")
     print("  DR=%s status=%s reason=%s" % (doc.name, status, (reason or "")[:300]))
     log = frappe.db.get_value("Database Restore", doc.name, "log") or ""
-    tail = log[-4000:]
-    print("  --- LOG TAIL ---")
-    for line in tail.splitlines():
+    tail = log[-6000:]
+    keys = ("error", "traceback", "خطأ", "فشل", "returned", "denied", "exception", "مقدرت")
+    picked = [ln for ln in tail.splitlines() if any(k in ln.lower() for k in keys)]
+    print("  --- أهم سطور اللوج ---")
+    for line in picked[-40:]:
         print("    " + line)
-    print("  --- /LOG TAIL ---")
+    print("  --- /أهم سطور اللوج ---")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        try:
+            with open(summary, "a", encoding="utf-8") as f:
+                f.write("### %s — %s\n\n```\n%s\n```\n\n" % (doc.name, status, tail))
+        except Exception:
+            pass
     return status
 
 

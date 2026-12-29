@@ -1,26 +1,12 @@
 const RUNNING_TEXT = __("جاري الاسترجاع… متعملش تحديث للصفحة");
-// الزرار متعطّل مؤقتًا: الاسترجاع من الواجهة مسح قاعدة site1.local في ٢٩/١٢/٢٠٢٦.
-// السيرفر بيرفض الطلب كمان (restore_app...database_restore._restore_ui_enabled).
-const DISABLED_MSG = __(
-    "الاسترجاع من الواجهة معطّل مؤقتًا — استخدم bench restore من السيرفر"
-);
 
 frappe.ui.form.on("Database Restore", {
     refresh(frm) {
         if (frm.is_new()) return;
 
-        const why = () =>
-            frappe.msgprint({
-                title: __("الاسترجاع معطّل"),
-                message: DISABLED_MSG,
-                indicator: "orange",
-            });
-        frm.add_custom_button(__("الاسترجاع معطّل مؤقتًا"), why);
-        frm.page.set_primary_action(__("الاسترجاع معطّل مؤقتًا"), why);
-        frm.dashboard.clear_headline();
-        frm.dashboard.set_headline(
-            `<span class="indicator-pill orange">${DISABLED_MSG}</span>`
-        );
+        const start = () => start_restore_ui(frm);
+        frm.add_custom_button(__("ابدأ الاسترجاع"), start).addClass("btn-primary");
+        frm.page.set_primary_action(__("ابدأ الاسترجاع"), start);
 
         // ممنوع أي reload للفورم أثناء الاسترجاع: الداتابيز بتتبدّل تحت والصفحة
         // بتطلع مودال خطأ أحمر (tabSingles doesn't exist) في وش المستخدم.

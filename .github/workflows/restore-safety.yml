@@ -10,10 +10,14 @@ on:
       - 'ci/restore_safety_test.py'
       - '.github/workflows/restore-safety.yml'
 
+permissions:
+  contents: write
+  issues: write
+
 jobs:
   safety:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
@@ -148,3 +152,55 @@ jobs:
           bench --site site1.local clear-cache || true
           echo "DBNAME=$(python3 -c "import json;print(json.load(open('sites/site1.local/site_config.json'))['db_name'])")"
           bench --site site1.local execute frappe.db.count --args '["Item"]' || echo "read failed"
+
+      - name: ١٠) سايت شغال + tunnel (لاختبار الواجهة من برا)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEEP_ALIVE_MINUTES: ${{ github.event.inputs.keep_alive_minutes || '40' }}
+        run: |
+          set +e
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          DIAG=/tmp/restore-diag.txt
+          : > "$DIAG"
+          bench --site site1.local set-config enable_database_restore_ui 1
+          bench --site site1.local clear-cache
+          echo "DBNAME=$(python3 -c "import json;print(json.load(open('sites/site1.local/site_config.json'))['db_name'])")" >> "$DIAG"
+          nohup bench --site site1.local serve --port 8000 > /tmp/serve.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl -sf -o /dev/null http://127.0.0.1:8000/api/method/ping && break
+            sleep 3
+          done
+          echo "SERVE_HTTP=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/method/ping)" >> "$DIAG"
+          curl -fsSL --max-time 180 -o /tmp/cloudflared \
+            "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64" \
+            && chmod +x /tmp/cloudflared
+          nohup /tmp/cloudflared tunnel --url http://localhost:8000 --no-autoupdate > /tmp/tun.log 2>&1 &
+          sleep 25
+          URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' /tmp/tun.log | head -1)
+          HOST=$(echo "$URL" | sed -E 's#^https?://##')
+          echo "TUNNEL=$URL" >> "$DIAG"
+          echo "TUNNEL_HOST=$HOST" >> "$DIAG"
+          cat "$DIAG"
+          python3 - <<'PYISSUE'
+          import json, os, urllib.request
+          tok = os.environ.get("GH_TOKEN", "")
+          repo = os.environ.get("GITHUB_REPOSITORY", "")
+          body = open("/tmp/restore-diag.txt", encoding="utf-8", errors="replace").read()[:20000]
+          run_id = os.environ.get("GITHUB_RUN_ID", "")
+          req = urllib.request.Request(
+              "https://api.github.com/repos/%s/issues" % repo,
+              method="POST",
+              data=json.dumps({"title": "restore-safety diag %s" % run_id, "body": body}).encode(),
+              headers={"Authorization": "token " + tok, "Accept": "application/vnd.github+json",
+                       "Content-Type": "application/json"},
+          )
+          try:
+              with urllib.request.urlopen(req) as r:
+                  print("ISSUE", r.status)
+          except Exception as exc:
+              print("ISSUE_FAIL", type(exc).__name__, str(exc)[:200])
+          PYISSUE
+          echo "بسيب السايت شغال $KEEP_ALIVE_MINUTES دقيقة للاختبار من الواجهة"
+          sleep $(( ${KEEP_ALIVE_MINUTES:-40} * 60 ))

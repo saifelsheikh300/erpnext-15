@@ -75,10 +75,15 @@ jobs:
           import os
           import frappe
           _sites = __import__("os").path.abspath("sites")
-          __import__("os").makedirs(__import__("os").path.join(_sites, "site1.local", "logs"), exist_ok=True)
-          frappe.init(site="site1.local", sites_path=_sites, init_db=False)
-          frappe.local.sites_path = _sites
-          frappe.local.site_path = __import__("os").path.join(_sites, "site1.local")
+          for _d in (__import__("os").path.join(_sites, "site1.local", "logs"), __import__("os").path.join(_sites, "logs"),
+                     __import__("os").path.join(__import__("os").getcwd(), "site1.local", "logs"), __import__("os").path.join(__import__("os").getcwd(), "logs")):
+              __import__("os").makedirs(_d, exist_ok=True)
+          frappe.init(site="site1.local", sites_path=_sites)
+          try:
+              frappe.local.sites_path = _sites
+              frappe.local.site_path = __import__("os").path.join(_sites, "site1.local")
+          except Exception:
+              pass
           frappe.connect()
           frappe.set_user("Administrator")
           MAIN = ["مشروبات", "ألبان وأجبان", "مواد غذائية", "مخبوزات وحلويات", "منظفات وعناية"]
@@ -137,10 +142,15 @@ jobs:
           import os
           import frappe
           _sites = __import__("os").path.abspath("sites")
-          __import__("os").makedirs(__import__("os").path.join(_sites, "site1.local", "logs"), exist_ok=True)
-          frappe.init(site="site1.local", sites_path=_sites, init_db=False)
-          frappe.local.sites_path = _sites
-          frappe.local.site_path = __import__("os").path.join(_sites, "site1.local")
+          for _d in (__import__("os").path.join(_sites, "site1.local", "logs"), __import__("os").path.join(_sites, "logs"),
+                     __import__("os").path.join(__import__("os").getcwd(), "site1.local", "logs"), __import__("os").path.join(__import__("os").getcwd(), "logs")):
+              __import__("os").makedirs(_d, exist_ok=True)
+          frappe.init(site="site1.local", sites_path=_sites)
+          try:
+              frappe.local.sites_path = _sites
+              frappe.local.site_path = __import__("os").path.join(_sites, "site1.local")
+          except Exception:
+              pass
           frappe.connect()
           frappe.set_user("Administrator")
           sub = "عصائر"   # فرعية تحت مشروبات (03) — المتوقع 03 + 01
@@ -179,10 +189,15 @@ jobs:
           import os
           import frappe
           _sites = __import__("os").path.abspath("sites")
-          __import__("os").makedirs(__import__("os").path.join(_sites, "site1.local", "logs"), exist_ok=True)
-          frappe.init(site="site1.local", sites_path=_sites, init_db=False)
-          frappe.local.sites_path = _sites
-          frappe.local.site_path = __import__("os").path.join(_sites, "site1.local")
+          for _d in (__import__("os").path.join(_sites, "site1.local", "logs"), __import__("os").path.join(_sites, "logs"),
+                     __import__("os").path.join(__import__("os").getcwd(), "site1.local", "logs"), __import__("os").path.join(__import__("os").getcwd(), "logs")):
+              __import__("os").makedirs(_d, exist_ok=True)
+          frappe.init(site="site1.local", sites_path=_sites)
+          try:
+              frappe.local.sites_path = _sites
+              frappe.local.site_path = __import__("os").path.join(_sites, "site1.local")
+          except Exception:
+              pass
           frappe.connect()
           frappe.set_user("Administrator")
           fields = frappe.get_all("Custom Field", filters={"fieldname": ["in", ["custom_item_group_code", "custom_item_code_mode"]]}, pluck="name")
@@ -216,10 +231,15 @@ jobs:
           import os
           import frappe
           _sites = __import__("os").path.abspath("sites")
-          __import__("os").makedirs(__import__("os").path.join(_sites, "site1.local", "logs"), exist_ok=True)
-          frappe.init(site="site1.local", sites_path=_sites, init_db=False)
-          frappe.local.sites_path = _sites
-          frappe.local.site_path = __import__("os").path.join(_sites, "site1.local")
+          for _d in (__import__("os").path.join(_sites, "site1.local", "logs"), __import__("os").path.join(_sites, "logs"),
+                     __import__("os").path.join(__import__("os").getcwd(), "site1.local", "logs"), __import__("os").path.join(__import__("os").getcwd(), "logs")):
+              __import__("os").makedirs(_d, exist_ok=True)
+          frappe.init(site="site1.local", sites_path=_sites)
+          try:
+              frappe.local.sites_path = _sites
+              frappe.local.site_path = __import__("os").path.join(_sites, "site1.local")
+          except Exception:
+              pass
           frappe.connect()
           frappe.set_user("Administrator")
           made = []

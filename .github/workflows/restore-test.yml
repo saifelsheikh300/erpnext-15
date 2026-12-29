@@ -271,7 +271,7 @@ jobs:
           PY
           cd sites && ../env/bin/python /tmp/verify_app.py
 
-      - name: "اختبار ٦: فشل الإرسال للخلفية ما يسيبش السجل معلّق"
+      - name: "اختبار ٦: فشل بدء الـthread ما يسيبش السجل معلّق"
         run: |
           set -e
           cd "$HOME/frappe/frappe-bench"
@@ -294,11 +294,11 @@ jobs:
           frappe.db.commit()
 
           def boom(*a, **k):
-              raise RuntimeError("worker down")
+              raise RuntimeError("thread start failed")
 
 
-          original = frappe.enqueue
-          frappe.enqueue = boom
+          original = dr._start_restore_thread
+          dr._start_restore_thread = boom
           threw = False
           try:
               dr.enqueue_restore(doc.name)
@@ -306,8 +306,9 @@ jobs:
               threw = True
               print("THREW:", str(exc)[:200])
           finally:
-              frappe.enqueue = original
+              dr._start_restore_thread = original
 
+          frappe.db.rollback()
           row = frappe.db.get_value("Database Restore", doc.name, ["status", "reason"], as_dict=True)
           print("STATUS:", row.status)
           print("REASON:", (row.reason or "")[:200])
@@ -316,7 +317,7 @@ jobs:
               problems.append("enqueue_restore ما رماش استثناء")
           if row.status != "فشل":
               problems.append("الحالة %s مش فشل" % row.status)
-          if "تعذر إرسال الطلب" not in (row.reason or ""):
+          if "تعذر بدء الاسترجاع" not in (row.reason or ""):
               problems.append("السبب مش واضح")
           print("ENQUEUE_CHECK:", "OK" if not problems else problems)
           sys.exit(1 if problems else 0)

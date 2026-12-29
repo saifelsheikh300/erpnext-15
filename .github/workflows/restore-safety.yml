@@ -167,7 +167,7 @@ jobs:
           bench --site site1.local execute frappe.db.count --args '["Item"]' || echo "read failed"
 
       - name: ١٠) سايت شغال + tunnel (لاختبار الواجهة من برا)
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           KEEP_ALIVE_MINUTES: ${{ github.event.inputs.keep_alive_minutes || '40' }}

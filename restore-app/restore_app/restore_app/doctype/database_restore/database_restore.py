@@ -1,6 +1,9 @@
+import fcntl
 import gzip
 import json
 import os
+import re
+import signal
 import subprocess
 import threading
 import time
@@ -26,8 +29,6 @@ def _free_name():
         n += 1
     return "DR-%04d" % n
 
-
-_expected_tables = 0
 
 RESTORE_DISABLED_MSG = (
     "الاسترجاع من الواجهة متوقف على السايت ده (disable_database_restore_ui) — "
@@ -60,7 +61,11 @@ def enqueue_restore(docname):
     if doc.status == "جاري":
         frappe.throw(_("فيه استرجاع شغال بالفعل. استنى لما يخلص."))
 
-    # كل محاولة بتبدأ من صفحة نضيفة
+    site_config_path = os.path.join(frappe.utils.get_site_path(), "site_config.json")
+    if _flag_active(site_config_path):
+        frappe.throw(_("فيه استرجاع شغال بالفعل على السايت ده. استنى لما يخلص."))
+
+    # كل محاولة بتبدأ من صفحة نضيفة في حالة «قيد الانتظار» — من غير لمس site_config.json
     doc.db_set("status", "قيد الانتظار", update_modified=False)
     doc.db_set("log", "", update_modified=False)
     doc.db_set("reason", "", update_modified=False)
@@ -68,99 +73,73 @@ def enqueue_restore(docname):
     doc.db_set("finished_on", None, update_modified=False)
     frappe.db.commit()
 
-    # بنشغّلها في thread منفصل: مش معتمدين على الـworker ولا على Redis queue،
-    # والطلب بيرجع فورًا والحالة بتبقى «جاري» في نفس اللحظة.
+    # بنشغّل الاسترجاع جوه خيط داخل خدمة الموقع (من غير RQ worker)، وبنستنى تأكيد
+    # إنه بدأ فعليًا خلال ثواني؛ لو فشل يبدأ، بنقلب الحالة «فشل» فورًا والسايت يفضل سليم.
     try:
-        doc.db_set("status", "جاري", update_modified=False)
-        frappe.db.commit()
-        _start_restore_thread(doc.name)
-    except Exception:
+        started_event = threading.Event()
+        startup_error = []
+        _start_restore_thread(doc.name, started_event=started_event, startup_error=startup_error)
+        if not started_event.wait(timeout=10.0):
+            raise RuntimeError(
+                startup_error[0] if startup_error else "خيط الاسترجاع مبدأش خلال 5 ثواني."
+            )
+        if startup_error:
+            raise RuntimeError(startup_error[0])
+    except Exception as exc:
         frappe.log_error(frappe.get_traceback(), "Database Restore: start failed")
-        msg = "تعذر بدء الاسترجاع — جرّب تاني، ولو اتكرر راجع اللوج"
+        msg = "تعذر بدء الاسترجاع — %s" % (str(exc) or "جرّب تاني، ولو اتكرر راجع اللوج")
+        msg = msg[:500]
         doc.db_set("status", "فشل", update_modified=False)
         doc.db_set("reason", msg, update_modified=False)
+        doc.db_set("finished_on", now_datetime(), update_modified=False)
         frappe.db.commit()
         frappe.throw(_(msg))
     return doc.name
 
 
-def _start_watchdog(docname, site, sites_path, minutes=None):
-    """لو الاسترجاع فضل «جاري» أكتر من ١٥ دقيقة، بيقفل المحاولة ويرجّع الإعدادات."""
-    if minutes is None:
-        minutes = STUCK_MINUTES
-
-    def watch():
-        started = time.time()
-        try:
-            frappe.init(site=site, sites_path=sites_path)
-            frappe.connect()
-        except Exception:
-            return
-        try:
-            while time.time() - started < minutes * 60 + 120:
-                time.sleep(30)
-                try:
-                    frappe.db.rollback()
-                    status = frappe.db.get_value("Database Restore", docname, "status")
-                except Exception:
-                    status = None
-                if status and status != "جاري":
-                    return
-                if time.time() - started >= minutes * 60:
-                    try:
-                        frappe.db.set_value(
-                            "Database Restore",
-                            docname,
-                            {
-                                "status": "فشل",
-                                "reason": "الاسترجاع عدّى %d دقيقة من غير نتيجة — اتقفل ورجّعت إعدادات السايت" % minutes,
-                            },
-                        )
-                        frappe.db.commit()
-                    except Exception:
-                        pass
-                    recover_if_stuck()
-                    return
-        finally:
-            try:
-                frappe.destroy()
-            except Exception:
-                pass
-
-    thread = threading.Thread(target=watch, name="db-restore-watch-%s" % docname, daemon=True)
-    thread.start()
-    return thread
-
-
-def _start_restore_thread(docname):
-    """بيشغّل الاسترجاع في thread مستقل باتصاله الخاص — بيرجع فورًا."""
+def _start_restore_thread(docname, started_event=None, startup_error=None):
+    """بيشغّل الاسترجاع في thread مستقل باتصاله الخاص."""
     site = frappe.local.site
     sites_path = frappe.local.sites_path
 
     def runner():
+        connected = False
         try:
             frappe.init(site=site, sites_path=sites_path)
             frappe.connect()
-            run_restore(docname)
-        except Exception:
+            connected = True
+            run_restore(docname, started_event=started_event)
+        except Exception as exc:
             tb = frappe.get_traceback()
+            if startup_error is not None and (started_event is None or not started_event.is_set()):
+                startup_error.append(str(exc) or "فشل بدء خيط الاسترجاع")
+            if started_event is not None:
+                started_event.set()
             try:
-                frappe.log_error(tb, "Database Restore thread")
+                if connected:
+                    frappe.log_error(tb, "Database Restore thread")
             except Exception:
                 pass
             try:
-                frappe.db.rollback()
-                last = [ln for ln in tb.strip().splitlines() if ln.strip()][-1][:300]
-                frappe.db.set_value(
-                    "Database Restore",
-                    docname,
-                    {"status": "فشل", "reason": "الاسترجاع اتوقف: %s" % last},
-                )
-                frappe.db.commit()
-                recover_if_stuck()
+                if connected:
+                    frappe.db.rollback()
+                    last = [ln for ln in tb.strip().splitlines() if ln.strip()][-1][:300]
+                    frappe.db.set_value(
+                        "Database Restore",
+                        docname,
+                        {
+                            "status": "فشل",
+                            "reason": "الاسترجاع اتوقف: %s" % last,
+                            "finished_on": now_datetime(),
+                        },
+                    )
+                    frappe.db.commit()
+                recover_if_stuck(site=site, sites_path=sites_path)
             except Exception:
                 pass
         finally:
+            if started_event is not None:
+                started_event.set()
             try:
                 frappe.destroy()
             except Exception:
@@ -256,30 +235,58 @@ def _root_password(bench_path):
     return ""
 
 
-def _detect_root_password(bench_path):
-    """بيجرّب يوصل MariaDB بـ root ويرجّع (الباسورد، مصدره).
+def _db_host_port(conf=None):
+    try:
+        conf = conf or getattr(frappe, "conf", None) or {}
+    except Exception:
+        conf = conf or {}
+    host = conf.get("db_host") or "127.0.0.1"
+    if host in ("localhost", ""):
+        host = "127.0.0.1"
+    try:
+        port = int(conf.get("db_port") or 3306)
+    except Exception:
+        port = 3306
+    return host, port
 
-    bench v15 مش بيحفظ باسورد root في common_site_config، فمن غيره الزرار
-    كان بيفشل على أي سايت عادي. بنجرب كل الاحتمالات المعروفة مرة واحدة.
-    """
+
+def _connection_targets(conf=None):
+    host, port = _db_host_port(conf)
+    targets = [{"host": host, "port": port}]
+    for sock in ("/run/mysqld/mysqld.sock", "/var/run/mysqld/mysqld.sock", "/tmp/mysql.sock"):
+        if os.path.exists(sock):
+            targets.append({"unix_socket": sock})
+    return targets
+
+
+def _raw_root_conn(root_pw, conf=None, autocommit=True):
+    """اتصال pymysql مباشر بصلاحية root — يشتغل حتى لو frappe.db مش متصل."""
+    import pymysql
+
+    last_exc = None
+    for target in _connection_targets(conf):
+        try:
+            return pymysql.connect(
+                user="root",
+                password=root_pw or "",
+                connect_timeout=5,
+                autocommit=autocommit,
+                **target,
+            )
+        except Exception as exc:
+            last_exc = exc
+    raise RuntimeError("تعذر الاتصال بـ MariaDB بصلاحية root: %s" % last_exc)
+
+
+def _detect_root_password(bench_path):
+    """بيجرّب يوصل MariaDB بـ root ويرجّع (الباسورد، مصدره)."""
     try:
         import pymysql
     except Exception:
         pw = _root_password(bench_path)
         return (pw, "common_site_config") if pw else ("", "")
 
-    host = frappe.conf.get("db_host") or "127.0.0.1"
-    if host in ("localhost", ""):
-        host = "127.0.0.1"
-    try:
-        port = int(frappe.conf.get("db_port") or 3306)
-    except Exception:
-        port = 3306
-    targets = [{"host": host, "port": port}]
-    for sock in ("/run/mysqld/mysqld.sock", "/var/run/mysqld/mysqld.sock", "/tmp/mysql.sock"):
-        if os.path.exists(sock):
-            targets.append({"unix_socket": sock})
-
+    targets = _connection_targets()
     for label, pw in _root_password_candidates(bench_path):
         for target in targets:
             try:
@@ -294,22 +301,53 @@ def _detect_root_password(bench_path):
 def _file_path(file_url):
     if not file_url:
         return None
-    name = os.path.basename(file_url)
-    site_path = os.path.abspath(frappe.utils.get_site_path())
-    for sub in ("private/backups", "private/files", "public/files"):
-        candidate = os.path.join(site_path, sub, name)
-        if os.path.exists(candidate):
-            return candidate
+    site_path = os.path.realpath(frappe.utils.get_site_path())
+    raw = str(file_url).strip()
+    candidates = []
+    if raw.startswith("/private/files/"):
+        rel = raw[len("/private/files/") :].lstrip("/")
+        candidates.append(os.path.join(site_path, "private", "files", rel))
+    elif raw.startswith("/files/"):
+        rel = raw[len("/files/") :].lstrip("/")
+        candidates.append(os.path.join(site_path, "public", "files", rel))
+    name = os.path.basename(raw)
+    for sub in ("private/files", "public/files", "private/backups"):
+        candidates.append(os.path.join(site_path, sub, name))
+    for cand in candidates:
+        real = os.path.realpath(cand)
+        if not (real == site_path or real.startswith(site_path + os.sep)):
+            continue
+        if os.path.isfile(real):
+            return real
     return None
 
 
-RESTORE_TIMEOUT = 1800  # ٣٠ دقيقة أقصى للاسترجاع نفسه
+RESTORE_TIMEOUT = 1800  # ٣٠ دقيقة أقصى في حالة وجود عملية معلقة
 CMD_TIMEOUT = 900  # ١٥ دقيقة لأي أمر تاني (migrate/backup/...)
-STUCK_MINUTES = 15  # لو الحالة فضلت «جاري» أكتر من كده، بتتحول «فشل» تلقائيًا
+STUCK_MINUTES = 15  # لو الحالة فضلت «جاري» أكتر من كده، الـwatchdog بيقتل العملية ويرجّع الإعدادات
 
 
-def _run_streaming(args, bench_path, timeout, on_tick=None):
-    """زي _run بس بيطبع تقدم كل ٣٠ ثانية، وبيقتل الأمر لو عدّى المهلة."""
+def _kill_process_tree(proc):
+    if proc is None:
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def _run_streaming(
+    args,
+    bench_path,
+    timeout,
+    on_tick=None,
+    on_spawn=None,
+    cancel_event=None,
+):
+    """زي _run بس بيطبع تقدم كل ٣٠ ثانية، وبيقتل شجرة العملية لو عدّى المهلة أو اتلغى."""
     proc = subprocess.Popen(
         args,
         cwd=bench_path,
@@ -318,7 +356,13 @@ def _run_streaming(args, bench_path, timeout, on_tick=None):
         stderr=subprocess.STDOUT,
         text=True,
         bufsize=1,
+        start_new_session=True,
     )
+    if on_spawn:
+        try:
+            on_spawn(proc)
+        except Exception:
+            pass
     parts = []
 
     def reader():
@@ -332,23 +376,37 @@ def _run_streaming(args, bench_path, timeout, on_tick=None):
     reader_thread.start()
     start = time.time()
     last_tick = start
-    while proc.poll() is None:
-        time.sleep(1)
-        now = time.time()
-        if on_tick and now - last_tick >= 30:
-            last_tick = now
-            try:
-                on_tick(int(now - start), "".join(parts))
-            except Exception:
-                pass
-        if now - start > timeout:
-            proc.kill()
-            reader_thread.join(timeout=5)
-            raise RuntimeError(
-                "الأمر علّق أكتر من %d ثانية واتقتل: %s\n%s"
-                % (timeout, " ".join(args), "".join(parts)[-1500:])
-            )
-    reader_thread.join(timeout=10)
+    try:
+        while proc.poll() is None:
+            time.sleep(1)
+            now = time.time()
+            if on_tick and now - last_tick >= 30:
+                last_tick = now
+                try:
+                    on_tick(int(now - start), "".join(parts))
+                except Exception:
+                    pass
+            if cancel_event is not None and cancel_event.is_set():
+                _kill_process_tree(proc)
+                reader_thread.join(timeout=5)
+                raise RuntimeError(
+                    "الاسترجاع اتقفل بواسطة الـwatchdog بعد المهلة.\n%s" % "".join(parts)[-1500:]
+                )
+            if now - start > timeout:
+                _kill_process_tree(proc)
+                reader_thread.join(timeout=5)
+                raise RuntimeError(
+                    "الأمر علّق أكتر من %d ثانية واتقتل: %s\n%s"
+                    % (timeout, " ".join(args), "".join(parts)[-1500:])
+                )
+    finally:
+        if proc.poll() is None:
+            _kill_process_tree(proc)
+        try:
+            proc.wait(timeout=5)
+        except Exception:
+            pass
+        reader_thread.join(timeout=10)
     return proc.returncode, "".join(parts)
 
 
@@ -378,115 +436,78 @@ def _run(args, bench_path, check=True, timeout=CMD_TIMEOUT):
     return proc.returncode, out
 
 
-def _gzip_ok(path):
-    """بيفك ضغط الملف بالكامل (مش الهيدر بس) عشان نعرف لو مقطوع أو تالف."""
-    try:
-        with gzip.open(path, "rb") as f:
-            while True:
-                if not f.read(4 * 1024 * 1024):
-                    break
-        return True
-    except Exception:
-        return False
-
-
-def _sql_head(path, limit=2 * 1024 * 1024):
-    """أول جزء من الـSQL بعد فك الضغط، عشان نتأكد إنه dump فعلاً."""
-    with gzip.open(path, "rb") as f:
-        return f.read(limit).decode("utf-8", "replace")
-
-
 REQUIRED_TABLES = ("tabDocType", "tabSingles", "tabUser", "tabCompany", "tabWeb Form")
 MIN_TABLES = 300
 
 
-def _dump_tables(path):
-    """بيعدّ جداول الـdump (CREATE TABLE) ويشوف الجداول الأساسية موجودة ولا لأ.
-    بيرجع (عدد الجداول، مجموعة أسماء الجداول) أو (None, None) لو الملف مش مقروء."""
-    import re
-
+def _inspect_sql_gz(path):
+    """فحص شامل لملف .sql.gz في قراءة واحدة: سلامة الـgzip، وجود SQL dump حقيقي،
+    أسماء الجداول، وهل tabCompany فيها صفوف."""
     names = set()
     pattern = re.compile(rb"CREATE TABLE `([^`]+)`")
+    has_create = False
+    has_insert = False
+    has_company_rows = False
+    company_needle = b"INSERT INTO `tabCompany`"
+    tail = b""
     try:
         with gzip.open(path, "rb") as f:
-            tail = b""
             while True:
                 chunk = f.read(4 * 1024 * 1024)
                 if not chunk:
                     break
                 data = tail + chunk
+                low = data.lower()
+                if not has_create and b"create table" in low:
+                    has_create = True
+                if not has_insert and b"insert into" in low:
+                    has_insert = True
+                if not has_company_rows and company_needle in data:
+                    has_company_rows = True
                 for match in pattern.finditer(data):
                     names.add(match.group(1).decode("utf-8", "replace"))
-                tail = data[-200:]
-        return len(names), names
+                tail = data[-256:]
     except Exception:
-        return None, None
+        return False, False, False, 0, set(), False
+    return True, has_create, has_insert, len(names), names, has_company_rows
 
 
-def _dump_has_rows(path, table):
-    """هل الجدول ده فيه بيانات فعلًا جوه الـdump؟"""
-    needle = ("INSERT INTO `%s`" % table).encode()
+def _is_gzip_file(path):
     try:
-        with gzip.open(path, "rb") as f:
-            tail = b""
-            while True:
-                chunk = f.read(4 * 1024 * 1024)
-                if not chunk:
-                    break
-                if needle in tail + chunk:
-                    return True
-                tail = chunk[-200:]
-        return False
+        with open(path, "rb") as f:
+            return f.read(2) == b"\x1f\x8b"
     except Exception:
         return False
 
 
 def _validate_inputs(db_file, pub_file, priv_file):
-    """بيرجع سبب الرفض (نص) لو الملف مش صالح، أو None لو كله تمام.
-    بيتنادى قبل أي لمس للسايت — مفيش نسخة أمان ولا استرجاع قبل كده."""
-    if not _gzip_ok(db_file):
-        return "ملف الداتابيز مش gzip سليم (فك الضغط فشل في نص الملف)."
-    try:
-        head = _sql_head(db_file)
-    except Exception as exc:
-        return "مش قادر أقرا محتوى ملف الداتابيز: %s" % exc
-    low = head.lower()
-    if "create table" not in low and "insert into" not in low:
-        return "محتوى الملف مش SQL dump (مفيش CREATE TABLE ولا INSERT INTO)."
-    if "tabdoctype" not in low and "tabitem" not in low and "tabsingles" not in low:
-        return "الملف مش نسخة ERPNext (مفيش أي جدول من جداول ERPNext زي tabItem أو tabDocType)."
-    count, names = _dump_tables(db_file)
-    if count is not None:
-        missing = [t for t in REQUIRED_TABLES if t not in names]
-        if missing:
-            return "الملف ناقص — مش نسخة كاملة (جداول ناقصة: %s)." % "، ".join(missing)
-        if count < MIN_TABLES:
-            return "الملف ناقص — مش نسخة كاملة (فيه %s جدول بس، والحد الأدنى %s)." % (
-                count,
-                MIN_TABLES,
-            )
+    """بيرجع (سبب الرفض أو None, عدد الجداول المتوقع, هل فيه شركات).
+    بيتنادى قبل أي لمس للسايت — مفيش نسخة أمان ولا تعديل على site_config."""
+    gzip_ok, has_create, has_insert, count, names, has_company_rows = _inspect_sql_gz(db_file)
+    if not gzip_ok:
+        return "ملف الداتابيز مش gzip سليم (فك الضغط فشل في نص الملف).", 0, False
+    if not has_create and not has_insert:
+        return "محتوى الملف مش SQL dump (مفيش CREATE TABLE ولا INSERT INTO).", 0, False
+    if not ({"tabDocType", "tabItem", "tabSingles"} & names):
+        return "الملف مش نسخة ERPNext (مفيش أي جدول من جداول ERPNext زي tabItem أو tabDocType).", 0, False
+    missing = [t for t in REQUIRED_TABLES if t not in names]
+    if missing:
+        return "الملف ناقص — مش نسخة كاملة (جداول ناقصة: %s)." % "، ".join(missing), 0, False
+    if count < MIN_TABLES:
+        return (
+            "الملف ناقص — مش نسخة كاملة (فيه %s جدول بس، والحد الأدنى %s)." % (count, MIN_TABLES),
+            0,
+            False,
+        )
     for label, path in (("ملف المرفقات العامة", pub_file), ("ملف المرفقات الخاصة", priv_file)):
         if not path:
             continue
-        code, out = _run(["tar", "-tzf", path], os.path.dirname(path) or ".", check=False)
-        if code != 0:
-            code, out = _run(["tar", "-tf", path], os.path.dirname(path) or ".", check=False)
+        tar_flag = "-tzf" if _is_gzip_file(path) else "-tf"
+        code, out = _run(["tar", tar_flag, path], os.path.dirname(path) or ".", check=False)
         if code != 0:
             msg = " ".join((out or "").split())[:300]
-            return "%s مش tarball سليم: %s" % (label, msg or "tar رجع خطأ")
-    return None
-
-
-def _backup_tars(safety_db):
-    """ملفات المرفقات اللي اتعملت مع نفس نسخة الأمان (نفس الطابع الزمني)."""
-    if not safety_db:
-        return (None, None)
-    folder = os.path.dirname(safety_db)
-    base = os.path.basename(safety_db)
-    prefix = base[: -len("-database.sql.gz")] if base.endswith("-database.sql.gz") else base
-    pub = os.path.join(folder, prefix + "-files.tar")
-    priv = os.path.join(folder, prefix + "-private-files.tar")
-    return (pub if os.path.exists(pub) else None, priv if os.path.exists(priv) else None)
+            return "%s مش tarball سليم: %s" % (label, msg or "tar رجع خطأ"), 0, False
+    return None, count, has_company_rows
 
 
 def _last_backup_file(bench_path, site):
@@ -501,8 +522,7 @@ def _last_backup_file(bench_path, site):
 
 
 def _hard_reinit(site, sites_path):
-    """بعد الاسترجاع: db_name وباسورد الداتابيز بيتغيّروا على القرص، فلازم نقرا
-    site_config من جديد. من غير كده التحقق كان بيقرا القاعدة القديمة ويقول ناقص."""
+    """بعد تبديل الداتابيز بنعيد قراءة site_config من القرص والاتصال بالقاعدة الجديدة."""
     try:
         frappe.destroy()
     except Exception:
@@ -516,7 +536,7 @@ def _hard_reinit(site, sites_path):
 
 
 def _reconnect():
-    """بعد الاسترجاع الاتصال القديم بيموت، فبنفتح واحد جديد."""
+    """إعادة الاتصال بنفس الإعدادات الحالية."""
     try:
         frappe.db.close()
     except Exception:
@@ -545,27 +565,34 @@ def _looks_like_password_prompt(out):
     return "root password" in text or "password:" in text
 
 
-def _restore(bench, bench_path, base_args, root_pw, on_tick=None):
-    """بيجرّب تمرير باسورد root، ولو مش موجود بيجرّب من غير باسورد (unix_socket).
-
-    لو bench وقف يسأل على الباسورد، بنرمي استثناء برسالة واضحة بدل ما نسيب
-    العملية تعلّق أو تفشل بسبب غامض.
-    """
+def _restore(
+    bench,
+    bench_path,
+    base_args,
+    root_pw,
+    timeout,
+    on_tick=None,
+    on_spawn=None,
+    cancel_event=None,
+):
     if not root_pw:
-        # ممنوع نشغل bench من غير الباسورد: بيسأل على الإدخال ويعلّق.
         raise RootPasswordMissing(NO_ROOT_PASSWORD_MSG)
     code, out = _run_streaming(
         [bench] + base_args + ["--mariadb-root-password", root_pw],
         bench_path,
-        RESTORE_TIMEOUT,
+        timeout,
         on_tick=on_tick,
+        on_spawn=on_spawn,
+        cancel_event=cancel_event,
     )
     if code != 0 and "No such option" in out:
         code, out = _run_streaming(
             [bench] + base_args + ["--db-root-password", root_pw],
             bench_path,
-            RESTORE_TIMEOUT,
+            timeout,
             on_tick=on_tick,
+            on_spawn=on_spawn,
+            cancel_event=cancel_event,
         )
     if code != 0 and _looks_like_password_prompt(out):
         raise RootPasswordMissing(NO_ROOT_PASSWORD_MSG)
@@ -600,7 +627,10 @@ def _persist(doc):
             fresh.insert(ignore_permissions=True, set_name=doc.name)
         frappe.db.commit()
     except Exception:
-        frappe.log_error(frappe.get_traceback(), "Database Restore: مش قادر أكتب الحالة")
+        try:
+            frappe.log_error(frappe.get_traceback(), "Database Restore: مش قادر أكتب الحالة")
+        except Exception:
+            pass
 
 
 POST_STEPS_PARTIAL = "الاسترجاع تم، بس الخطوات دي محتاجة تدخل: %s"
@@ -613,7 +643,6 @@ def apply_arabic():
         frappe.db.set_single_value("System Settings", "language", "ar")
     except Exception:
         pass
-    # نضمن إن الصف موجود فعلًا في tabSingles (set_single_value مش دايماً بيعمل صف جديد)
     frappe.db.sql(
         "update `tabSingles` set value='ar' where doctype='System Settings' and field='language'"
     )
@@ -651,16 +680,50 @@ def verify_after_restore():
     return out
 
 
+def _fsync_dir(path):
+    try:
+        dir_fd = os.open(os.path.dirname(os.path.abspath(path)) or ".", os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    except Exception:
+        pass
+
+
+def _atomic_write_bytes(path, raw_bytes):
+    tmp = "%s.tmp.%d" % (path, os.getpid())
+    with open(tmp, "wb") as f:
+        f.write(raw_bytes)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    _fsync_dir(path)
+
+
+def _atomic_write_json(path, data):
+    raw = json.dumps(data or {}, indent=1, sort_keys=True).encode("utf-8")
+    _atomic_write_bytes(path, raw)
+
+
 def _flag_path(site_config_path):
     return site_config_path + ".restoring"
 
 
-def _set_flag(site_config_path):
+def _read_flag(site_config_path):
     try:
-        with open(_flag_path(site_config_path), "w") as f:
-            json.dump({"pid": os.getpid(), "ts": time.time()}, f)
-            f.flush()
-            os.fsync(f.fileno())
+        with open(_flag_path(site_config_path)) as f:
+            return json.load(f) or {}
+    except Exception:
+        return {}
+
+
+def _set_flag(site_config_path, extra=None):
+    data = {"pid": os.getpid(), "ts": time.time()}
+    if extra:
+        data.update(extra)
+    try:
+        _atomic_write_json(_flag_path(site_config_path), data)
     except Exception:
         pass
 
@@ -672,72 +735,46 @@ def _clear_flag(site_config_path):
         pass
 
 
+def _pid_alive(pid):
+    if not pid:
+        return False
+    try:
+        pid_int = int(pid)
+    except Exception:
+        return False
+    if pid_int <= 0:
+        return False
+    try:
+        os.kill(pid_int, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    try:
+        with open("/proc/%d/stat" % pid_int) as f:
+            stat = f.read()
+        rparen = stat.rfind(")")
+        if rparen != -1 and stat[rparen + 2 : rparen + 3] == "Z":
+            return False
+    except OSError:
+        pass
+    return True
+
+
 def _flag_active(site_config_path):
     """فيه استرجاع شغال دلوقتي؟ العلامة بتحمل PID — لو العملية ماتت بقت ميتة."""
-    path = _flag_path(site_config_path)
-    try:
-        with open(path) as f:
-            data = json.load(f) or {}
-    except Exception:
+    data = _read_flag(site_config_path)
+    if not data:
         return False
     ts = data.get("ts") or 0
     if time.time() - ts > RESTORE_TIMEOUT:
         return False
     pid = data.get("pid")
     if not pid:
-        return True
-    try:
-        os.kill(int(pid), 0)
-    except OSError:
         return False
-    except Exception:
-        return True
-    return True
-
-
-def recover_if_stuck():
-    """لو الاسترجاع اتقطع والموقع فضل شاور على قاعدة مؤقتة، نرجّع db_name الأصلي.
-
-    بيتنادى من after_migrate ومن السكيدولر، وكمان جوه run_restore قبل أي شغل —
-    عشان حتى لو العملية اتقتلت في النص، الموقع يرجع لأول فرصة.
-    """
-    try:
-        # خروج سريع: الحالة الطبيعية إن الاسم مش مؤقت
-        if "_rst_" not in (frappe.conf.get("db_name") or ""):
-            return False
-        site_path = frappe.utils.get_site_path()
-        conf_path = os.path.join(site_path, "site_config.json")
-        # فيه استرجاع شغال دلوقتي؟ سيب الملف في حاله — الاسترجاع هو اللي هيقرر
-        if _flag_active(conf_path):
-            return False
-        marker = conf_path + ".pre-restore"
-        conf = _read_site_config(conf_path)
-        db = (conf or {}).get("db_name") or ""
-        if "_rst_" not in db:
-            return False
-        original = _read_site_config(marker) or {}
-        old_db = original.get("db_name") or ""
-        if not old_db or "_rst_" in old_db:
-            return False
-        _write_site_config(conf_path, conf, old_db)
-        try:
-            frappe.clear_cache()
-        except Exception:
-            pass
-        try:
-            frappe.log_error(
-                "الموقع كان شاور على القاعدة المؤقتة %s — رجّعته لـ %s" % (db, old_db),
-                "Database Restore recovery",
-            )
-        except Exception:
-            pass
-        try:
-            os.remove(marker)
-        except Exception:
-            pass
-        return True
-    except Exception:
-        return False
+    return _pid_alive(pid)
 
 
 def _read_site_config(path):
@@ -748,510 +785,829 @@ def _read_site_config(path):
         return {}
 
 
-def _write_site_config(path, conf, db_name):
-    """بيكتب site_config.json كتابة ذرّية (ملف مؤقت + fsync + rename) من غير ما
-    يلمس أي مفتاح تاني زي db_password وencryption_key."""
+def _write_site_config(path, conf, db_name=None):
+    """بيكتب site_config.json كتابة ذرّية (ملف مؤقت + fsync + rename + fsync للدليل)."""
     new_conf = dict(conf or {})
-    new_conf["db_name"] = db_name
-    tmp = path + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(new_conf, f, indent=1, sort_keys=True)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
-    try:
-        dir_fd = os.open(os.path.dirname(path) or ".", os.O_RDONLY)
-        try:
-            os.fsync(dir_fd)
-        finally:
-            os.close(dir_fd)
-    except Exception:
-        pass
+    if db_name is not None:
+        new_conf["db_name"] = db_name
+    _atomic_write_json(path, new_conf)
 
 
-def _write_marker(site_config_path, conf):
-    """علامة الرجوع: الإعدادات الأصلية كاملة، بتتكتب ذرّيًا قبل أي لمس."""
+def _write_marker(site_config_path):
+    """علامة الرجوع: نسخة طبق الأصل بالبايت من site_config.json قبل أي تعديل."""
     marker = site_config_path + ".pre-restore"
-    tmp = marker + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(conf or {}, f, indent=1, sort_keys=True)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, marker)
+    with open(site_config_path, "rb") as f:
+        raw = f.read()
+    _atomic_write_bytes(marker, raw)
 
 
-def _recover_interrupted_restore(site_config_path):
-    """لو الاسترجاع اتقطع في النص (الـworker مات)، site_config ممكن يكون لسه
-    بيشاور على القاعدة المؤقتة. الملف .pre-restore هو اللي بيرجّعنا."""
-    backup_path = site_config_path + ".pre-restore"
-    if not os.path.exists(backup_path):
+def _restore_from_marker(site_config_path):
+    """يرجّع site_config.json بالضبط زي ما كان من .pre-restore (بما فيها db_password وencryption_key)."""
+    marker = site_config_path + ".pre-restore"
+    if not os.path.exists(marker):
         return None
     try:
-        with open(backup_path) as f:
-            saved = json.load(f) or {}
+        with open(marker, "rb") as f:
+            raw = f.read()
+        saved = json.loads(raw.decode("utf-8")) or {}
     except Exception:
         return None
-    wanted = saved.get("db_name")
-    if not wanted:
+    wanted = saved.get("db_name") or ""
+    if not wanted or "_rst_" in wanted:
         return None
-    current = _read_site_config(site_config_path)
-    if current.get("db_name") == wanted:
-        return None
-    _write_site_config(site_config_path, current, wanted)
-    return wanted
+    _atomic_write_bytes(site_config_path, raw)
+    return saved
+
+
+def _clean_db_name(site):
+    base = "".join(ch if (ch.isalnum() or ch == "_") else "_" for ch in (site or ""))
+    base = base.strip("_") or "site"
+    return base[:48]
 
 
 def _temp_db_name(site):
     """اسم قاعدة مؤقتة فريد — الاسترجاع بيتم فيها، والقاعدة الأصلية ما بتتلمسش."""
     import hashlib
-    import time
 
-    base = "".join(ch if (ch.isalnum() or ch == "_") else "_" for ch in site)[:24]
-    digest = hashlib.sha1(("%s-%s" % (site, time.time())).encode()).hexdigest()[:6]
+    base = _clean_db_name(site)[:24]
+    digest = hashlib.sha1(("%s-%s-%s" % (site, time.time(), os.getpid())).encode()).hexdigest()[:6]
     return "%s_rst_%s" % (base, digest)
 
 
-def _verify_restored_db(db_name=None, root_pw=None):
-    """يتأكد إن القاعدة المسترجعة فيها الجداول والبيانات — باتصال root مباشر،
-    مش من اتصال frappe (عشان ما نعتمدش على حالة العملية الحالية)."""
+def _unique_backup_db_name(clean_db, root_pw, conf=None):
+    ts = time.strftime("%Y%m%d_%H%M%S")
+    stem = "%s_bak_%s" % (clean_db[:40], ts)
+    cand = stem
+    idx = 1
+    while _db_names_like(cand, root_pw, conf=conf):
+        idx += 1
+        cand = "%s_%d" % (stem[:56], idx)
+    return cand
+
+
+def _kill_process_by_pid(pid):
+    if not _pid_alive(pid):
+        return
+    try:
+        os.killpg(int(pid), signal.SIGKILL)
+    except Exception:
+        try:
+            os.kill(int(pid), signal.SIGKILL)
+        except Exception:
+            pass
+
+
+def recover_if_stuck(site=None, sites_path=None):
+    """لو الاسترجاع اتقطع والموقع فضل شاور على قاعدة مؤقتة، نرجّع site_config.json الأصلي،
+    نقتل أي عملية معلقة أو اتصالات سايبة، ونشيل القاعدة المؤقتة.
+
+    بيتنادى من before_request وafter_migrate والـscheduler، وكمان جوه run_restore قبل أي شغل.
+    """
+    try:
+        if site and sites_path:
+            site_path = os.path.join(sites_path, site)
+        else:
+            site_path = frappe.utils.get_site_path()
+            site = site or getattr(frappe.local, "site", None) or os.path.basename(site_path)
+            sites_path = sites_path or getattr(frappe.local, "sites_path", None) or os.path.dirname(site_path)
+
+        conf_path = os.path.join(site_path, "site_config.json")
+        conf = _read_site_config(conf_path)
+        db = (conf or {}).get("db_name") or ""
+        if "_rst_" not in db:
+            return False
+
+        # فيه استرجاع شغال دلوقتي؟ سيب الملف في حاله — الاسترجاع هو اللي هيقرر
+        if _flag_active(conf_path):
+            return False
+
+        flag_data = _read_flag(conf_path)
+        sub_pid = flag_data.get("sub_pid")
+        if sub_pid and sub_pid != os.getpid():
+            _kill_process_by_pid(sub_pid)
+
+        marker = conf_path + ".pre-restore"
+        saved = _restore_from_marker(conf_path)
+        if saved:
+            old_db = saved.get("db_name")
+        else:
+            derived = _clean_db_name(site)
+            if not derived or "_rst_" in derived:
+                return False
+            old_db = derived
+            _write_site_config(conf_path, conf, old_db)
+
+        bench_path = os.path.dirname(os.path.abspath(sites_path))
+        root_pw = _root_password(bench_path)
+        if not root_pw:
+            root_pw, _ = _detect_root_password(bench_path)
+
+        if root_pw or _detect_root_password(bench_path)[0]:
+            if not root_pw:
+                root_pw, _ = _detect_root_password(bench_path)
+            _kill_temp_connections(root_pw, conf=saved or conf)
+            for cand_temp in {db, flag_data.get("temp_db")}:
+                if cand_temp and "_rst_" in cand_temp and cand_temp != old_db:
+                    _drop_temp_db(cand_temp, root_pw, bench_path, conf=saved or conf)
+
+        # نحدّث حالة المستند لو كان لسه معلق على «جاري»
+        docname = flag_data.get("docname")
+        if docname:
+            _mark_failed_direct(
+                saved or conf,
+                old_db,
+                docname,
+                "الاسترجاع اتقطع قبل ما يكمل — الموقع رجع تلقائيًا للقاعدة الأصلية (%s)." % old_db,
+            )
+
+        _clear_flag(conf_path)
+        try:
+            os.remove(marker)
+        except Exception:
+            pass
+
+        try:
+            frappe.conf.db_name = old_db
+            frappe.clear_cache()
+        except Exception:
+            pass
+        try:
+            if getattr(frappe.local, "db", None):
+                _hard_reinit(site, sites_path)
+                frappe.log_error(
+                    "الموقع كان شاور على القاعدة المؤقتة %s — رجّعته لـ %s" % (db, old_db),
+                    "Database Restore recovery",
+                )
+        except Exception:
+            pass
+        return True
+    except Exception:
+        return False
+
+
+def _mark_failed_direct(conf, db_name, docname, reason):
+    try:
+        import pymysql
+
+        for target in _connection_targets(conf):
+            try:
+                conn = pymysql.connect(
+                    user=conf.get("db_user") or db_name,
+                    password=conf.get("db_password") or "",
+                    database=db_name,
+                    connect_timeout=4,
+                    autocommit=True,
+                    **target,
+                )
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "UPDATE `tabDatabase Restore` "
+                        "SET status=%s, reason=%s, finished_on=NOW() "
+                        "WHERE name=%s AND status IN ('قيد الانتظار', 'جاري')",
+                        ("فشل", reason[:500], docname),
+                    )
+                conn.close()
+                return True
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return False
+
+
+def _verify_restored_db(db_name=None, root_pw=None, expected_tables=0, expect_companies=False, conf=None):
+    """يتأكد إن القاعدة المسترجعة فيها الجداول والبيانات — باتصال root مباشر."""
     if not db_name:
         return False, "مفيش اسم قاعدة للتحقق."
     try:
-        conn = _root_conn(root_pw)
+        conn = _raw_root_conn(root_pw, conf=conf)
     except Exception as exc:
         return False, "مش قادر أفتح اتصال root للتحقق: %s" % exc
     try:
-        tables = conn.sql(
-            "select count(*) from information_schema.tables where table_schema=%s", (db_name,)
-        )[0][0]
-    except Exception as exc:
-        try:
-            conn.close()
-        except Exception:
-            pass
-        return False, "مش قادر أقرأ القاعدة المسترجعة: %s" % exc
-    if not tables:
-        try:
-            conn.close()
-        except Exception:
-            pass
-        return False, "القاعدة المسترجعة فيها 0 جدول."
-    lines = ["عدد الجداول في %s: %s" % (db_name, tables)]
-    ok = True
-    checks = [
-        ("tabUser", "المستخدمين", 1),
-        ("tabSingles", "إعدادات النظام", 1),
-    ]
-    if _expect_companies:
-        # الشركات مطلوبة بس لو النسخة نفسها فيها شركات
-        checks.append(("tabCompany", "الشركات", 1))
-    try:
-        expected = _expected_tables
-    except NameError:
-        expected = 0
-    if expected and tables < int(expected * 0.95):
-        ok = False
-        lines.append(
-            "القاعدة المسترجعة فيها %s جدول، والمتوقع ~%s من الملف — الاستيراد ناقص."
-            % (tables, expected)
-        )
-    for table, label, minimum in checks:
-        try:
-            count = conn.sql("select count(*) from `%s`.`%s`" % (db_name, table))[0][0]
-            lines.append("%s: %s" % (label, count))
-            if count < minimum:
-                ok = False
-        except Exception:
-            lines.append("%s: الجدول مش موجود" % label)
-            ok = False
-    try:
-        conn.close()
-    except Exception:
-        pass
-    return ok, "\n".join(lines)
-
-
-_expected_tables = 0
-_expect_companies = 0
-
-
-def _root_conn(root_pw):
-    from frappe.database.mariadb.setup_db import get_root_connection
-
-    return get_root_connection("root", root_pw)
-
-
-def _kill_temp_connections(root_pw):
-    """بيقتل أي اتصال سايب مفتوح على قاعدة مؤقتة — الاتصالات دي هي اللي بتقفل
-    القاعدة وتخلي الاسترجاع اللي بعده يعلّق."""
-    killed = 0
-    try:
-        conn = _root_conn(root_pw)
-        try:
-            rows = conn.sql(
-                "select id, db from information_schema.processlist where db like %s", ("%_rst_%",)
+        with conn.cursor() as cur:
+            cur.execute(
+                "select count(*) from information_schema.tables where table_schema=%s",
+                (db_name,),
             )
-        finally:
-            pass
-        for row in rows or []:
-            try:
-                conn.sql("kill %s" % int(row[0]))
-                killed += 1
-            except Exception:
-                pass
-        try:
-            conn.close()
-        except Exception:
-            pass
-    except Exception:
-        return 0
-    return killed
-
-
-def _db_names_like(name, root_pw):
-    conn = _root_conn(root_pw)
-    try:
-        rows = conn.sql("SHOW DATABASES LIKE %s", (name,))
+            tables = cur.fetchone()[0]
+            if not tables:
+                return False, "القاعدة المسترجعة فيها 0 جدول."
+            lines = ["عدد الجداول في %s: %s" % (db_name, tables)]
+            ok = True
+            checks = [
+                ("tabUser", "المستخدمين", 1),
+                ("tabSingles", "إعدادات النظام", 1),
+            ]
+            if expect_companies:
+                checks.append(("tabCompany", "الشركات", 1))
+            if expected_tables and tables < int(expected_tables * 0.95):
+                ok = False
+                lines.append(
+                    "القاعدة المسترجعة فيها %s جدول، والمتوقع ~%s من الملف — الاستيراد ناقص."
+                    % (tables, expected_tables)
+                )
+            for table, label, minimum in checks:
+                try:
+                    cur.execute("select count(*) from `%s`.`%s`" % (db_name, table))
+                    count = cur.fetchone()[0]
+                    lines.append("%s: %s" % (label, count))
+                    if count < minimum:
+                        ok = False
+                except Exception:
+                    lines.append("%s: الجدول مش موجود" % label)
+                    ok = False
+            return ok, "\n".join(lines)
+    except Exception as exc:
+        return False, "مش قادر أقرأ القاعدة المسترجعة: %s" % exc
     finally:
         try:
             conn.close()
         except Exception:
             pass
-    return [r[0] if isinstance(r, (list, tuple)) else r for r in (rows or [])]
 
 
-def _drop_temp_db(db_name, root_pw, bench_path):
-    """تنظيف القاعدة المؤقتة ومستخدمها بعد فشل الاسترجاع."""
+def _kill_temp_connections(root_pw, conf=None, target_db=None):
+    """بيقتل أي اتصال سايب مفتوح على قواعد _rst_ (أو قاعدة معينة) — مع استثناء الاتصال الحالي."""
+    killed = 0
+    try:
+        conn = _raw_root_conn(root_pw, conf=conf)
+        try:
+            with conn.cursor() as cur:
+                if target_db:
+                    cur.execute(
+                        "SELECT id FROM information_schema.processlist "
+                        "WHERE db=%s AND id <> CONNECTION_ID()",
+                        (target_db,),
+                    )
+                else:
+                    cur.execute(
+                        "SELECT id FROM information_schema.processlist "
+                        "WHERE INSTR(IFNULL(db, ''), '_rst_') > 0 AND id <> CONNECTION_ID()"
+                    )
+                rows = cur.fetchall()
+                for row in rows or []:
+                    try:
+                        cur.execute("KILL %s" % int(row[0]))
+                        killed += 1
+                    except Exception:
+                        pass
+        finally:
+            conn.close()
+    except Exception:
+        return 0
+    return killed
+
+
+def _db_names_like(pattern, root_pw, conf=None):
+    conn = _raw_root_conn(root_pw, conf=conf)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SHOW DATABASES LIKE %s", (pattern,))
+            rows = cur.fetchall()
+        return [r[0] if isinstance(r, (list, tuple)) else r for r in (rows or [])]
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def _drop_user_all_hosts(cur, user_name):
+    for host in ("localhost", "%", "127.0.0.1"):
+        try:
+            cur.execute("DROP USER IF EXISTS %s@%s", (user_name, host))
+        except Exception:
+            pass
+
+
+def _drop_temp_db(db_name, root_pw, bench_path, conf=None):
+    """تنظيف القاعدة المؤقتة ومستخدمها."""
     if not db_name:
         return False, "مفيش قاعدة مؤقتة محتاجة تنظيف."
+    if "_rst_" not in db_name:
+        return False, "رفضت حذف %s لأنها مش قاعدة مؤقتة (_rst_)." % db_name
+    _kill_temp_connections(root_pw, conf=conf, target_db=db_name)
     errors = []
     try:
-        conn = _root_conn(root_pw)
-        conn.sql("DROP DATABASE IF EXISTS `%s`" % db_name)
-        conn.sql("DROP USER IF EXISTS '%s'@'localhost'" % db_name)
-        conn.commit()
-        conn.close()
-    except Exception as exc:
-        errors.append("frappe: %s" % exc)
-    try:
-        if not _db_names_like(db_name, root_pw):
+        conn = _raw_root_conn(root_pw, conf=conf)
+        try:
+            with conn.cursor() as cur:
+                cur.execute("DROP DATABASE IF EXISTS `%s`" % db_name)
+                _drop_user_all_hosts(cur, db_name)
+        finally:
+            conn.close()
+        if not _db_names_like(db_name, root_pw, conf=conf):
             return True, "القاعدة المؤقتة %s ومستخدمها اتشالوا." % db_name
         errors.append("لسه موجودة بعد DROP")
-    except Exception as exc:
-        errors.append("تحقق: %s" % exc)
-    # محاولة أخيرة باتصال مباشر
-    try:
-        import pymysql
-
-        host = frappe.conf.get("db_host") or "127.0.0.1"
-        if host in ("localhost", ""):
-            host = "127.0.0.1"
-        conn = pymysql.connect(
-            host=host,
-            port=int(frappe.conf.get("db_port") or 3306),
-            user="root",
-            password=root_pw,
-            connect_timeout=5,
-        )
-        with conn.cursor() as cur:
-            cur.execute("DROP DATABASE IF EXISTS `%s`" % db_name)
-        conn.commit()
-        conn.close()
-        if not _db_names_like(db_name, root_pw):
-            return True, "القاعدة المؤقتة %s اتشالت (اتصال مباشر)." % db_name
-        errors.append("لسه موجودة بعد الاتصال المباشر")
     except Exception as exc:
         errors.append("pymysql: %s" % exc)
     return False, "مقدرتش أشيل القاعدة المؤقتة %s: %s" % (db_name, "؛ ".join(errors))
 
 
-def run_restore(docname):
+def _ensure_db_grants(cur, db_name, db_user, db_password, conf=None):
+    hosts = ["localhost", "127.0.0.1", "%"]
+    extra_host = (conf or {}).get("db_host")
+    if extra_host and extra_host not in ("localhost", "127.0.0.1", "%"):
+        hosts.append(extra_host)
+    for host in hosts:
+        cur.execute("CREATE USER IF NOT EXISTS %s@%s IDENTIFIED BY %s", (db_user, host, db_password or ""))
+        cur.execute("ALTER USER %s@%s IDENTIFIED BY %s", (db_user, host, db_password or ""))
+        cur.execute("GRANT ALL PRIVILEGES ON `%s`.* TO %%s@%%s" % db_name, (db_user, host))
+    cur.execute("FLUSH PRIVILEGES")
+
+
+def _move_db_objects(conn, src_db, dst_db):
+    """نقل كل جداول (وviews) من src_db إلى dst_db بـ RENAME TABLE الذرّي في MariaDB."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT DEFAULT_CHARACTER_SET_NAME, DEFAULT_COLLATION_NAME "
+            "FROM information_schema.schemata WHERE schema_name=%s",
+            (src_db,),
+        )
+        schema_row = cur.fetchone()
+        charset = (schema_row[0] if schema_row else None) or "utf8mb4"
+        collation = (schema_row[1] if schema_row else None) or "utf8mb4_unicode_ci"
+        cur.execute(
+            "CREATE DATABASE IF NOT EXISTS `%s` CHARACTER SET %s COLLATE %s"
+            % (dst_db, charset, collation)
+        )
+        cur.execute("SET FOREIGN_KEY_CHECKS=0")
+        try:
+            cur.execute(
+                "SELECT table_name, table_type FROM information_schema.tables "
+                "WHERE table_schema=%s ORDER BY table_name",
+                (src_db,),
+            )
+            rows = cur.fetchall() or []
+            base_tables = [r[0] for r in rows if r[1] != "VIEW"]
+            views = [r[0] for r in rows if r[1] == "VIEW"]
+            for i in range(0, len(base_tables), 50):
+                chunk = base_tables[i : i + 50]
+                pairs = ", ".join("`%s`.`%s` TO `%s`.`%s`" % (src_db, t, dst_db, t) for t in chunk)
+                cur.execute("RENAME TABLE " + pairs)
+            for v in views:
+                cur.execute("SHOW CREATE VIEW `%s`.`%s`" % (src_db, v))
+                create_sql = cur.fetchone()[1]
+                create_sql = create_sql.replace("`%s`." % src_db, "`%s`." % dst_db)
+                cur.execute("USE `%s`" % dst_db)
+                cur.execute(create_sql)
+                cur.execute("DROP VIEW `%s`.`%s`" % (src_db, v))
+        finally:
+            cur.execute("SET FOREIGN_KEY_CHECKS=1")
+
+
+def _promote_temp_to_clean_db(site, original_db, temp_db, original_conf, root_pw):
+    """بعد نجاح الاسترجاع في temp_db:
+    1) ينقل القاعدة القديمة (original_db) لاسم احتياطي بتاريخ (site1_local_bak_YYYYMMDD_HHMMSS)
+    2) ينقل القاعدة المسترجعة (temp_db) للاسم النظيف (site1_local)
+    3) يظبط صلاحيات المستخدم على القاعدة النظيفة
+    4) يحذف temp_db (ومستخدمها) عشان ما يفضلش أي _rst_ على السيرفر.
+    """
+    clean_db = _clean_db_name(site)
+    backup_db = _unique_backup_db_name(clean_db, root_pw, conf=original_conf)
+    conn = _raw_root_conn(root_pw, conf=original_conf)
+    moved_orig_to_backup = False
+    moved_temp_to_clean = False
+    try:
+        _kill_temp_connections(root_pw, conf=original_conf, target_db=temp_db)
+        _kill_temp_connections(root_pw, conf=original_conf, target_db=original_db)
+
+        if _db_names_like(original_db, root_pw, conf=original_conf):
+            _move_db_objects(conn, original_db, backup_db)
+            moved_orig_to_backup = True
+            # لو القاعدة القديمة كان اسمها عشوائي زي _0d5df... وفُضيت خلاص، نشيل القشرة الفاضية
+            if original_db != clean_db:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=%s",
+                        (original_db,),
+                    )
+                    if cur.fetchone()[0] == 0:
+                        cur.execute("DROP DATABASE IF EXISTS `%s`" % original_db)
+                        _drop_user_all_hosts(cur, original_db)
+
+        # نتأكد إن الاسم النظيف مش مملوك لقاعدة تانية مش تبعنا
+        if original_db != clean_db and _db_names_like(clean_db, root_pw, conf=original_conf):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=%s",
+                    (clean_db,),
+                )
+                if cur.fetchone()[0] > 0:
+                    extra_bak = _unique_backup_db_name(clean_db, root_pw, conf=original_conf)
+                    _move_db_objects(conn, clean_db, extra_bak)
+
+        _move_db_objects(conn, temp_db, clean_db)
+        moved_temp_to_clean = True
+
+        db_user = original_conf.get("db_user") or clean_db
+        with conn.cursor() as cur:
+            _ensure_db_grants(cur, clean_db, db_user, original_conf.get("db_password") or "", conf=original_conf)
+            cur.execute("DROP DATABASE IF EXISTS `%s`" % temp_db)
+            _drop_user_all_hosts(cur, temp_db)
+        return clean_db, backup_db
+    except Exception:
+        # محاولة إنقاذ لو خطوة النقل اتعطلت في النص
+        try:
+            if moved_orig_to_backup and not moved_temp_to_clean and original_db == clean_db:
+                _move_db_objects(conn, backup_db, original_db)
+                with conn.cursor() as cur:
+                    cur.execute("DROP DATABASE IF EXISTS `%s`" % backup_db)
+        except Exception:
+            pass
+        raise
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def _start_watchdog(docname, site, sites_path, original_conf, temp_db, active_proc_ref, cancel_event, minutes=None):
+    """Watchdog حقيقي: يراقب التنفيذ كل 10 ثواني، ولو عدّى 15 دقيقة بيقتل شجرة العملية
+    ويرسل إشارة الإلغاء، ومن غير ما يتصل بـ temp_db أبداً."""
+    if minutes is None:
+        minutes = STUCK_MINUTES
+    done_event = threading.Event()
+
+    def watch():
+        started = time.time()
+        limit = float(minutes) * 60.0
+        while not done_event.is_set():
+            if done_event.wait(timeout=min(10.0, max(0.5, limit - (time.time() - started)))):
+                return
+            if time.time() - started >= limit:
+                cancel_event.set()
+                proc = active_proc_ref[0] if active_proc_ref else None
+                _kill_process_tree(proc)
+                return
+
+    thread = threading.Thread(target=watch, name="db-restore-watch-%s" % docname, daemon=True)
+    thread.start()
+    return done_event, thread
+
+
+def run_restore(docname, started_event=None, timeout_minutes=None):
     doc = frappe.get_doc("Database Restore", docname)
     if doc.status in ("نجح", "فشل", "الملف غير صالح"):
+        if started_event is not None:
+            started_event.set()
         return
     if not _restore_ui_enabled():
         doc.db_set("status", "فشل", update_modified=False)
         doc.db_set("reason", RESTORE_DISABLED_MSG[:500], update_modified=False)
+        doc.db_set("finished_on", now_datetime(), update_modified=False)
         frappe.db.commit()
+        if started_event is not None:
+            started_event.set()
         return
     if doc.status not in ("قيد الانتظار", "جاري"):
-        # سجل قديم اتنادى عليه بالغلط: ما نعملش استرجاع من غير طلب واضح
+        if started_event is not None:
+            started_event.set()
         return
 
     bench_path = frappe.utils.get_bench_path()
     site = frappe.local.site
     sites_path = frappe.local.sites_path
-    site_config_path = os.path.join(frappe.utils.get_site_path(), "site_config.json")
+    site_path = frappe.utils.get_site_path()
+    site_config_path = os.path.join(site_path, "site_config.json")
+    lock_path = os.path.join(site_path, ".restore.lock")
     bench = _bench(bench_path)
-    root_pw, root_src = _detect_root_password(bench_path)
-    if root_src and not root_pw:
-        # MariaDB بيدخل بدون باسورد، بس bench بيسأل ومبيقبلش الفاضي — بنوقف بسرعة برسالة واضحة
-        root_src = ""
-        root_pw = ""
-    log = []
 
-    def add(text):
-        text = text or ""
-        if len(text) > 4000:
-            text = text[:2000] + "\n...[مختصر]...\n" + text[-1500:]
-        log.append(text)
-
-    def flush():
-        """نكتب اللوج على طول عشان الشاشة تشوف التقدم بدل ما تقعد من غير أي مخرجات."""
-        try:
-            doc.log = "\n".join(log)[-60000:]
-            _persist(doc)
-        except Exception:
-            pass
-
-    def save(status=None, reason=None):
-        doc.log = "\n".join(log)[-60000:]
-        if status:
-            doc.status = status
-        if reason is not None:
-            doc.reason = reason[:500]
-        elif status == "نجح":
-            # المحاولة اللي عدّت ما ينفعش تفضل شايلة سبب فشل قديم
-            doc.reason = ""
-        if status in ("نجح", "فشل", "الملف غير صالح"):
-            doc.finished_on = now_datetime()
-        _persist(doc)
-
-    # ٠) لو محاولة قديمة سابت الموقع على قاعدة مؤقتة، نرجّعه قبل أي حاجة
-    if recover_if_stuck():
-        log.append("لقيت الموقع شاور على قاعدة مؤقتة من محاولة اتقطعت — رجّعته للأصلية.")
-
-    recovered = _recover_interrupted_restore(site_config_path)
-    if recovered:
-        frappe.conf.db_name = recovered
-        _reconnect()
-        log.append("استرجاع سابق اتقطع — رجّعت db_name لـ %s" % recovered)
-        try:
-            os.remove(site_config_path + ".pre-restore")
-        except Exception:
-            pass
-
-    doc.db_set("status", "جاري", update_modified=False)
-    # كل محاولة بتبدأ من صفحة نضيفة: سبب فشل قديم ما يفضلش معلّق
-    doc.db_set("reason", "", update_modified=False)
-    doc.reason = ""
-    doc.db_set("started_on", now_datetime(), update_modified=False)
-    frappe.db.commit()
-
-    db_file = _file_path(doc.database_file)
-    pub_file = _file_path(doc.public_files)
-    priv_file = _file_path(doc.private_files)
-
-    if not db_file:
-        log.append("مش لاقي ملف الداتابيز على السيرفر: %s" % doc.database_file)
-        save("فشل", reason="مش لاقي ملف الداتابيز على السيرفر.")
-        return
-
-    reason = _validate_inputs(db_file, pub_file, priv_file)
-    if reason:
-        log.append("الملف غير صالح: " + reason)
-        log.append("الموقع ما اتلمسش خالص، ومتعملتش ولا نسخة أمان.")
-        save("الملف غير صالح", reason=reason)
-        return
-    log.append("فحص الملفات: سليم.")
-
-    original_conf = _read_site_config(site_config_path)
-    original_db = original_conf.get("db_name")
-    temp_db = None
-
-    if not original_db:
-        # لو مفيش db_name أصلي، مفيش رجوع آمن ممكن — أوقف قبل أي لمس.
-        log.append("site_config.json مفيهوش db_name — أوقفت الاسترجاع.")
-        save("فشل", reason="site_config.json مفيهوش db_name، فمفيش رجوع آمن.")
-        return
-
+    lock_fp = open(lock_path, "w")
     try:
-        log.append("== نسخة أمان من الوضع الحالي ==")
-        code, out = _run([bench, "--site", site, "backup", "--with-files"], bench_path, check=False)
-        add(out)
-        safety = _last_backup_file(bench_path, site)
-        log.append("نسخة الأمان: %s" % (safety or "غير معروفة"))
+        try:
+            fcntl.flock(lock_fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            if started_event is not None:
+                started_event.set()
+            raise RuntimeError("فيه عملية استرجاع شغالة بالفعل على الموقع %s." % site)
 
+        log = []
+
+        def add(text):
+            text = text or ""
+            if len(text) > 4000:
+                text = text[:2000] + "\n...[مختصر]...\n" + text[-1500:]
+            log.append(text)
+
+        def flush():
+            """نكتب اللوج على طول عشان الشاشة تشوف التقدم."""
+            try:
+                doc.log = "\n".join(log)[-60000:]
+                _persist(doc)
+            except Exception:
+                pass
+
+        def save(status=None, reason=None):
+            doc.log = "\n".join(log)[-60000:]
+            if status:
+                doc.status = status
+            if reason is not None:
+                doc.reason = reason[:500]
+            elif status == "نجح":
+                doc.reason = ""
+            if status in ("نجح", "فشل", "الملف غير صالح"):
+                doc.finished_on = now_datetime()
+            _persist(doc)
+
+        # ٠) لو محاولة قديمة سابت الموقع على قاعدة مؤقتة، نرجّعه قبل أي حاجة
+        if recover_if_stuck(site=site, sites_path=sites_path):
+            _hard_reinit(site, sites_path)
+            doc = frappe.get_doc("Database Restore", docname)
+            log.append("لقيت الموقع شاور على قاعدة مؤقتة من محاولة اتقطعت — رجّعته للأصلية.")
+
+        doc.db_set("status", "جاري", update_modified=False)
+        doc.db_set("reason", "", update_modified=False)
+        doc.status = "جاري"
+        doc.reason = ""
+        doc.started_on = now_datetime()
+        doc.db_set("started_on", doc.started_on, update_modified=False)
+        frappe.db.commit()
+        if started_event is not None:
+            started_event.set()
+
+        db_file = _file_path(doc.database_file)
+        pub_file = _file_path(doc.public_files) if doc.public_files else None
+        priv_file = _file_path(doc.private_files) if doc.private_files else None
+
+        if not db_file:
+            log.append("مش لاقي ملف الداتابيز على السيرفر: %s" % doc.database_file)
+            save("فشل", reason="مش لاقي ملف الداتابيز على السيرفر.")
+            return
+        if doc.public_files and not pub_file:
+            log.append("مش لاقي ملف المرفقات العامة على السيرفر: %s" % doc.public_files)
+            save("فشل", reason="مش لاقي ملف المرفقات العامة على السيرفر.")
+            return
+        if doc.private_files and not priv_file:
+            log.append("مش لاقي ملف المرفقات الخاصة على السيرفر: %s" % doc.private_files)
+            save("فشل", reason="مش لاقي ملف المرفقات الخاصة على السيرفر.")
+            return
+
+        # ١) فحص الملفات قبل أي لمس للسايت أو لـ site_config.json
+        reason, expected_tables, expect_companies = _validate_inputs(db_file, pub_file, priv_file)
+        if reason:
+            log.append("الملف غير صالح: " + reason)
+            log.append("الموقع ما اتلمسش خالص، ومتعملتش ولا نسخة أمان.")
+            save("الملف غير صالح", reason=reason)
+            return
+        log.append("فحص الملفات: سليم (%s جدول)." % expected_tables)
+
+        root_pw, root_src = _detect_root_password(bench_path)
+        if root_src and not root_pw:
+            root_src = ""
+            root_pw = ""
         log.append("باسورد root: %s" % (root_src or "مش موجود"))
         if not root_src:
-            # من غير باسورد root مش هنقدر نضمن قاعدة جديدة ولا تنظيف — بنوقف قبل أي لمس.
             log.append(NO_ROOT_PASSWORD_MSG)
             save("فشل", reason=NO_ROOT_PASSWORD_MSG)
             return
 
-        # أي اتصال سايب على قاعدة مؤقتة قديمة بيقفلها ويعلّق اللي بعده — بنقتله
-        killed = _kill_temp_connections(root_pw)
-        if killed:
-            log.append("قفلت %s اتصال قديم على قواعد مؤقتة." % killed)
+        original_conf = _read_site_config(site_config_path)
+        original_db = original_conf.get("db_name")
+        if not original_db or "_rst_" in original_db:
+            log.append("site_config.json مفيهوش db_name سليم (%s) — أوقفت الاسترجاع." % (original_db or ""))
+            save("فشل", reason="site_config.json مفيهوش db_name سليم، فمفيش رجوع آمن.")
+            return
 
-        # القاعدة الأصلية ما بتتلمسش خالص: بنسترجع في قاعدة جديدة تمامًا.
-        temp_db = _temp_db_name(site)
-        log.append("القاعدة المؤقتة: %s (القاعدة الأصلية %s مش هتتلمس)" % (temp_db, original_db))
-        # علامة الرجوع: الإعدادات الأصلية كاملة قبل أي حاجة
-        _write_marker(site_config_path, original_conf)
-        _set_flag(site_config_path)
-
-        # لازم نكتب الاسم المؤقت في site_config قبل bench restore:
-        # _new_site جوه frappe بيعمل frappe.init (بيقرا الملف) وبعدها setup_database(force)
-        # بيعمل DROP على frappe.conf.db_name — فلو الملف لسه على القاعدة الأصلية، الأصلية بتتمسح.
-        # (ده بالظبط اللي مسح قاعدة سيف الصبح). فبنكتب المؤقت الأول، وبأي فشل بنرجّع الأصلي فورًا.
-        _write_site_config(site_config_path, original_conf, temp_db)
-        frappe.conf.db_name = temp_db
-
-        log.append("\n== الاسترجاع ==")
-        flush()
-        args = ["--site", site, "restore", db_file, "--force"]
-        if pub_file:
-            args += ["--with-public-files", pub_file]
-        if priv_file:
-            args += ["--with-private-files", priv_file]
-        log.append("$ " + " ".join([bench] + args))
-        _start_watchdog(doc.name, site, sites_path)
-
-        def tick(secs, out):
-            last_line = ""
-            for line in reversed((out or "").strip().splitlines()):
-                if line.strip():
-                    last_line = line.strip()[:120]
-                    break
-            log.append("… الاستيراد شغال (%d ثانية) %s" % (secs, last_line))
+        temp_db = None
+        watchdog_done = None
+        try:
+            log.append("== نسخة أمان من الوضع الحالي ==")
             flush()
+            code, out = _run([bench, "--site", site, "backup", "--with-files"], bench_path, check=False)
+            add(out)
+            if code != 0:
+                raise RuntimeError("نسخة الأمان اللي قبل الاسترجاع فشلت (كود %s)." % code)
+            safety = _last_backup_file(bench_path, site)
+            log.append("نسخة الأمان: %s" % (safety or "غير معروفة"))
 
-        code, out = _restore(bench, bench_path, args, root_pw, on_tick=tick)
-        add(out)
-        flush()
-        # bench بيكتب site_config بنفسه أثناء الاسترجاع (اسم القاعدة + باسورد جديد).
-        # بناخد نسخة منه، وبأي فشل بنرجّع الأصلي فورًا.
-        mid_conf = _read_site_config(site_config_path)
-        if code != 0:
-            _write_site_config(site_config_path, original_conf, original_db)
-            _hard_reinit(site, sites_path)
-            raise RuntimeError("الاسترجاع رجع كود %s" % code)
+            killed = _kill_temp_connections(root_pw, conf=original_conf)
+            if killed:
+                log.append("قفلت %s اتصال قديم على قواعد مؤقتة." % killed)
 
-        global _expected_tables, _expect_companies
-        _expected_tables = 0
-        _expect_companies = 0
-        try:
-            _count, _names = _dump_tables(db_file)
-            _expected_tables = _count or 0
-            _expect_companies = 1 if _dump_has_rows(db_file, "tabCompany") else 0
-            log.append("جداول الملف: %s" % _expected_tables)
-        except Exception:
-            pass
+            temp_db = _temp_db_name(site)
+            log.append("القاعدة المؤقتة: %s (القاعدة الأصلية %s مش هتتلمس)" % (temp_db, original_db))
 
-        log.append("\n== تحقق من القاعدة المسترجعة ==")
-        verified, detail = _verify_restored_db(temp_db, root_pw)
-        add(detail)
-        if not verified:
-            # نرجّع الإعدادات الأصلية قبل ما نرمي الخطأ
-            _write_site_config(site_config_path, original_conf, original_db)
-            _hard_reinit(site, sites_path)
-            raise RuntimeError("التحقق فشل — القاعدة المسترجعة ناقصة، مش بنبدّل.")
-
-        # التبديل النهائي: بنثبّت الاسم المؤقت + باسورد القاعدة الجديدة اللي bench كتبها،
-        # كتابة ذرّية، وبعدها نعيد قراءة الإعدادات
-        switch_conf = dict(mid_conf or {})
-        if not switch_conf.get("db_password"):
-            switch_conf = dict(original_conf)
-        _write_site_config(site_config_path, switch_conf, temp_db)
-        _hard_reinit(site, sites_path)
-        log.append("\n== التبديل ==")
-        log.append("db_name بقى %s. القاعدة القديمة (%s) زي ما هي على السيرفر." % (temp_db, original_db))
-
-        log.append("\n== الخطوات بعد الاسترجاع ==")
-        failed = []
-
-        def step(label, args):
-            code, out = _run([bench, "--site", site] + args, bench_path, check=False)
-            good = code == 0
-            log.append(("[\u2714] " if good else "[\u2716] ") + label)
-            if not good:
-                add(out[-1200:])
-                failed.append(label)
-            flush()
-            return good
-
-        step("migrate (بناء الجداول الناقصة زي tabDatabase Restore)", ["migrate"])
-        if os.path.isdir(os.path.join(bench_path, "apps", "eo_bridge")):
-            step("ترتيب السايدبار (eo_bridge.setup.run)", ["execute", "eo_bridge.setup.run"])
-        else:
-            log.append("[—] ترتيب السايدبار: تطبيق eo_bridge مش موجود على السيرفر — متخطى")
-        step("بناء ملفات الترجمة العربية", ["compile-po-to-mo", "--locale", "ar"])
-        step("لغة السايت = ar", ["set-config", "lang", "ar"])
-        step(
-            "لغة النظام وكل المستخدمين = ar",
-            [
-                "execute",
-                "restore_app.restore_app.doctype.database_restore.database_restore.apply_arabic",
-            ],
-        )
-        step("مسح الكاش", ["clear-cache"])
-        # تأكيد التعريب من نفس العملية كمان (لو bench execute كتب في اتصال تاني)
-        try:
-            apply_arabic()
-        except Exception:
-            add(frappe.get_traceback())
-
-        log.append("\n== تحقق بعد الاسترجاع ==")
-        try:
-            checks = verify_after_restore()
-            log.append(json.dumps(checks, ensure_ascii=False))
-            if checks.get("tabUser", -1) <= 0:
-                failed.append("جدول المستخدمين فاضي أو ناقص")
-            if _expect_companies and checks.get("tabCompany", -1) <= 0:
-                failed.append("جدول الشركات فاضي أو ناقص")
-            if checks.get("tabDatabase Restore", -1) < 0:
-                failed.append("جدول Database Restore لسه مش موجود (محتاج migrate)")
-            if (checks.get("Integrations.parent_page") or "") != "":
-                failed.append("السايدبار: Integrations.parent_page = %r" % checks.get("Integrations.parent_page"))
-            if (checks.get("language") or "") != "ar":
-                failed.append("لغة النظام مش ar")
-        except Exception:
-            add(frappe.get_traceback())
-            failed.append("التحقق بعد الاسترجاع فشل")
-
-        try:
-            os.remove(site_config_path + ".pre-restore")
-        except Exception:
-            pass
-        _clear_flag(site_config_path)
-
-        if failed:
-            log.append("\nالاسترجاع تم، بس الخطوات دي محتاجة تدخل: " + "، ".join(failed))
-            save("نجح مع ملاحظات", reason=POST_STEPS_PARTIAL % "، ".join(failed))
-        else:
-            log.append("\nخلص بنجاح — كل الخطوات عدّت.")
-            save("نجح")
-    except Exception:
-        add("\nخطأ:\n" + frappe.get_traceback())
-        log.append("\n== رجوع لإعدادات السايت الأصلية ==")
-        try:
-            _write_site_config(site_config_path, original_conf, original_db)
-            frappe.conf.db_name = original_db
-            _hard_reinit(site, sites_path)
-            _run([bench, "--site", site, "clear-cache"], bench_path, check=False)
-            log.append("site_config رجع زي ما كان: db_name = %s" % original_db)
-        except Exception:
-            add("مقدرتش أرجّع site_config:\n" + frappe.get_traceback())
-        try:
-            os.remove(site_config_path + ".pre-restore")
-        except Exception:
-            pass
-        _clear_flag(site_config_path)
-        reason_tail = ""
-        if temp_db:
-            _kill_temp_connections(root_pw)
-            dropped, msg = _drop_temp_db(temp_db, root_pw, bench_path)
-            log.append(msg)
-            if dropped:
-                reason_tail = " والقاعدة المؤقتة اتشالت."
-            else:
-                reason_tail = " بس القاعدة المؤقتة (%s) لسه موجودة — محتاجة تتحذف يدوي." % temp_db
-        try:
-            save(
-                "فشل",
-                reason="الاسترجاع فشل — السايت رجع لقاعدته الأصلية (%s).%s"
-                % (original_db, reason_tail),
+            # عند لحظة بدء التنفيذ الفعلي فقط: نكتب علامة .pre-restore و .restoring ثم نبدّل site_config ذرّيًا
+            _write_marker(site_config_path)
+            _set_flag(
+                site_config_path,
+                extra={
+                    "docname": doc.name,
+                    "temp_db": temp_db,
+                    "site": site,
+                    "bench_path": bench_path,
+                },
             )
+            _write_site_config(site_config_path, original_conf, temp_db)
+            frappe.conf.db_name = temp_db
+
+            log.append("\n== الاسترجاع ==")
+            flush()
+            args = ["--site", site, "restore", db_file, "--force"]
+            if pub_file:
+                args += ["--with-public-files", pub_file]
+            if priv_file:
+                args += ["--with-private-files", priv_file]
+            log.append("$ " + " ".join([bench] + args))
+
+            active_proc_ref = [None]
+            cancel_event = threading.Event()
+            minutes = STUCK_MINUTES if timeout_minutes is None else timeout_minutes
+            watchdog_done, _wthread = _start_watchdog(
+                doc.name,
+                site,
+                sites_path,
+                original_conf,
+                temp_db,
+                active_proc_ref,
+                cancel_event,
+                minutes=minutes,
+            )
+
+            def on_spawn(proc):
+                active_proc_ref[0] = proc
+                _set_flag(
+                    site_config_path,
+                    extra={
+                        "docname": doc.name,
+                        "temp_db": temp_db,
+                        "sub_pid": proc.pid,
+                        "site": site,
+                        "bench_path": bench_path,
+                    },
+                )
+
+            def tick(secs, out):
+                last_line = ""
+                for line in reversed((out or "").strip().splitlines()):
+                    if line.strip():
+                        last_line = line.strip()[:120]
+                        break
+                log.append("… الاستيراد شغال (%d ثانية) %s" % (secs, last_line))
+                flush()
+
+            code, out = _restore(
+                bench,
+                bench_path,
+                args,
+                root_pw,
+                timeout=max(60, int(float(minutes) * 60)),
+                on_tick=tick,
+                on_spawn=on_spawn,
+                cancel_event=cancel_event,
+            )
+            add(out)
+            flush()
+            if watchdog_done is not None:
+                watchdog_done.set()
+
+            if code != 0:
+                if cancel_event.is_set():
+                    raise RuntimeError(
+                        "الاسترجاع عدّى %s دقيقة من غير نتيجة — اتقفل ورجّعت إعدادات السايت" % minutes
+                    )
+                raise RuntimeError("الاسترجاع رجع كود %s" % code)
+
+            log.append("\n== تحقق من القاعدة المسترجعة ==")
+            verified, detail = _verify_restored_db(
+                temp_db,
+                root_pw,
+                expected_tables=expected_tables,
+                expect_companies=expect_companies,
+                conf=original_conf,
+            )
+            add(detail)
+            if not verified:
+                raise RuntimeError("التحقق فشل — القاعدة المسترجعة ناقصة، مش بنبدّل.")
+
+            # تبديل القاعدة لاسم نظيف وحفظ القديمة باسم مؤقت بتاريخ، ثم حذف القاعدة المؤقتة
+            clean_db, backup_db = _promote_temp_to_clean_db(
+                site, original_db, temp_db, original_conf, root_pw
+            )
+            temp_db = None  # القاعدة المؤقتة اتنقلت واتحذفت
+
+            final_conf = dict(original_conf)
+            final_conf["db_name"] = clean_db
+            _write_site_config(site_config_path, final_conf, clean_db)
+            _clear_flag(site_config_path)
+            try:
+                os.remove(site_config_path + ".pre-restore")
+            except Exception:
+                pass
+
+            _hard_reinit(site, sites_path)
+            log.append("\n== التبديل ==")
+            log.append(
+                "db_name بقى %s. القاعدة السابقة اتنقلت إلى %s، والقاعدة المؤقتة اتحذفت."
+                % (clean_db, backup_db)
+            )
+
+            log.append("\n== الخطوات بعد الاسترجاع ==")
+            failed = []
+            eo_installed = os.path.isdir(os.path.join(bench_path, "apps", "eo_bridge"))
+
+            def step(label, step_args):
+                s_code, s_out = _run([bench, "--site", site] + step_args, bench_path, check=False)
+                good = s_code == 0
+                log.append(("[\u2714] " if good else "[\u2716] ") + label)
+                if not good:
+                    add(s_out[-1200:])
+                    failed.append(label)
+                flush()
+                return good
+
+            step("migrate (بناء الجداول الناقصة زي tabDatabase Restore)", ["migrate"])
+            if eo_installed:
+                step("ترتيب السايدبار (eo_bridge.setup.run)", ["execute", "eo_bridge.setup.run"])
+            else:
+                log.append("[—] ترتيب السايدبار: تطبيق eo_bridge مش موجود على السيرفر — متخطى")
+            step("بناء ملفات الترجمة العربية", ["compile-po-to-mo", "--locale", "ar"])
+            step("لغة السايت = ar", ["set-config", "lang", "ar"])
+            step(
+                "لغة النظام وكل المستخدمين = ar",
+                [
+                    "execute",
+                    "restore_app.restore_app.doctype.database_restore.database_restore.apply_arabic",
+                ],
+            )
+            step("مسح الكاش", ["clear-cache"])
+            try:
+                apply_arabic()
+            except Exception:
+                add(frappe.get_traceback())
+
+            log.append("\n== تحقق بعد الاسترجاع ==")
+            try:
+                checks = verify_after_restore()
+                log.append(json.dumps(checks, ensure_ascii=False))
+                if checks.get("tabUser", -1) <= 0:
+                    failed.append("جدول المستخدمين فاضي أو ناقص")
+                if expect_companies and checks.get("tabCompany", -1) <= 0:
+                    failed.append("جدول الشركات فاضي أو ناقص")
+                if checks.get("tabDatabase Restore", -1) < 0:
+                    failed.append("جدول Database Restore لسه مش موجود (محتاج migrate)")
+                if eo_installed and (checks.get("Integrations.parent_page") or "") != "":
+                    failed.append(
+                        "السايدبار: Integrations.parent_page = %r" % checks.get("Integrations.parent_page")
+                    )
+                if (checks.get("language") or "") != "ar":
+                    failed.append("لغة النظام مش ar")
+            except Exception:
+                add(frappe.get_traceback())
+                failed.append("التحقق بعد الاسترجاع فشل")
+
+            if failed:
+                log.append("\nالاسترجاع تم، بس الخطوات دي محتاجة تدخل: " + "، ".join(failed))
+                save("نجح مع ملاحظات", reason=POST_STEPS_PARTIAL % "، ".join(failed))
+            else:
+                log.append("\nخلص بنجاح — كل الخطوات عدّت.")
+                save("نجح")
+        except Exception as exc:
+            if watchdog_done is not None:
+                watchdog_done.set()
+            err_msg = str(exc) or "فشل غير متوقع"
+            add("\nخطأ:\n" + frappe.get_traceback())
+            log.append("\n== رجوع لإعدادات السايت الأصلية ==")
+            try:
+                restored_conf = _restore_from_marker(site_config_path)
+                if not restored_conf:
+                    _write_site_config(site_config_path, original_conf, original_db)
+                frappe.conf.db_name = original_db
+                _hard_reinit(site, sites_path)
+                _run([bench, "--site", site, "clear-cache"], bench_path, check=False)
+                log.append("site_config رجع زي ما كان: db_name = %s" % original_db)
+            except Exception:
+                add("مقدرتش أرجّع site_config:\n" + frappe.get_traceback())
+            try:
+                os.remove(site_config_path + ".pre-restore")
+            except Exception:
+                pass
+            _clear_flag(site_config_path)
+            reason_tail = ""
+            if temp_db:
+                _kill_temp_connections(root_pw, conf=original_conf)
+                dropped, msg = _drop_temp_db(temp_db, root_pw, bench_path, conf=original_conf)
+                log.append(msg)
+                if dropped:
+                    reason_tail = " والقاعدة المؤقتة اتشالت."
+                else:
+                    reason_tail = " بس القاعدة المؤقتة (%s) لسه موجودة — محتاجة تتحذف يدوي." % temp_db
+            try:
+                save(
+                    "فشل",
+                    reason="%s — السايت رجع لقاعدته الأصلية (%s).%s"
+                    % (err_msg[:220], original_db, reason_tail),
+                )
+            except Exception:
+                pass
+    finally:
+        try:
+            fcntl.flock(lock_fp.fileno(), fcntl.LOCK_UN)
+        except Exception:
+            pass
+        try:
+            lock_fp.close()
         except Exception:
             pass

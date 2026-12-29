@@ -75,9 +75,22 @@ function watch_status(frm) {
     let warned_pending = false;
     const tick = () => {
         frappe.db
-            .get_value("Database Restore", frm.doc.name, "status")
+            .get_value("Database Restore", frm.doc.name, ["status", "log", "reason"])
             .then((r) => {
-                const status = r && r.message && r.message.status;
+                const row = (r && r.message) || {};
+                const status = row.status;
+                if (status && status !== frm.doc.status) {
+                    frm.doc.status = status;
+                    frm.refresh_field("status");
+                }
+                if (typeof row.log === "string" && row.log !== frm.doc.log) {
+                    frm.doc.log = row.log;
+                    frm.refresh_field("log");
+                }
+                if (typeof row.reason === "string" && row.reason !== frm.doc.reason) {
+                    frm.doc.reason = row.reason;
+                    frm.refresh_field("reason");
+                }
                 if (
                     status === "قيد الانتظار" &&
                     !warned_pending &&

@@ -60,8 +60,10 @@ jobs:
           A=$(curl -sL -o /dev/null -w '%{http_code}' -H "Host: $SITE" http://127.0.0.1:8000/app)
           echo "APP_CODE=$A" | tee -a /tmp/verify.log
           echo "=== BACKUP" | tee -a /tmp/verify.log
+          ADMINPASS=$(grep -m1 '^ADMINPASS=' "$HOME/erpnext-passwords.txt" | cut -d= -f2-)
+          echo "ADMINPASS_LEN=${#ADMINPASS}" | tee -a /tmp/verify.log
           curl -s -c /tmp/cjv -H "Host: $SITE" -H 'Content-Type: application/json' \
-            -d '{"usr":"Administrator","pwd":"admin"}' \
+            -d "{\"usr\":\"Administrator\",\"pwd\":\"$ADMINPASS\"}" \
             "http://127.0.0.1:8000/api/method/login" -o /dev/null -w 'LOGIN=%{http_code}\n' | tee -a /tmp/verify.log
           F=$(ls -t "$BENCH/sites/$SITE/private/backups" 2>/dev/null | grep -m1 'database.sql.gz')
           DISK=$(stat -c%s "$BENCH/sites/$SITE/private/backups/$F" 2>/dev/null || echo 0)

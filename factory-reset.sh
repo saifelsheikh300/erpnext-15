@@ -20,6 +20,7 @@ STAMP=$(date +%Y%m%d_%H%M%S)
 
 say() { echo "• $*"; }
 ok()  { echo "✔ $*"; }
+warn() { echo "• $*"; }
 bad() { echo "✖ $*"; }
 
 echo "== ١) فحص البيئة =="
@@ -156,13 +157,18 @@ print(\"N_SALT='%s'\" % (r.get('salt') or ''))
 ADMIN_PLAIN=$("$BENCH_BIN" --site "$SITE" execute frappe.utils.password.get_decrypted_password --args '["User", "Administrator", "password"]' 2>/dev/null | tr -d '"' | head -1)
 case "$ADMIN_PLAIN" in ""|None|null|False) ADMIN_PLAIN="" ;; esac
 
+AUTH_COUNT=$(grep -c 'AUTHJSON' /tmp/admin_auth.out 2>/dev/null || true)
+say "تشخيص: عدد صفوف __Auth المقروءة = $(printf '%s' "$AUTH_OUT" | head -c 120)"
 if [ -n "$ADMIN_PLAIN" ]; then
+    PASSWORD_MODE="plain"
     ok "كلمة السر اتقرت من frappe (هترجع زي ما هي)"
 elif [ -n "$N_HASH" ]; then
+    PASSWORD_MODE="snapshot"
     ok "كلمة السر محفوظة كـhash في __Auth (هيرجع نفس الصف بعد التفريت)"
 else
-    bad "صف Administrator في __Auth فاضي — مش هكمل عشان متقفلش على نفسك الباب."
-    exit 1
+    PASSWORD_MODE="none"
+    warn "مفيش صف Administrator في __Auth — هكمل من غير حفظ الباسورد."
+    warn "بعد التفريت لو الدخول مش شغال: bench --site $SITE set-admin-password"
 fi
 
 echo "== ٤) إعادة تثبيت السايت (بيانات فاضية، نفس التطبيقات) =="
@@ -195,6 +201,8 @@ if [ -n "$ADMIN_PLAIN" ]; then
         bad "كلمة السر متغيرتش زي ما هي — راجعها بنفسك"
     fi
     ok "كلمة السر رجعت زي ما كانت"
+elif [ "${PASSWORD_MODE:-none}" = "none" ]; then
+    warn "الباسورد مالوش snapshot — سايبه زي ما هو. لو الدخول مش شغال: bench --site $SITE set-admin-password"
 else
     BENCH_PY="$BENCH_DIR/env/bin/python"
     [ -x "$BENCH_PY" ] || BENCH_PY=python3

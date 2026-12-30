@@ -256,7 +256,7 @@ PYEOF2
 HTTP=""
 for i in 1 2 3; do
     sleep 6
-    HTTP=$(curl -s -o /dev/null -m 10 -w "%{http_code}" "http://127.0.0.1:$PORT/api/method/ping" 2>/dev/null)
+    HTTP=$(curl -s -o /dev/null -m 10 -w "%{http_code}" -H "Host: $SITE" "http://127.0.0.1:$PORT/api/method/ping" 2>/dev/null)
     say "محاولة $i: ${HTTP:-فشل}"
     case "$HTTP" in 2* | 3*) break ;; esac
 done

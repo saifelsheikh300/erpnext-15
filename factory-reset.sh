@@ -5,14 +5,17 @@
 # الاستخدام:  bash factory-reset.sh        (من غير أي arguments ومن غير أي متغيرات)
 #
 # اللي بيعمله بالترتيب:
-#   ١) نسخة احتياطية كاملة (داتابيز + ملفات). لو فشلت، بيقف ومبيكملش.
-#   ٢) إعادة تثبيت السايت (بيانات جديدة فاضية، نفس التطبيقات المركبة).
-#   ٣) إرجاع كلمة سر Administrator زي ما كانت.
-#   ٤) إرجاع الشكل (الشريط، الأسماء العربية، الكروت، الخط) + التكويد الهرمي.
-#   ٥) تحقق بالأرقام وطباعة التقرير.
-# مبيلمسش أي سايت تاني، ومبيمسحش مجلد النسخ الاحتياطية.
+#   ١) نسخة احتياطية كاملة (داتابيز + ملفات) + نسخة أمان بره مجلد السايت.
+#   ٢) حفظ كلمة سر Administrator (صف __Auth) عشان ترجع زي ما كانت.
+#   ٣) حذف السايت وإنشاء واحد جديد نضيف بنفس الاسم.
+#   ٤) تركيب التطبيقات واحد واحد — أول تطبيق يفشل بيتقال اسمه وسببه فورًا.
+#   ٥) إرجاع كلمة سر Administrator + الشكل (الشريط، الأسماء العربية، الكروت، الخط) + التكويد الهرمي.
+#   ٦) تحقق بالأرقام وطباعة التقرير.
+# أي فشل في أي خطوة = استرجاع تلقائي للنسخة الكاملة (السايت يرجع شغال ببياناته).
+# مبيلمسش أي سايت تاني. نسخة الأمان بتتحفظ في ~/factory-reset-safety/<التاريخ>/
 
 set -u
+trap 'rc=$?; if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then echo; echo "✖ السكربت وقف فجأة قرب السطر $LINENO (كود $rc)"; echo "  النسخة الاحتياطية: ${SAFETY_DIR:-غير معروف}"; fi' EXIT
 
 SITE="${SITE:-site1.local}"
 BENCH_DIR="${BENCH_DIR:-$HOME/frappe/frappe-bench}"
@@ -185,41 +188,44 @@ else
     exit 1
 fi
 
-echo "== ٤) إعادة تثبيت السايت (بيانات فاضية، نفس التطبيقات) =="
-APPS_BEFORE=$("$BENCH_BIN" --site "$SITE" list-apps 2>/dev/null | cut -d' ' -f1 | tr '\n' ' ')
-say "التطبيقات قبل: $APPS_BEFORE"
-if "$BENCH_BIN" --site "$SITE" reinstall --help 2>&1 | grep -q -- '--admin-password'; then
-    if [ -n "$ADMIN_PLAIN" ]; then
-        REINSTALL_OUT=$("$BENCH_BIN" --site "$SITE" reinstall --yes --admin-password "$ADMIN_PLAIN" 2>&1)
-    else
-        REINSTALL_OUT=$("$BENCH_BIN" --site "$SITE" reinstall --yes --admin-password "$(python3 -c 'import secrets,string;print("".join(secrets.choice(string.ascii_letters+string.digits) for _ in range(16)))')" 2>&1)
-    fi
-else
-    REINSTALL_OUT=$(printf 'y\n%s\n%s\n' "$ADMIN_PLAIN" "$ADMIN_PLAIN" | "$BENCH_BIN" --site "$SITE" reinstall 2>&1)
-fi
-REINSTALL_RC=$?
-if [ $REINSTALL_RC -ne 0 ]; then
-    bad "إعادة التثبيت فشلت — النسخة الاحتياطية موجودة في $BK_PATH"
-    echo "$REINSTALL_OUT" | tail -20
+# نسخ النسخ الاحتياطية بره مجلد السايت — حذف السايت بيمسح sites/<site>/private/backups معاه
+BK_BASE=$(basename "$BK_PATH" | sed 's/-database\.sql\.gz$//')
+SAFETY_DIR="$HOME/factory-reset-safety/$STAMP"
+mkdir -p "$SAFETY_DIR" || exit 1
+cp -a "$BK_DIR/$BK_BASE"* "$SAFETY_DIR"/ 2>/dev/null
+SAFE_DB="$SAFETY_DIR/$(basename "$BK_PATH")"
+SAFE_FILES=$(ls -1 "$SAFETY_DIR"/*-files.tar 2>/dev/null | grep -v private | head -1)
+SAFE_PRIV=$(ls -1 "$SAFETY_DIR"/*-private-files.tar 2>/dev/null | head -1)
+if [ ! -f "$SAFE_DB" ]; then
+    bad "مش قادر أنسخ النسخة الاحتياطية بره مجلد السايت — مش هكمل من غير شبكة أمان."
     exit 1
 fi
-if echo "$REINSTALL_OUT" | grep -qiE 'Traceback|Error:'; then
-    bad "إعادة التثبيت طلعت أخطاء — النسخة الاحتياطية موجودة في $BK_PATH"
-    echo "$REINSTALL_OUT" | tail -20
-    exit 1
-fi
-ok "السايت اتعاد تثبيته"
+ok "نسخة أمان بره السايت: $SAFETY_DIR"
+say "  داتابيز: $(basename "$SAFE_DB")"
+[ -n "$SAFE_FILES" ] && say "  ملفات: $(basename "$SAFE_FILES")"
+[ -n "$SAFE_PRIV" ] && say "  ملفات خاصة: $(basename "$SAFE_PRIV")"
 
-# التحقق الحقيقي: reinstall ممكن يرجع كود ٠ والسايت ناقص (DocTypes مش مركّبة).
-# لو ده حصل، بنرجّع النسخة الاحتياطية اللي أخدناها في الخطوة ٢ على طول.
+# كلمة سر root للداتابيز من common_site_config (بنستخدمها في الحذف والإنشاء)
+ROOT_PW=$(python3 -c "import json,sys;c=json.load(open(sys.argv[1]));print(c.get('root_password') or c.get('mariadb_root_password') or '')" "$BENCH_DIR/sites/common_site_config.json" 2>/dev/null || true)
+if [ -z "${ROOT_PW:-}" ]; then
+    warn "مفيش root_password في common_site_config — هحاول من غير باسورد (socket)."
+fi
+ADMIN_TMP=$(python3 -c 'import secrets,string;print("".join(secrets.choice(string.ascii_letters+string.digits) for _ in range(18)))')
+
+site_exists() { [ -f "$BENCH_DIR/sites/$SITE/site_config.json" ]; }
+
 site_is_alive() {
     local out doctypes ws items apps a
     out=$("$BENCH_BIN" --site "$SITE" mariadb -N -B -e \
-        "select (select count(*) from tabDocType), (select count(*) from \`tabWebsite Settings\`), (select count(*) from tabItem)" 2>/dev/null | tail -1)
+        "select (select count(*) from tabDocType), (select count(*) from \`tabWebsite Settings\`), (select count(*) from tabItem)" 2>/tmp/sia_err.txt | tail -1)
+    if [ -z "$out" ]; then
+        echo "  استعلام الداتابيز رجع فاضي — رسالة mariadb:"
+        tail -3 /tmp/sia_err.txt 2>/dev/null | sed 's/^/    /'
+    fi
     doctypes=$(echo "$out" | awk '{print $1}' | tr -dc '0-9')
     ws=$(echo "$out" | awk '{print $2}' | tr -dc '0-9')
     items=$(echo "$out" | awk '{print $3}' | tr -dc '0-9')
-    apps=$("$BENCH_BIN" --site "$SITE" list-apps 2>/dev/null | tr '\n' ' ')
+    apps=$("$BENCH_BIN" --site "$SITE" list-apps 2>/dev/null | cut -d' ' -f1 | tr '\n' ' ')
     echo "  DocTypes=$doctypes WebsiteSettings=$ws Items=$items Apps=$apps"
     [ "${doctypes:-0}" -gt 100 ] || return 1
     [ "${ws:-0}" -ge 1 ] || return 1
@@ -229,79 +235,150 @@ site_is_alive() {
         echo "$apps" | tr ' ' '\n' | grep -qx "$a" || MISSING_APPS="$MISSING_APPS $a"
     done
     if [ -n "$MISSING_APPS" ]; then
-        echo "  تطبيقات ناقصة بعد إعادة التثبيت:$MISSING_APPS"
+        echo "  تطبيقات ناقصة:$MISSING_APPS"
         return 1
     fi
     return 0
 }
 
-echo
-echo "== ٤ب) التأكد إن السايت رجع سليم فعلًا =="
-if site_is_alive; then
-    ok "السايت سليم بعد إعادة التثبيت"
-else
-    bad "إعادة التثبيت رجعت نجاح والسايت مش سليم — هبدأ التشخيص"
-    echo "---- آخر ٣٠ سطر من إعادة التثبيت ----"
-    echo "$REINSTALL_OUT" | tail -30
-    echo "---- نهاية سجل إعادة التثبيت ----"
-
-    # تشخيص: بنركّب التطبيقات واحد واحد على الداتابيز الفاضية لحد ما واحد يفشل،
-    # عشان نعرف اسم التطبيق وسبب فشله بالظبط بدل التخمين.
-    FAILED_APP=""
-    for a in $APPS_BEFORE; do
-        INST_OUT=$("$BENCH_BIN" --site "$SITE" install-app "$a" 2>&1)
-        INST_RC=$?
-        if [ $INST_RC -ne 0 ] || echo "$INST_OUT" | grep -qiE 'Traceback|Error|Exception'; then
-            FAILED_APP="$a"
-            bad "التطبيق اللي فشل بعد إعادة التثبيت: $a (كود $INST_RC)"
-            echo "$INST_OUT" | grep -iE 'Traceback|Error|Exception|No module|not found|does not exist' | head -12
-            echo "---- آخر ١٥ سطر ----"
-            echo "$INST_OUT" | tail -15
-            break
-        else
-            ok "اتركّب: $a"
+create_site() {
+    local out rc
+    if [ -n "${ROOT_PW:-}" ]; then
+        out=$("$BENCH_BIN" new-site "$SITE" --db-root-password "$ROOT_PW" --admin-password "$ADMIN_TMP" 2>&1)
+        rc=$?
+        if [ $rc -ne 0 ]; then
+            out=$("$BENCH_BIN" new-site "$SITE" --db-root-password "$ROOT_PW" --admin-password "$ADMIN_TMP" --no-mariadb-socket 2>&1)
+            rc=$?
         fi
-    done
-    if [ -z "$FAILED_APP" ]; then
-        warn "كل التطبيقات اتركّبت واحد واحد من غير خطأ — يمكن المشكلة في ترتيب/تهيئة إعادة التثبيت نفسها"
+    else
+        out=$("$BENCH_BIN" new-site "$SITE" --admin-password "$ADMIN_TMP" 2>&1)
+        rc=$?
+        if [ $rc -ne 0 ]; then
+            out=$("$BENCH_BIN" new-site "$SITE" --admin-password "$ADMIN_TMP" --no-mariadb-socket 2>&1)
+            rc=$?
+        fi
     fi
+    CREATE_OUT="$out"
+    return $rc
+}
 
-    # الاسترجاع التلقائي: داتابيز + الملفات
-    bad "برجّع النسخة الاحتياطية: $BK_PATH"
-    ARGS=(--site "$SITE" --force restore "$BK_PATH")
-    for _kind in files private-files; do
-        if [ "$_kind" = "files" ]; then _raw="${BK_FILES:-}"; else _raw="${BK_PRIV:-}"; fi
-        [ -n "$_raw" ] || continue
-        _p="$_raw"
-        if [ ! -f "$_p" ]; then _p="$BK_DIR/$(basename "$_raw")"; fi
-        if [ -f "$_p" ]; then
-            if [ "$_kind" = "files" ]; then ARGS+=(--with-public-files "$_p"); else ARGS+=(--with-private-files "$_p"); fi
-        else
-            warn "ملف غير موجود (هيترجع الداتابيز بس): $_p"
+# رجوع مضمون: السايت يرجع بالنسخة الكاملة — سواء كان موجود ولا لأ
+rollback() {
+    local reason="$1"
+    echo
+    bad "استرجاع تلقائي — السبب: $reason"
+    if ! site_exists; then
+        say "السايت مش موجود — بعديه من جديد..."
+        if ! create_site; then
+            bad "مش قادر أعيد إنشاء السايت."
+            echo "$CREATE_OUT" | tail -15
+            bad "النسخة الاحتياطية سليمة هنا: $SAFETY_DIR"
+            exit 1
         fi
-    done
-    "$BENCH_BIN" "${ARGS[@]}" 2>&1 | tee /tmp/factory_reset_recover.log | tail -20
-    RESTORE_RC=${PIPESTATUS[0]}
-    if [ "$RESTORE_RC" -ne 0 ]; then
-        bad "الاسترجاع التلقائي فشل (كود $RESTORE_RC) — السايت محتاج recover-site.sh يدويًا (السجل: /tmp/factory_reset_recover.log)"
+        ok "اتعمل سايت جديد (مؤقت)"
+    fi
+    ARGS=(--site "$SITE" --force restore "$SAFE_DB")
+    [ -n "$SAFE_FILES" ] && [ -f "$SAFE_FILES" ] && ARGS+=(--with-public-files "$SAFE_FILES")
+    [ -n "$SAFE_PRIV" ] && [ -f "$SAFE_PRIV" ] && ARGS+=(--with-private-files "$SAFE_PRIV")
+    "$BENCH_BIN" "${ARGS[@]}" 2>&1 | tee /tmp/factory_reset_recover.log | tail -12
+    local rrc=${PIPESTATUS[0]}
+    if [ $rrc -ne 0 ]; then
+        bad "الاسترجاع فشل (كود $rrc). السجل: /tmp/factory_reset_recover.log"
+        bad "النسخة الاحتياطية سليمة هنا: $SAFETY_DIR"
         exit 1
     fi
     "$BENCH_BIN" --site "$SITE" migrate 2>&1 | tee -a /tmp/factory_reset_recover.log | tail -3
     "$BENCH_BIN" --site "$SITE" clear-cache >/dev/null 2>&1 || true
+    echo
     if site_is_alive; then
-        echo
-        ok "السايت رجع شغال بالنسخة الاحتياطية — البيانات زي ما كانت"
+        ok "السايت رجع شغال بالنسخة الكاملة — البيانات زي ما كانت"
         bad "التفريت فشل واترجع — مفيش تغيير على بياناتك"
-        if [ -n "$FAILED_APP" ]; then
-            bad "سبب الفشل: التطبيق «$FAILED_APP» مش بيركب بعد إعادة التثبيت"
-        fi
         exit 2
     fi
-    bad "السايت لسه مش سليم بعد الاسترجاع — شغّل recover-site.sh"
+    bad "السايت لسه مش سليم بعد الاسترجاع."
+    bad "شغّل: bash recover-site.sh $SITE $BENCH_DIR   والنسخة محفوظة في $SAFETY_DIR"
     exit 1
+}
+
+echo "== ٤) حذف السايت وإنشاء واحد جديد نضيف =="
+OLD_CFG="$SAFETY_DIR/site_config.json"
+cp -a "$BENCH_DIR/sites/$SITE/site_config.json" "$OLD_CFG" 2>/dev/null || true
+
+DROP_ARGS=(--site "$SITE")
+if "$BENCH_BIN" drop-site --help 2>&1 | grep -q -- '--db-root-password'; then
+    DROP_ARGS+=(--db-root-password "${ROOT_PW:-}")
+elif "$BENCH_BIN" drop-site --help 2>&1 | grep -q -- '--root-password'; then
+    DROP_ARGS+=(--root-password "${ROOT_PW:-}")
+fi
+DROP_ARGS+=(--force)
+"$BENCH_BIN" drop-site --help 2>&1 | grep -q -- '--no-backup' && DROP_ARGS+=(--no-backup)
+DROP_OUT=$("$BENCH_BIN" drop-site "${DROP_ARGS[@]}" 2>&1)
+DROP_RC=$?
+if [ $DROP_RC -ne 0 ] && site_exists; then
+    bad "حذف السايت فشل — مش هكمل (بياناتك زي ما هي)."
+    echo "$DROP_OUT" | tail -15
+    exit 1
+fi
+ok "السايت القديم اتحذف"
+
+echo
+echo "== ٤ب) إنشاء سايت جديد بنفس الاسم =="
+if ! create_site; then
+    bad "إنشاء السايت الجديد فشل."
+    echo "$CREATE_OUT" | tail -15
+    rollback "إنشاء السايت الجديد فشل"
+fi
+if ! site_exists; then
+    rollback "السايت الجديد مش موجود بعد الإنشاء"
+fi
+ok "السايت الجديد اتعمل"
+
+# نفس إعدادات السايت القديمة اللي مش خاصة بالداتابيز (زي host_name و developer_mode)
+if [ -f "$OLD_CFG" ]; then
+    python3 - "$OLD_CFG" "$BENCH_DIR/sites/$SITE/site_config.json" <<'PYCFG'
+import json
+import sys
+
+old = json.load(open(sys.argv[1]))
+new = json.load(open(sys.argv[2]))
+keep = ("db_name", "db_password", "db_type", "db_host", "db_port")
+for k, v in old.items():
+    if k not in keep and k not in new:
+        new[k] = v
+json.dump(new, open(sys.argv[2], "w"), indent=1, sort_keys=True)
+PYCFG
+    ok "إعدادات السايت القديمة اتنقلت (من غير إعدادات الداتابيز)"
 fi
 
 echo
+echo "== ٤ج) تركيب التطبيقات واحد واحد =="
+INSTALLED_NOW=$("$BENCH_BIN" --site "$SITE" list-apps 2>/dev/null | cut -d' ' -f1 | tr '\n' ' ')
+say "المركّب دلوقتي: $INSTALLED_NOW"
+for a in $APPS_BEFORE; do
+    if echo "$INSTALLED_NOW" | tr ' ' '\n' | grep -qx "$a"; then
+        ok "$a مركّب أصلًا"
+        continue
+    fi
+    APP_OUT=$("$BENCH_BIN" --site "$SITE" install-app "$a" 2>&1)
+    APP_RC=$?
+    if [ $APP_RC -ne 0 ] || echo "$APP_OUT" | grep -qiE 'Traceback|Error|Exception'; then
+        bad "تركيب التطبيق «$a» فشل (كود $APP_RC)"
+        echo "$APP_OUT" | grep -iE 'Traceback|Error|Exception|No module|not found|does not exist|Unknown' | head -12
+        echo "---- آخر ١٥ سطر ----"
+        echo "$APP_OUT" | tail -15
+        rollback "التطبيق «$a» مش بيركب"
+    fi
+    ok "$a اتركّب"
+done
+
+echo
+echo "== ٤د) التحقق إن السايت الجديد سليم =="
+if ! site_is_alive; then
+    rollback "السايت الجديد مش سليم بعد تركيب التطبيقات"
+fi
+ok "السايت الجديد سليم وكل التطبيقات مركبة"
+
+
 echo "== ٥) إرجاع كلمة سر Administrator =="
 if [ -n "$ADMIN_PLAIN" ]; then
     "$BENCH_BIN" --site "$SITE" execute frappe.utils.password.update_password --args "['Administrator', '$ADMIN_PLAIN']" >/dev/null 2>&1
@@ -349,6 +426,7 @@ HTTP=$(curl -s -o /dev/null -m 10 -w '%{http_code}' -H "Host: $SITE" "http://127
 echo
 echo "== التقرير =="
 echo "  النسخة الاحتياطية: $BK_PATH ($BK_SIZE بايت)"
+echo "  نسخة الأمان (بره السايت): ${SAFETY_DIR:-—}"
 echo "  الأصناف: ${ITEMS:-؟}  (المطلوب 0)"
 echo "  فئات ليها كود: ${AR_GROUPS:-؟}  (المطلوب 0)"
 echo "  أسعار أصناف: ${PRICES:-؟}  (المطلوب 0)"

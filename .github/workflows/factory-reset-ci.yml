@@ -232,7 +232,7 @@ jobs:
             curl -sf -o /dev/null http://127.0.0.1:8000/api/method/ping && break
             sleep 3
           done
-          HTTP=$(curl -s -o /dev/null -m 15 -w '%{http_code}' http://127.0.0.1:8000/api/method/ping)
+          HTTP=$(curl -s -o /dev/null -m 15 -w '%{http_code}' -H "Host: $SITE" http://127.0.0.1:8000/api/method/ping)
           D="sites/$SITE/private/backups"
           ( cd "$D" && sha256sum * ) | sort -k2 > /tmp/backups-after.txt
           MISSING=0

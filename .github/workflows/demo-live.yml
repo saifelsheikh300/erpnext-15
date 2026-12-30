@@ -36,7 +36,7 @@ jobs:
         run: |
           set +e
           BENCH="$HOME/frappe/frappe-bench"
-          SITE=$(ls "$BENCH/sites" | grep -v -e '^assets$' -e '^apps.txt$' -e '^apps.json$' -e '^common_site_config.json$' -e '^\.' | head -1)
+          SITE=$(basename "$(dirname "$(ls -d "$BENCH/sites"/*/site_config.json 2>/dev/null | head -1)")")
           echo "SITE_FOUND=$SITE"
           echo "SITE=$SITE" | tee /tmp/seed.log
           BASE="http://127.0.0.1:8000"
@@ -85,7 +85,7 @@ jobs:
           fi
           echo "TUNNEL_URL=$URL"
           BENCH="$HOME/frappe/frappe-bench"
-          SITE=$(ls "$BENCH/sites" | grep -v -e '^assets$' -e '^apps.txt$' -e '^apps.json$' -e '^common_site_config.json$' -e '^\.' | head -1)
+          SITE=$(basename "$(dirname "$(ls -d "$BENCH/sites"/*/site_config.json 2>/dev/null | head -1)")")
           echo "SITE_FOUND=$SITE"
           if [ -n "$URL" ]; then
             echo "TUNNEL_UP=$URL"

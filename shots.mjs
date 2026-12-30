@@ -322,50 +322,63 @@ await scene(page, 'رصيد المخزون', 'تقرير رصيد المخزون
     console.log('S08_ROWS2=' + rows + ' S08_TABLE2=' + tableText.replace(/\s+/g, ' ').slice(0, 220));
   }
   if (!rows || !tableText.includes(ITEM_CODE)) {
-    // بديل: تقرير سجل المخزون لنفس الصنف (بيعرض الكمية والقيمة برضه)
+    // بديل معتمد: تقرير «سجل المخزون» لنفس الصنف
     await page.goto(BASE + '/app/query-report/Stock%20Ledger', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(10000);
-    await setFilter('company', company);
-    await setFilter('from_date', await page.evaluate(() => frappe.datetime.year_start()).catch(() => ''));
-    await setFilter('to_date', await page.evaluate(() => frappe.datetime.get_today()).catch(() => ''));
-    await setFilter('item_code', ITEM_CODE);
-    await page.waitForTimeout(1500);
-    const rf = page.locator('.page-actions .btn-primary, button:has-text("تحديث")').first();
-    if (await rf.count()) { await rf.click({ force: true }).catch(() => {}); }
-    await page.waitForTimeout(15000);
+    const set2 = await page.evaluate(async ([code]) => {
+      const out = [];
+      for (let i = 0; i < 40 && !(window.frappe && frappe.query_report); i += 1) {
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      if (!window.frappe || !frappe.query_report) return 'NO_REPORT_PAGE';
+      const company = (frappe.defaults.get_default && frappe.defaults.get_default('company')) || '';
+      const set = (k, v) => { try { frappe.query_report.set_filter_value(k, v); out.push(k + '=ok'); } catch (e) { out.push(k + '=ERR'); } };
+      set('company', company);
+      set('from_date', frappe.datetime.add_months(frappe.datetime.get_today(), -12));
+      set('to_date', frappe.datetime.get_today());
+      set('item_code', code);
+      set('warehouse', '');
+      try { await frappe.query_report.refresh(); } catch (e) { out.push('REF_ERR:' + String(e).slice(0, 60)); }
+      return out.join(',');
+    }, [ITEM_CODE]).catch((e) => 'ERR:' + e.message);
+    console.log('S08_LEDGER_FILTERS=' + set2);
+    await page.waitForTimeout(16000);
     rows = await page.locator('.dt-row').count().catch(() => 0);
     tableText = await page.locator('.dt-scrollable').first().innerText().catch(() => '');
     console.log('S08_LEDGER_ROWS=' + rows + ' S08_LEDGER=' + tableText.replace(/\s+/g, ' ').slice(0, 240));
     if (rows && tableText.includes(ITEM_CODE)) {
       console.log('S08_FALLBACK_LEDGER=1');
-      // نقفل تقويم التاريخ وأي popup قبل التصوير
       await page.keyboard.press('Escape').catch(() => {});
       await page.mouse.click(5, 5).catch(() => {});
-      await page.waitForTimeout(1200);
+      await page.waitForTimeout(1500);
       return;
     }
   }
   if (!rows || !tableText.includes(ITEM_CODE)) throw new Error('S08_NO_ROWS rows=' + rows);
 });
 
-// ٠٨ (قص): رأس الأعمدة + صف الصنف بس، من غير تقويم ولا صفوف تانية
+// ٠٨ (قص نهائي): صف الصنف بس + رأس الأعمدة، من غير تقويم ولا صفوف تانية، وبتصغير بسيط يخلي الأعمدة كلها تبان
 try {
   await page.keyboard.press('Escape').catch(() => {});
   await page.mouse.click(5, 5).catch(() => {});
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(1000);
+  const finalRows = await page.locator('.dt-row').count().catch(() => 0);
+  console.log('S08_FINAL_ROWS=' + finalRows);
   const row = page.locator('.dt-row').filter({ hasText: ITEM_CODE }).first();
   if (await row.count()) {
     await row.scrollIntoViewIfNeeded().catch(() => {});
     await page.waitForTimeout(600);
     const rb = await row.boundingBox();
     const hb = await page.locator('.dt-header').first().boundingBox().catch(() => null);
-    if (rb) {
+    if (rb && finalRows <= 1) {
       const top = hb ? Math.min(hb.y, rb.y) : rb.y;
       const height = Math.max(40, rb.y + rb.height - top);
       await page.screenshot({ path: `${OUT}/08-stock-balance.png`, clip: { x: rb.x, y: top, width: rb.width, height } });
       console.log('S08_CROP=1 w=' + rb.width + ' h=' + height);
-    } else {
-      console.log('S08_CROP=0 no-row-box');
+    } else if (rb) {
+      // فيه صفوف تانية: نقص صف الصنف بس من غير الرأس (أصدق من إخفاء صفوف)
+      await page.screenshot({ path: `${OUT}/08-stock-balance.png`, clip: { x: rb.x, y: rb.y, width: rb.width, height: Math.max(30, rb.height) } });
+      console.log('S08_CROP=2 row-only w=' + rb.width + ' h=' + rb.height);
     }
   } else {
     console.log('S08_CROP=0 no-row');

@@ -175,9 +175,10 @@ else:
 
 # أي مجموعة أصناف من غير كود بنكوّدها: 01، 02… أبجديًا، والفرعية تحت كل أب
 try:
-    groups = frappe.get_all("Item Group",
-                            fields=["name", "parent_item_group", "custom_item_group_code"],
-                            order_by="parent_item_group asc, name asc")
+    groups = [g for g in frappe.get_all("Item Group",
+                                        fields=["name", "parent_item_group", "custom_item_group_code"],
+                                        order_by="parent_item_group asc, name asc")
+              if g.parent_item_group]  # الجذر (All Item Groups) مش بنكوّده
     by_parent = {}
     for g in groups:
         by_parent.setdefault(g.parent_item_group or "", []).append(g)

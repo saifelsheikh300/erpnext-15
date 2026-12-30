@@ -158,34 +158,36 @@ await scene(page, 'الأسعار', 'سعر الشراء وسعر البيع', n
 // ٠٧ — فتح المخزون: المخزن + الصنف + الكمية + التكلفة
 await scene(page, 'فتح المخزون', 'مخزن + صنف + كمية + سعر التكلفة', '[data-fieldname="items"]', '07-opening-stock.png', async () => {
   await page.goto(BASE + '/app/stock-entry/new', { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(7000);
+  await page.waitForTimeout(9000);
   await fillLink(page, 'stock_entry_type', 'Material Receipt');
   await fillLink(page, 'to_warehouse', 'Stores - SEIF');
-  const addRow = page.locator('[data-fieldname="items"] .grid-add-row').first();
-  if (await addRow.count()) {
-    await addRow.scrollIntoViewIfNeeded().catch(() => {});
-    await addRow.click({ force: true }).catch(() => {});
-    await page.waitForTimeout(3000);
-  } else {
-    await page.keyboard.press('Tab');
-    await page.waitForTimeout(1500);
-  }
+  await page.waitForTimeout(1500);
+  const grid = page.locator('[data-fieldname="items"]').first();
+  await grid.scrollIntoViewIfNeeded().catch(() => {});
+  // الصف الأول موجود افتراضيًا — بنملا فيه مباشرة
   const itemInp = page.locator('[data-fieldname="items"] [data-fieldname="item_code"] input').first();
-  await itemInp.click();
-  await itemInp.fill('جبنة');
+  await itemInp.click({ force: true }).catch(() => {});
+  await itemInp.fill('جبنة رومي');
   await page.waitForTimeout(2500);
   const opt = page.locator('.awesomplete ul li, .awesomplete li').first();
   if (await opt.count()) { await opt.click(); } else { await page.keyboard.press('Enter'); }
-  await page.waitForTimeout(2500);
+  await page.waitForTimeout(3000);
   const qty = page.locator('[data-fieldname="items"] [data-fieldname="qty"] input').first();
+  await qty.click({ force: true }).catch(() => {});
   await qty.fill('10');
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(1200);
   const rate = page.locator('[data-fieldname="items"] [data-fieldname="basic_rate"] input').first();
+  await rate.click({ force: true }).catch(() => {});
   await rate.fill('100');
   await page.keyboard.press('Tab');
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(2500);
+  const wh = await page.locator('[data-fieldname="to_warehouse"] input').first().inputValue().catch(() => '');
+  const it = await itemInp.inputValue().catch(() => '');
+  const q = await qty.inputValue().catch(() => '');
+  console.log('S07_WH=' + wh + ' S07_ITEM=' + it + ' S07_QTY=' + q);
 });
 
-// ٠٨ — رصيد المخزون
 await scene(page, 'رصيد المخزون', 'تقرير رصيد المخزون بالصنف والكمية والقيمة', null, '08-stock-balance.png', async () => {
   await page.goto(BASE + '/app/query-report/Stock Balance', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(9000);

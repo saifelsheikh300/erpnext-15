@@ -119,6 +119,19 @@ jobs:
           frappe.connect()
           frappe.set_user("Administrator")
 
+          if not frappe.is_setup_complete():
+              print("SETUP_FALLBACK")
+              frappe.db.set_value("Installed Application", {"app_name": ("in", ["frappe", "erpnext"])},
+                                  "is_setup_complete", 1)
+              frappe.db.set_single_value("System Settings", "setup_complete", 1)
+              frappe.db.set_single_value("System Settings", "country", "Egypt")
+              frappe.db.set_single_value("System Settings", "currency", "EGP")
+              frappe.db.set_single_value("System Settings", "time_zone", "Africa/Cairo")
+              frappe.db.set_single_value("System Settings", "language", "ar")
+              frappe.db.commit()
+          print("SETUP_COMPLETE=" + str(frappe.is_setup_complete()))
+          print("COMPANIES=" + str(frappe.get_all("Company", pluck="name")))
+
           if not frappe.db.exists("Item Group", "All Item Groups"):
               frappe.get_doc({"doctype": "Item Group", "item_group_name": "All Item Groups",
                               "is_group": 1}).insert(ignore_permissions=True)

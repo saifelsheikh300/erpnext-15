@@ -38,9 +38,13 @@ HOOKS="$APP/restore_app/hooks.py"
 if grep -q "backups_fix.js" "$HOOKS" 2>/dev/null; then
   ok "hooks.py فيه السطر خلاص"
 else
-  printf '\napp_include_js = ["public/js/backups_fix.js"]\n' >> "$HOOKS"
+  # لازم نتأكد إن الملف منتهي بسطر جديد، وإلا السطر الجديد بيلزق في آخر سطر ويكسر الملف
+  [ -s "$HOOKS" ] && [ -n "$(tail -c1 "$HOOKS")" ] && printf '\n' >> "$HOOKS"
+  printf 'app_include_js = ["public/js/backups_fix.js"]\n' >> "$HOOKS"
   ok "السطر اتضاف في hooks.py"
 fi
+"$BENCH_DIR/env/bin/python" -c "import ast,sys; ast.parse(open('$HOOKS').read())" 2>/dev/null \
+  && ok "hooks.py سليم" || die "hooks.py باظ بعد الإضافة — رجّع النسخة من $APP.bak"
 [ -f "$APP/restore_app/api.py" ] && ok "api.py في مكانه: $APP/restore_app/api.py"
 
 say "٣) فحص إن الملفين الجداد فعلاً موجودين بالكود الصح"
@@ -97,7 +101,7 @@ except Exception as e:
 frappe.destroy()
 PY
 RC=$?
-[ "$RC" = "0" ] && ok "الفحص الداخلي عدّى" || bad "الفحص الداخلي فشل (كود $RC)"
+[ "$RC" = "0" ] && ok "الفحص الداخلي عدّى" || bad "الفحص الداخلي فشل (كود $RC) — التحقق النهائي هيتم من الـendpoint على HTTP"
 
 say "تم"
 cat <<MSG

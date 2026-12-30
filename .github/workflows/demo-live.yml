@@ -36,11 +36,15 @@ jobs:
         run: |
           set +e
           BENCH="$HOME/frappe/frappe-bench"
-          SITE=$(ls "$BENCH/sites" | grep -v -e assets -e apps.txt -e common_site_config.json | head -1)
+          SITE=$(ls "$BENCH/sites" | grep -v -e '^assets$' -e '^apps.txt$' -e '^apps.json$' -e '^common_site_config.json$' -e '^\.' | head -1)
+          echo "SITE_FOUND=$SITE"
           echo "SITE=$SITE" | tee /tmp/seed.log
           BASE="http://127.0.0.1:8000"
           CJ=/tmp/demo_cj
-          curl -s -c $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -d "{\"usr\":\"Administrator\",\"pwd\":\"$DEMO_ADMIN_PASSWORD\"}" "$BASE/api/method/login" -o /dev/null -w 'LOGIN=%{http_code}\n' 2>&1 | tee -a /tmp/seed.log
+          INSTPW=$(grep '^ADMINPASS=' "$HOME/erpnext-passwords.txt" 2>/dev/null | cut -d= -f2)
+          curl -s -c $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -d "{\"usr\":\"Administrator\",\"pwd\":\"$INSTPW\"}" "$BASE/api/method/login" -o /dev/null -w 'LOGIN=%{http_code}\n' 2>&1 | tee -a /tmp/seed.log
+          curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X PUT "$BASE/api/resource/User/Administrator" -d "{\"new_password\":\"$DEMO_ADMIN_PASSWORD\",\"language\":\"ar\"}" -o /tmp/pw.json -w 'SETPW=%{http_code}\n' 2>&1 | tee -a /tmp/seed.log
+          curl -s -c $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -d "{\"usr\":\"Administrator\",\"pwd\":\"$DEMO_ADMIN_PASSWORD\"}" "$BASE/api/method/login" -o /dev/null -w 'LOGIN2=%{http_code}\n' 2>&1 | tee -a /tmp/seed.log
           post() { curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST "$BASE/api/resource/$1" -d "$2" -o /tmp/r.json -w "%{http_code}"; }
           echo "GROUP01=$(post 'Item%20Group' '{"item_group_name":"البان واجبان","parent_item_group":"All Item Groups","is_group":0}')" | tee -a /tmp/seed.log
           echo "GROUP05=$(post 'Item%20Group' '{"item_group_name":"مواد غذائية","parent_item_group":"All Item Groups","is_group":0}')" | tee -a /tmp/seed.log
@@ -71,7 +75,8 @@ jobs:
           done
           echo "TUNNEL_URL=$URL"
           BENCH="$HOME/frappe/frappe-bench"
-          SITE=$(ls "$BENCH/sites" | grep -v -e assets -e apps.txt -e common_site_config.json | head -1)
+          SITE=$(ls "$BENCH/sites" | grep -v -e '^assets$' -e '^apps.txt$' -e '^apps.json$' -e '^common_site_config.json$' -e '^\.' | head -1)
+          echo "SITE_FOUND=$SITE"
           if [ -n "$URL" ]; then
             echo "TUNNEL_UP=$URL"
             H=${URL#https://}

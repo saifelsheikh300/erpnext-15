@@ -21,9 +21,17 @@ page.on('requestfailed', (r) => console.log('REQFAIL=' + r.url().slice(0, 120)))
 
 await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' });
 if (/setup-wizard/.test(page.url())) { log('FATAL', 'setup-wizard'); await browser.close(); process.exit(2); }
-await page.waitForSelector('#login_email', { timeout: 60000 });
-await page.fill('#login_email', 'Administrator');
-await page.fill('#login_password', 'admin');
+try {
+  await page.waitForSelector('#login_email, input[name="usr"]', { timeout: 45000 });
+} catch (e) {
+  log('LOGIN_PAGE_URL', page.url());
+  log('LOGIN_PAGE_TITLE', await page.title().catch(() => ''));
+  const body = await page.locator('body').innerText().catch(() => '');
+  log('LOGIN_BODY', body.slice(0, 300).replace(/\s+/g, ' '));
+  throw e;
+}
+await page.fill('#login_email, input[name="usr"]', 'Administrator');
+await page.fill('#login_password, input[name="pwd"]', 'admin');
 await page.click('.btn-login');
 await page.waitForTimeout(6000);
 if (!/\/app/.test(page.url())) { log('FATAL', 'login ' + page.url()); await browser.close(); process.exit(3); }

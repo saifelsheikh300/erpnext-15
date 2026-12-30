@@ -7,7 +7,7 @@ set -uo pipefail
 
 SITE="${1:-site1.local}"
 BENCH_DIR="${2:-$HOME/frappe/frappe-bench}"
-PIN="${FB_PIN:-main}"
+PIN="${FB_PIN:-item-codes-v1}"
 
 say() { printf '\n==> %s\n' "$*"; }
 ok()  { printf '   ✔ %s\n' "$*"; }

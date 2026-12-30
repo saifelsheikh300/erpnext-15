@@ -338,11 +338,41 @@ await scene(page, 'رصيد المخزون', 'تقرير رصيد المخزون
     console.log('S08_LEDGER_ROWS=' + rows + ' S08_LEDGER=' + tableText.replace(/\s+/g, ' ').slice(0, 240));
     if (rows && tableText.includes(ITEM_CODE)) {
       console.log('S08_FALLBACK_LEDGER=1');
+      // نقفل تقويم التاريخ وأي popup قبل التصوير
+      await page.keyboard.press('Escape').catch(() => {});
+      await page.mouse.click(5, 5).catch(() => {});
+      await page.waitForTimeout(1200);
       return;
     }
   }
   if (!rows || !tableText.includes(ITEM_CODE)) throw new Error('S08_NO_ROWS rows=' + rows);
 });
+
+// ٠٨ (قص): رأس الأعمدة + صف الصنف بس، من غير تقويم ولا صفوف تانية
+try {
+  await page.keyboard.press('Escape').catch(() => {});
+  await page.mouse.click(5, 5).catch(() => {});
+  await page.waitForTimeout(800);
+  const row = page.locator('.dt-row').filter({ hasText: ITEM_CODE }).first();
+  if (await row.count()) {
+    await row.scrollIntoViewIfNeeded().catch(() => {});
+    await page.waitForTimeout(600);
+    const rb = await row.boundingBox();
+    const hb = await page.locator('.dt-header').first().boundingBox().catch(() => null);
+    if (rb) {
+      const top = hb ? Math.min(hb.y, rb.y) : rb.y;
+      const height = Math.max(40, rb.y + rb.height - top);
+      await page.screenshot({ path: `${OUT}/08-stock-balance.png`, clip: { x: rb.x, y: top, width: rb.width, height } });
+      console.log('S08_CROP=1 w=' + rb.width + ' h=' + height);
+    } else {
+      console.log('S08_CROP=0 no-row-box');
+    }
+  } else {
+    console.log('S08_CROP=0 no-row');
+  }
+} catch (e) {
+  console.log('S08_CROP_FAIL ' + e.message.split('\n')[0]);
+}
 
 // ٠٩ — لقطة القفل: قائمة الأصناف بالكود الجديد
 await scene(page, 'الأصناف بالكود الجديد', 'قائمة الأصناف وفيها الصنف الجديد بكوده', '.list-row, .grid-row', '09-items-with-code.png', async () => {

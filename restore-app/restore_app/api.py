@@ -67,23 +67,29 @@ def download_backup(filename=None):
     frappe.local.response.content_type = "application/gzip"
 
 
-def redirect_backup_download():
-    """هوك before_request: أي طلب على /backups/<file> يتحوّل على الـendpoint بتاعنا.
+def fix_backup_headers(response=None, request=None):
+    """هوك after_request: ردود /backups/ بتطلع من غير Content-Encoding.
 
-    كده التحويل من السيرفر مش من المتصفح — مفيش اعتماد على JS ولا كاش.
+    السبب: frappe بيخدم ملف `.sql.gz` بـ`Content-Encoding: gzip` (من werkzeug send_file)،
+    والمتصفح بيفك الضغط فيطلع ملف تالف/ناقص. بنشيل الهيدر ونحدد النوع صح، وكمان
+    بنمنع الكاش عشان ما يترجعش نسخة قديمة (304).
     """
     try:
-        path = frappe.local.request.path or ""
+        path = ""
+        if request is not None:
+            path = getattr(request, "path", "") or ""
+        else:
+            req = getattr(frappe.local, "request", None)
+            path = getattr(req, "path", "") or ""
+        is_backup = path.startswith("/backups/") or "restore_app.api.download_backup" in path
+        if not is_backup:
+            return response
+        headers = getattr(response, "headers", None)
+        if headers is None:
+            return response
+        headers.pop("Content-Encoding", None)
+        headers["Content-Type"] = "application/gzip"
+        headers["Cache-Control"] = "no-store"
     except Exception:
-        return
-    if not path.startswith("/backups/"):
-        return
-    name = path.split("/backups/", 1)[1]
-    if not name:
-        return
-    from urllib.parse import quote
-
-    frappe.local.flags.redirect_location = (
-        "/api/method/restore_app.api.download_backup?filename=" + quote(name)
-    )
-    raise frappe.Redirect
+        pass
+    return response

@@ -153,12 +153,15 @@ jobs:
                                       "item_group": "أجبان", "stock_uom": "Nos",
                                       "standard_rate": 50 + i}).insert(ignore_permissions=True)
               frappe.db.commit()
+              _cg = frappe.db.get_value("Customer Group", {"is_group": 0}, "name")
+              _tr = frappe.db.get_value("Territory", {"is_group": 0}, "name")
+              print("SEED_CG=%s SEED_TR=%s" % (_cg, _tr))
               for i in range(1, 6):
                   name = "RST-CUST-%02d" % i
                   if not frappe.db.exists("Customer", name):
                       frappe.get_doc({"doctype": "Customer", "customer_name": name,
-                                      "customer_group": "All Customer Groups",
-                                      "territory": "All Territories"}).insert(ignore_permissions=True)
+                                      "customer_group": _cg,
+                                      "territory": _tr}).insert(ignore_permissions=True)
               frappe.db.commit()
               print("SEED_ITEMS=%d" % frappe.db.count("Item"))
               print("SEED_GROUPS_CODED=%d" % frappe.db.count(

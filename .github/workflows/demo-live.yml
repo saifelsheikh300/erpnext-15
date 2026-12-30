@@ -66,13 +66,13 @@ jobs:
           done
           if [ "$ok" != "1" ]; then echo "NO_CLOUDFLARED"; exit 1; fi
           chmod +x /tmp/cloudflared
-          setsid nohup ssh -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes -R 80:localhost:8000 nokey@serveo.net > /tmp/serveo.log 2>&1 < /dev/null &
+          setsid nohup ssh -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes -R 80:localhost:8000 nokey@localhost.run > /tmp/lhr.log 2>&1 < /dev/null &
           for n in $(seq 1 40); do
-            SURL=$(grep -oE 'https://[a-z0-9.-]+\.serveo\.net' /tmp/serveo.log | head -1)
+            SURL=$(grep -oE 'https://[a-z0-9-]+\.lhr\.life' /tmp/lhr.log | head -1)
             [ -n "$SURL" ] && break
             sleep 2
           done
-          echo "SERVEO_URL=${SURL:-none}"
+          echo "LHR_URL=${SURL:-none}"
           if [ -n "${SURL:-}" ]; then URL="$SURL"; else
             setsid nohup /tmp/cloudflared tunnel --url http://127.0.0.1:8000 --no-autoupdate > /tmp/tunnel.log 2>&1 < /dev/null &
           fi

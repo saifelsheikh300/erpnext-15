@@ -35,26 +35,27 @@ mkdir -p "$APP/restore_app/public/js"
 cp "$TMP/api.py" "$APP/restore_app/api.py"
 cp "$TMP/backups_fix.js" "$APP/restore_app/public/js/backups_fix.js"
 HOOKS="$APP/restore_app/hooks.py"
-# التحويل من السيرفر: نضيف الهوك جوه before_request الموجودة (مش بنعمل ليستة جديدة)
+# v2: مفيش أي اعتراض على الطلبات. frappe v15 بيخدم /backups/<file> بنفسه
+# (frappe/app.py:159 -> frappe.utils.response.download_backup -> private/backups).
+# بنشيل أي أثر للهوك القديم لو كان اتضاف (تنضيف idempotent).
 if grep -q "redirect_backup_download" "$HOOKS" 2>/dev/null; then
-  ok "هوك التحويل موجود في hooks.py"
-else
-  "$BENCH_DIR/env/bin/python" - "$HOOKS" <<'PYHOOK'
+  "$BENCH_DIR/env/bin/python" - "$HOOKS" <<'PYUNHOOK'
+import re
 import sys
 
 p = sys.argv[1]
 s = open(p, encoding="utf-8").read()
-entry = '\t"restore_app.api.redirect_backup_download",\n'
-if "before_request = [" in s:
-    s = s.replace("before_request = [", "before_request = [\n" + entry, 1)
-else:
-    if s and not s.endswith("\n"):
-        s += "\n"
-    s += '\nbefore_request = [\n' + entry + ']\n'
+orig = s
+lines = [ln for ln in s.splitlines(True) if "redirect_backup_download" not in ln]
+s = "".join(lines)
+# لو before_request بقت فاضية، بنشيلها بالكامل
+s = re.sub(r"\nbefore_request = \[\s*\]\n", "\n", s)
 open(p, "w", encoding="utf-8").write(s)
-print("HOOK_ADDED")
-PYHOOK
-  ok "هوك التحويل اتضاف في before_request"
+print("HOOK_REMOVED" if s != orig else "HOOK_UNCHANGED")
+PYUNHOOK
+  ok "هوك التحويل القديم اتشال من hooks.py"
+else
+  ok "مفيش هوك تحويل في hooks.py (تمام)"
 fi
 
 if grep -q "backups_fix.js" "$HOOKS" 2>/dev/null; then
@@ -85,7 +86,7 @@ ok "migrate خلص"
 "$BENCH_BIN" restart >/dev/null 2>&1 || echo "   (restart محتاج sudo — اعمله بنفسك لو مطلوب)"
 ok "الكاش اتمسح"
 
-say "٤ب) التحقق من التحويل على السيرفر (من غير JS)"
+say "٤ب) التحقق من خدمة /backups من frappe نفسه (من غير أي اعتراض)"
 PORT=$("$BENCH_DIR/env/bin/python" - "$BENCH_DIR/sites/common_site_config.json" <<'PYPORT' 2>/dev/null
 import json, sys
 try:
@@ -98,12 +99,28 @@ PYPORT
 [ -z "$PORT" ] && PORT=8000
 LATEST_FILE=$(ls -t "$BENCH_DIR/sites/$SITE/private/backups" 2>/dev/null | grep -m1 'database.sql.gz')
 if [ -n "$LATEST_FILE" ]; then
-  LOC=$(curl -s -o /dev/null -m 20 -w '%{http_code} %{redirect_url}' -H "Host: $SITE" "http://127.0.0.1:$PORT/backups/$LATEST_FILE")
+  DISK_SIZE=$(stat -c%s "$BENCH_DIR/sites/$SITE/private/backups/$LATEST_FILE" 2>/dev/null || echo 0)
+  LOC=$(curl -s -o /tmp/fb_served.bin -m 60 -w '%{http_code} %{redirect_url}' -H "Host: $SITE" "http://127.0.0.1:$PORT/backups/$LATEST_FILE")
+  GOT_SIZE=$(stat -c%s /tmp/fb_served.bin 2>/dev/null || echo 0)
   echo "   /backups/$LATEST_FILE => $LOC"
+  echo "   DISK_SIZE=$DISK_SIZE SERVED_SIZE=$GOT_SIZE"
   case "$LOC" in
-    30*) ok "السيرفر بيحوّل على الـendpoint (كود ${LOC%% *})" ;;
-    *)   bad "مفيش تحويل من السيرفر (كود ${LOC%% *}) — الزرار لسه هيجيب الملف القديم" ;;
+    200*)
+      ok "السيرفر بيرد 200 مباشرة (مفيش تحويل)"
+      if [ "$DISK_SIZE" = "$GOT_SIZE" ] && [ "$GOT_SIZE" -gt 1024 ]; then
+        ok "حجم الرد = حجم الملف على القرص ($GOT_SIZE بايت)"
+      else
+        die "حجم الرد مش مطابق للقرص (رد $GOT_SIZE / قرص $DISK_SIZE)"
+      fi
+      ;;
+    30*) die "لسه فيه تحويل (كود ${LOC%% *}) — فيه اعتراض تاني لازم يتشال" ;;
+    *)   die "الرد مش 200 (كود ${LOC%% *}) — الصفحة نفسها واقعة" ;;
   esac
+  APP_CODE=$(curl -s -o /dev/null -m 30 -w '%{http_code}' -H "Host: $SITE" "http://127.0.0.1:$PORT/app")
+  PING_CODE=$(curl -s -o /dev/null -m 30 -w '%{http_code}' -H "Host: $SITE" "http://127.0.0.1:$PORT/api/method/ping")
+  echo "   /app => $APP_CODE   /api/method/ping => $PING_CODE"
+  [ "$APP_CODE" = "200" ] && ok "الموقع شغال (/app = 200)" || die "/app رجع $APP_CODE — الموقع واقف"
+  [ "$PING_CODE" = "200" ] && ok "الـAPI شغال" || bad "/api/method/ping رجع $PING_CODE"
 fi
 
 say "٥) التحقق: الملف اللي على القرص + الـendpoint"

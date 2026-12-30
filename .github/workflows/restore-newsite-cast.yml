@@ -1,0 +1,75 @@
+name: restore-newsite-cast
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/restore-newsite-cast.yml'
+concurrency:
+  group: restore-newsite-cast
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  cast:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: "install"
+        env:
+          DB_ROOT_PASSWORD: root
+        run: |
+          set +e
+          bash "$GITHUB_WORKSPACE/install-bench-ubuntu.sh" > /tmp/install.log 2>&1
+          echo "INSTALL_RC=$?"
+          tail -6 /tmp/install.log
+
+      - name: "seed items"
+        run: |
+          set +e
+          BENCH="$HOME/frappe/frappe-bench"
+          SITE=$(basename "$(dirname "$(ls -d "$BENCH/sites"/*/site_config.json 2>/dev/null | head -1)")")
+          echo "SITE=$SITE"
+          INSTPW=$(grep '^ADMINPASS=' "$HOME/erpnext-passwords.txt" | cut -d= -f2)
+          BASE="http://127.0.0.1:8000"
+          CJ=/tmp/cj
+          curl -s -c $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -d "{\"usr\":\"Administrator\",\"pwd\":\"$INSTPW\"}" "$BASE/api/method/login" -o /dev/null -w 'LOGIN=%{http_code}\n'
+          curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST "$BASE/api/method/frappe.desk.page.setup_wizard.setup_wizard.setup_complete" -d '{"args":{"language":"ar","country":"Egypt","currency":"EGP","timezone":"Africa/Cairo","company_name":"SEIF DEMO","company_abbr":"SD","chart_of_accounts":"Standard"}}' -o /dev/null -w 'SETUP=%{http_code}\n'
+          post() { curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST "$BASE/api/resource/$1" -d "$2" -o /dev/null -w "%{http_code}"; }
+          echo "GRP=$(post 'Item%20Group' '{"item_group_name":"مواد غذائية","parent_item_group":"All Item Groups","is_group":0}')"
+          for row in "05010001|ارز|مواد غذائية|Kg" "05010002|سكر|مواد غذائية|Kg" "05010003|مكرونة|مواد غذائية|Kg" "05010004|زيت|مواد غذائية|Nos"; do
+            IFS='|' read -r code name grp uom <<< "$row"
+            echo "$code=$(post Item "{\"item_code\":\"$code\",\"item_name\":\"$name\",\"item_group\":\"$grp\",\"stock_uom\":\"$uom\",\"is_stock_item\":1}")"
+          done
+          echo "ITEMS=$(cd "$BENCH" && bench --site "$SITE" mariadb -e 'SELECT COUNT(*) AS items FROM tabItem;' 2>/dev/null | tail -2 | head -1 | tr -d '[:space:]')"
+
+      - name: "record new-site restore"
+        run: |
+          set +e
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y asciinema >/dev/null 2>&1 || true
+          echo "c2V0IC1lCkJFTkNIPSIkSE9NRS9mcmFwcGUvZnJhcHBlLWJlbmNoIgpTSVRFMT0kKGJhc2VuYW1lICIkKGRpcm5hbWUgIiQobHMgLWQgIiRCRU5DSC9zaXRlcyIvKi9zaXRlX2NvbmZpZy5qc29uIDI+L2Rldi9udWxsIHwgaGVhZCAtMSkiKSIpCkRCUEFTUz0kKGdyZXAgJ15EQlBBU1M9JyAiJEhPTUUvZXJwbmV4dC1wYXNzd29yZHMudHh0IiB8IGN1dCAtZD0gLWYyKQpBRE1JTjI9IkRlbW8kKGhlYWQgLWM5IC9kZXYvdXJhbmRvbSB8IGJhc2U2NCB8IHRyIC1kYyAnQS1aYS16MC05JykiCkJLPSQobHMgLXQgIiRCRU5DSC9zaXRlcy8kU0lURTEvcHJpdmF0ZS9iYWNrdXBzIiB8IGdyZXAgLW0xICdkYXRhYmFzZS5zcWwuZ3onKQpCSz0iJEJFTkNIL3NpdGVzLyRTSVRFMS9wcml2YXRlL2JhY2t1cHMvJEJLIgpjZCAiJEJFTkNIIgplY2hvICI9PT0gMCkgc291cmNlIHNpdGUgYW5kIGJhY2t1cCIKZWNobyAiU09VUkNFX1NJVEU9JFNJVEUxIgplY2hvICJCQUNLVVA9JEJLIgplY2hvCmVjaG8gIj09PSAxKSBuZXcgc2l0ZSIKZWNobyAiXCQgYmVuY2ggbmV3LXNpdGUgc2l0ZTIubG9jYWwgLS1hZG1pbi1wYXNzd29yZCAqKioqIC0tZGItcm9vdC1wYXNzd29yZCAqKioqIgpiZW5jaCBuZXctc2l0ZSBzaXRlMi5sb2NhbCAtLWFkbWluLXBhc3N3b3JkICIkQURNSU4yIiAtLWRiLXJvb3QtcGFzc3dvcmQgIiREQlBBU1MiIC0tbm8tbWFyaWFkYi1zb2NrZXQgMj4mMSB8IHRhaWwgLTEyCmVjaG8KZWNobyAiPT09IDIpIHJlc3RvcmUgdGhlIGJhY2t1cCBpbnRvIHRoZSBuZXcgc2l0ZSIKZWNobyAiXCQgYmVuY2ggLS1zaXRlIHNpdGUyLmxvY2FsIHJlc3RvcmUgXCRCQUNLVVAgLS1mb3JjZSAtLWRiLXJvb3QtcGFzc3dvcmQgKioqKiIKYmVuY2ggLS1zaXRlIHNpdGUyLmxvY2FsIHJlc3RvcmUgIiRCSyIgLS1mb3JjZSAtLWRiLXJvb3QtcGFzc3dvcmQgIiREQlBBU1MiIDI+JjEgfCB0YWlsIC0xMgplY2hvCmVjaG8gIj09PSAzKSBtaWdyYXRlIgplY2hvICJcJCBiZW5jaCAtLXNpdGUgc2l0ZTIubG9jYWwgbWlncmF0ZSIKYmVuY2ggLS1zaXRlIHNpdGUyLmxvY2FsIG1pZ3JhdGUgMj4mMSB8IHRhaWwgLTYKZWNobwplY2hvICI9PT0gNCkgcmVzdGFydCB0aGUgd2ViIHNlcnZpY2UiCmVjaG8gIlwkIHN1ZG8gc3lzdGVtY3RsIHJlc3RhcnQgZXJwbmV4dCIKc3VkbyBzeXN0ZW1jdGwgcmVzdGFydCBlcnBuZXh0IHx8IHRydWUKc2xlZXAgMTAKZWNobwplY2hvICI9PT0gNSkgdmVyaWZ5IHRoZSBuZXcgc2l0ZSBhbnN3ZXJzIgplY2hvICJcJCBjdXJsIC1vIC9kZXYvbnVsbCAtdyAnJXtodHRwX2NvZGV9JyAtSCAnSG9zdDogc2l0ZTIubG9jYWwnIGh0dHA6Ly9sb2NhbGhvc3Q6ODAwMC9hcHAiCmN1cmwgLXMgLW8gL2Rldi9udWxsIC13ICdBUFBfQ09ERT0le2h0dHBfY29kZX1cbicgLUggIkhvc3Q6IHNpdGUyLmxvY2FsIiBodHRwOi8vbG9jYWxob3N0OjgwMDAvYXBwCmVjaG8gIlwkIGJlbmNoIC0tc2l0ZSBzaXRlMi5sb2NhbCBtYXJpYWRiIC1lICdTRUxFQ1QgQ09VTlQoKikgQVMgaXRlbXMgRlJPTSB0YWJJdGVtOyciCmJlbmNoIC0tc2l0ZSBzaXRlMi5sb2NhbCBtYXJpYWRiIC1lICJTRUxFQ1QgQ09VTlQoKikgQVMgaXRlbXMgRlJPTSB0YWJJdGVtOyIgMj4mMSB8IHRhaWwgLTUKZWNobyAiTkVXX1NJVEVfUkVTVE9SRV9ET05FPTEiCg==" | base64 -d > /tmp/do_new.sh
+          mkdir -p demo-artifacts
+          if command -v asciinema >/dev/null 2>&1; then
+            asciinema rec /tmp/new-site.cast -c "bash /tmp/do_new.sh" --overwrite --idle-time-limit 2 --cols 120 --rows 40 || true
+          else
+            script --timing=/tmp/new-site.timing -c "bash /tmp/do_new.sh" /tmp/new-site.typescript || true
+          fi
+          ls -l /tmp/new-site.cast /tmp/new-site.typescript 2>/dev/null
+          cp /tmp/new-site.cast demo-artifacts/new-site-restore.cast 2>/dev/null || cp /tmp/new-site.typescript demo-artifacts/new-site-restore.typescript 2>/dev/null
+          git config user.name saifelsheikh300
+          git config user.email saifelsheikh300@users.noreply.github.com
+          git add -f demo-artifacts || true
+          git commit -m "new site restore cast" || true
+          git pull --rebase origin item-codes-v1 || true
+          git push origin HEAD:item-codes-v1 || true
+
+      - name: "summary"
+        if: always()
+        run: |
+          {
+            echo "### new site restore"
+            echo '```'
+            ls -l demo-artifacts 2>/dev/null
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

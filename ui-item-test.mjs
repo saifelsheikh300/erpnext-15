@@ -12,6 +12,12 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, locale: 'ar-EG' });
 const page = await ctx.newPage();
 page.setDefaultTimeout(60000);
+page.on('console', (m) => {
+  const t = m.text();
+  if (/SHRH_|error|Error|frappe/.test(t)) console.log('CONSOLE=' + t.slice(0, 200));
+});
+page.on('pageerror', (e) => console.log('PAGEERROR=' + String(e).slice(0, 200)));
+page.on('requestfailed', (r) => console.log('REQFAIL=' + r.url().slice(0, 120)));
 
 await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' });
 if (/setup-wizard/.test(page.url())) { log('FATAL', 'setup-wizard'); await browser.close(); process.exit(2); }

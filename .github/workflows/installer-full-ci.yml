@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   full:
@@ -20,6 +20,25 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
+
+      - name: "استرجاع المثبّت v6 + إصلاح Content-Encoding"
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/e34dea3c/install-bench-ubuntu.sh" -o install-bench-ubuntu.sh
+          echo "aW1wb3J0IHN5cwpwID0gImluc3RhbGwtYmVuY2gtdWJ1bnR1LnNoIgpzID0gb3BlbihwLCBlbmNvZGluZz0idXRmLTgiKS5yZWFkKCkKaWYgIkJBQ0tVUF9DRV9GSVgiIGluIHM6CiAgICBwcmludCgiQUxSRUFEWSIpCiAgICByYWlzZSBTeXN0ZW1FeGl0KDApCm9sZCA9ICcnJyMg2KfZhNmH2YjZgyDYqNmK2KrYrdmF2ZHZhCDZiNmC2Kog2KrYtNi62YrZhCDYp9mE2LnZhdmE2YrYqSDigJQg2YTYp9iy2YUg2YbYudmK2K8g2KrYtNi62YrZhCDYrtiv2YXYqSDYp9mE2YjZitioINmG2YHYs9mH2Kcg2KfZhNmE2Yog2KjYqtiu2K/ZhSDYp9mE2KjZiNix2KoKZm9yIHN2YyBpbiBmcmFwcGUtYmVuY2gtd2ViIGZyYXBwZS1iZW5jaC13ZWIuc2VydmljZTsgZG8KICBpZiBzdWRvIC1uIHN5c3RlbWN0bCByZXN0YXJ0ICIkc3ZjIiA+L2Rldi9udWxsIDI+JjE7IHRoZW4KICAgIG9rICLYrtiv2YXYqSDYp9mE2YjZitioICRzdmMg2KfYqti52KfYr9iqINio2LnYryDYp9mE2YfZiNmDIgogICAgc2xlZXAgNgogICAgYnJlYWsKICBmaQpkb25lJycnCm5ldyA9ICcnJyMg2LTYqNmD2Kkg2KPZhdin2YY6INiq2LnYr9mK2YQgc2VuZF9wcml2YXRlX2ZpbGUg2YHZiiBmcmFwcGUg2YbZgdiz2YfYpyAo2KjZiti02KrYutmEINmF2YYg2LrZitixINij2Yog2YfZiNmDKQpSRVNQX1BZPSIkQkVOQ0hfRElSL2FwcHMvZnJhcHBlL2ZyYXBwZS91dGlscy9yZXNwb25zZS5weSIKaWYgWyAtZiAiJFJFU1BfUFkiIF07IHRoZW4KICBDRV9SRVNVTFQ9JChweXRob24zIC0gIiRSRVNQX1BZIiA8PCdQQVRDSF9DRScgMj4mMQppbXBvcnQgYXN0LCBzeXMKcCA9IHN5cy5hcmd2WzFdCnMgPSBvcGVuKHAsIGVuY29kaW5nPSJ1dGYtOCIpLnJlYWQoKQppZiAiQkFDS1VQX0NFX0ZJWCIgaW4gczoKICAgIHByaW50KCJDRV9QQVRDSD1hbHJlYWR5IikKICAgIHJhaXNlIFN5c3RlbUV4aXQoMCkKb2xkID0gIlxcdFxcdFxcdGRvd25sb2FkX25hbWU9ZmlsZW5hbWUgaWYgYXNfYXR0YWNobWVudCBlbHNlIE5vbmUsXFxuXFx0XFx0KVxcblxcblxcdHJldHVybiByZXNwb25zZSIKbmV3ID0gKCJcXHRcXHRcXHRkb3dubG9hZF9uYW1lPWZpbGVuYW1lIGlmIGFzX2F0dGFjaG1lbnQgZWxzZSBOb25lLFxcblxcdFxcdClcXG5cXG4iCiAgICAgICAiXFx0XFx0IyBCQUNLVVBfQ0VfRklYOiBneiByYXdcXG4iCiAgICAgICAiXFx0XFx0aWYgc3RyKGZpbGVuYW1lKS5lbmRzd2l0aChcXCIuZ3pcXCIpOlxcbiIKICAgICAgICJcXHRcXHRcXHRyZXNwb25zZS5oZWFkZXJzLnBvcChcXCJDb250ZW50LUVuY29kaW5nXFwiLCBOb25lKVxcbiIKICAgICAgICJcXHRcXHRcXHRyZXNwb25zZS5oZWFkZXJzW1xcIkNvbnRlbnQtVHlwZVxcIl0gPSBcXCJhcHBsaWNhdGlvbi9nemlwXFwiXFxuIgogICAgICAgIlxcdFxcdFxcdHJlc3BvbnNlLmhlYWRlcnNbXFwiQ2FjaGUtQ29udHJvbFxcIl0gPSBcXCJuby1zdG9yZVxcIlxcblxcbiIKICAgICAgICJcXHRyZXR1cm4gcmVzcG9uc2UiKQppZiBvbGQgbm90IGluIHM6CiAgICBwcmludCgiQ0VfUEFUQ0g9bm9wYXR0ZXJuIikKICAgIHJhaXNlIFN5c3RlbUV4aXQoMSkKczIgPSBzLnJlcGxhY2Uob2xkLCBuZXcsIDEpCmFzdC5wYXJzZShzMikKb3BlbihwLCAidyIsIGVuY29kaW5nPSJ1dGYtOCIpLndyaXRlKHMyKQpwcmludCgiQ0VfUEFUQ0g9MSIpClBBVENIX0NFCikKICBlY2hvICIgICAgICRDRV9SRVNVTFQiCiAgY2FzZSAiJENFX1JFU1VMVCIgaW4KICAgIENFX1BBVENIPTF8Q0VfUEFUQ0g9YWxyZWFkeSkgb2sgInNlbmRfcHJpdmF0ZV9maWxlINin2KrYuNio2LcgKNmF2YHZiti0IENvbnRlbnQtRW5jb2Rpbmcg2YTZhdmE2YHYp9iqIC5neikiIDs7CiAgICAqKSB3YXJuICLYqti52K/ZitmEIHNlbmRfcHJpdmF0ZV9maWxlINmF2KfYrdi12YTYtCDigJQgJENFX1JFU1VMVCI7IHJldmlld19hZGQgItix2KfYrNi5ICRSRVNQX1BZICjYpdi12YTYp9itIENvbnRlbnQtRW5jb2RpbmcpIiA7OwogIGVzYWMKZWxzZQogIHdhcm4gItmF2LQg2YTYp9mC2YogJFJFU1BfUFkiCmZpCiMg2KfZhNmH2YjZgy/Yp9mE2KrYudiv2YrZhCDYqNmK2KrYrdmF2ZHZhNmI2Kcg2YjZgtiqINiq2LTYutmK2YQg2KfZhNi52YXZhNmK2Kkg4oCUINin2YTYrtiv2YXYqSDYp9mE2YTZiiDYqNiq2K7Yr9mFIDgwMDAg2KfYs9mF2YfYpyBlcnBuZXh0CmZvciBzdmMgaW4gZXJwbmV4dCBlcnBuZXh0LnNlcnZpY2UgZnJhcHBlLWJlbmNoLXdlYjsgZG8KICBpZiBzdWRvIC1uIHN5c3RlbWN0bCByZXN0YXJ0ICIkc3ZjIiA+L2Rldi9udWxsIDI+JjE7IHRoZW4KICAgIG9rICLYrtiv2YXYqSDYp9mE2YjZitioICRzdmMg2KfYqti52KfYr9iqINio2LnYryDYpdi12YTYp9itINin2YTZh9mK2K/YsdiyIgogICAgc2xlZXAgOAogICAgYnJlYWsKICBmaQpkb25lCmlmIGNvbW1hbmQgLXYgc3lzdGVtY3RsID4vZGV2L251bGwgMj4mMTsgdGhlbgogIGVjaG8gIiAgICAgZXJwbmV4dD0kKHN5c3RlbWN0bCBpcy1hY3RpdmUgZXJwbmV4dCAyPi9kZXYvbnVsbCB8fCBlY2hvIHVua25vd24pIgpmaScnJwppZiBvbGQgbm90IGluIHM6CiAgICBwcmludCgiTk9BTkNIT1IiKQogICAgcmFpc2UgU3lzdGVtRXhpdCgxKQpzID0gcy5yZXBsYWNlKG9sZCwgbmV3LCAxKQpvcGVuKHAsICJ3IiwgZW5jb2Rpbmc9InV0Zi04Iikud3JpdGUocykKcHJpbnQoIlBBVENIRUQiKQo=" | base64 -d > /tmp/patch_inst.py
+          python3 /tmp/patch_inst.py
+          bash -n install-bench-ubuntu.sh
+          wc -c install-bench-ubuntu.sh
+          sha256sum install-bench-ubuntu.sh
+          git config user.name "saifelsheikh300"
+          git config user.email "saifelsheikh300@users.noreply.github.com"
+          git add install-bench-ubuntu.sh
+          if git diff --cached --quiet; then
+            echo "INSTALLER_UNCHANGED=1"
+          else
+            git commit -m "fix(installer): restore v6 + strip Content-Encoding in send_private_file"
+            git push origin HEAD:item-codes-v1 && echo "INSTALLER_PUSHED=1"
+          fi
 
       - name: "تشغيل المثبّت من الأول لآخر محطة"
         env:
@@ -64,23 +83,29 @@ jobs:
           echo "=== HOOKS" | tee -a /tmp/verify.log
           ls "$BENCH/apps" | tee -a /tmp/verify.log
           grep -n "fix_backup_headers\|after_request" "$BENCH/apps/restore_app/restore_app/hooks.py" 2>&1 | tee -a /tmp/verify.log
+          F=$(ls -t "$BENCH/sites/$SITE/private/backups" 2>/dev/null | grep -m1 'database.sql.gz')
           echo "=== SERVICE" | tee -a /tmp/verify.log
-          systemctl is-active frappe-bench-web 2>&1 | tee -a /tmp/verify.log
-          systemctl show -p ExecStart frappe-bench-web 2>&1 | cut -c1-300 | tee -a /tmp/verify.log
-          systemctl show -p ActiveEnterTimestamp frappe-bench-web 2>&1 | tee -a /tmp/verify.log
-          echo "CE_BEFORE_RESTART=$(curl -s -I -b /tmp/cjv -H "Host: $SITE" "http://127.0.0.1:8000/backups/$F" | grep -i '^content-encoding:' | tr -d '\r')" | tee -a /tmp/verify.log
-          sudo -n systemctl restart frappe-bench-web >/dev/null 2>&1 || true
-          sleep 8
-          echo "CE_AFTER_RESTART=$(curl -s -I -b /tmp/cjv -H "Host: $SITE" "http://127.0.0.1:8000/backups/$F" | grep -i '^content-encoding:' | tr -d '\r')" | tee -a /tmp/verify.log
+          ADMINPASS=$(grep -m1 '^ADMINPASS=' "$HOME/erpnext-passwords.txt" | cut -d= -f2-)
+          curl -s -c /tmp/cjv -H "Host: $SITE" -H 'Content-Type: application/json' -d "{\"usr\":\"Administrator\",\"pwd\":\"$ADMINPASS\"}" "http://127.0.0.1:8000/api/method/login" -o /dev/null -w 'LOGIN_PRE=%{http_code}\n' | tee -a /tmp/verify.log
+          for u in erpnext frappe-bench-web; do
+            echo "$u=$(systemctl is-active $u 2>&1)" | tee -a /tmp/verify.log
+          done
+          systemctl show -p ExecStart erpnext 2>&1 | cut -c1-200 | tee -a /tmp/verify.log
+          echo "PROCS=$(ps aux | grep -c '[f]rappe serve')" | tee -a /tmp/verify.log
+          CEH() { curl -s -I -b /tmp/cjv -H "Host: $SITE" "http://127.0.0.1:8000/backups/$F" | grep -i '^content-encoding:' | tr -d '\r'; }
+          echo "CE_BEFORE_RESTART=[$(CEH)]" | tee -a /tmp/verify.log
+          sudo -n systemctl restart erpnext >/dev/null 2>&1 || true
+          sleep 10
+          echo "CE_AFTER_RESTART=[$(CEH)]" | tee -a /tmp/verify.log
+          echo "CE_PATCH_GREP=$(grep -c 'BACKUP_CE_FIX' "$BENCH/apps/frappe/frappe/utils/response.py" 2>/dev/null)" | tee -a /tmp/verify.log
           echo "=== RESTART_STATE" | tee -a /tmp/verify.log
-          ps aux | grep -c '[b]ench serve' | tee -a /tmp/verify.log
+          echo "PROCS_AFTER=$(ps aux | grep -c '[f]rappe serve')" | tee -a /tmp/verify.log
           echo "=== BACKUP" | tee -a /tmp/verify.log
           ADMINPASS=$(grep -m1 '^ADMINPASS=' "$HOME/erpnext-passwords.txt" | cut -d= -f2-)
           echo "ADMINPASS_LEN=${#ADMINPASS}" | tee -a /tmp/verify.log
           curl -s -c /tmp/cjv -H "Host: $SITE" -H 'Content-Type: application/json' \
             -d "{\"usr\":\"Administrator\",\"pwd\":\"$ADMINPASS\"}" \
             "http://127.0.0.1:8000/api/method/login" -o /dev/null -w 'LOGIN=%{http_code}\n' | tee -a /tmp/verify.log
-          F=$(ls -t "$BENCH/sites/$SITE/private/backups" 2>/dev/null | grep -m1 'database.sql.gz')
           DISK=$(stat -c%s "$BENCH/sites/$SITE/private/backups/$F" 2>/dev/null || echo 0)
           curl -sL -b /tmp/cjv -o /tmp/v_plain.bin -m 60 -H "Host: $SITE" "http://127.0.0.1:8000/backups/$F" || true
           curl -s --compressed -b /tmp/cjv -o /tmp/v_comp.bin -m 60 -H "Host: $SITE" "http://127.0.0.1:8000/backups/$F" || true

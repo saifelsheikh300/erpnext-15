@@ -60,13 +60,16 @@ jobs:
           A=$(curl -sL -o /dev/null -w '%{http_code}' -H "Host: $SITE" http://127.0.0.1:8000/app)
           echo "APP_CODE=$A" | tee -a /tmp/verify.log
           echo "=== BACKUP" | tee -a /tmp/verify.log
+          curl -s -c /tmp/cjv -H "Host: $SITE" -H 'Content-Type: application/json' \
+            -d '{"usr":"Administrator","pwd":"admin"}' \
+            "http://127.0.0.1:8000/api/method/login" -o /dev/null -w 'LOGIN=%{http_code}\n' | tee -a /tmp/verify.log
           F=$(ls -t "$BENCH/sites/$SITE/private/backups" 2>/dev/null | grep -m1 'database.sql.gz')
           DISK=$(stat -c%s "$BENCH/sites/$SITE/private/backups/$F" 2>/dev/null || echo 0)
-          curl -sL -o /tmp/v_plain.bin -m 60 -H "Host: $SITE" "http://127.0.0.1:8000/backups/$F" || true
-          curl -s --compressed -o /tmp/v_comp.bin -m 60 -H "Host: $SITE" "http://127.0.0.1:8000/backups/$F" || true
+          curl -sL -b /tmp/cjv -o /tmp/v_plain.bin -m 60 -H "Host: $SITE" "http://127.0.0.1:8000/backups/$F" || true
+          curl -s --compressed -b /tmp/cjv -o /tmp/v_comp.bin -m 60 -H "Host: $SITE" "http://127.0.0.1:8000/backups/$F" || true
           P=$(stat -c%s /tmp/v_plain.bin 2>/dev/null || echo 0)
           C=$(stat -c%s /tmp/v_comp.bin 2>/dev/null || echo 0)
-          CE=$(curl -s -I -H "Host: $SITE" "http://127.0.0.1:8000/backups/$F" | grep -i '^content-encoding:' | tr -d '\r' || true)
+          CE=$(curl -s -I -b /tmp/cjv -H "Host: $SITE" "http://127.0.0.1:8000/backups/$F" | grep -i '^content-encoding:' | tr -d '\r' || true)
           PSHA=$(sha256sum /tmp/v_plain.bin | cut -d' ' -f1); CSHA=$(sha256sum /tmp/v_comp.bin | cut -d' ' -f1)
           DSHA=$(sha256sum "$BENCH/sites/$SITE/private/backups/$F" | cut -d' ' -f1)
           echo "BACKUP_FILE=$F DISK=$DISK PLAIN=$P COMPRESSED=$C CE=[${CE:-none}]" | tee -a /tmp/verify.log

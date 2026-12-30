@@ -300,19 +300,51 @@ jobs:
           import frappe
 
           _sites = __import__("os").path.abspath("sites")
+          for _d in (_sites + "/site1.local/logs", _sites + "/logs", "logs"):
+              __import__("os").makedirs(_d, exist_ok=True)
           frappe.init(site="site1.local", sites_path=_sites)
           frappe.connect()
           frappe.set_user("Administrator")
-          ss = frappe.get_single("System Settings")
-          ss.setup_completed = 1
-          ss.country = "Egypt"
-          ss.currency = "EGP"
-          ss.time_zone = "Africa/Cairo"
-          ss.language = "ar"
-          ss.save(ignore_permissions=True)
+
+          args = {
+              "language": "ar",
+              "country": "Egypt",
+              "timezone": "Africa/Cairo",
+              "currency": "EGP",
+              "company_name": "شركة سيف",
+              "company_abbr": "SEIF",
+              "chart_of_accounts": "Standard",
+              "full_name": "Administrator",
+              "email": "admin@example.com",
+          }
+
+          try:
+              from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
+
+              res = setup_complete(args)
+              print("SETUP_RESULT=" + str(res))
+          except Exception:
+              print("SETUP_WIZARD_ERR")
+              print(frappe.get_traceback())
+
+          if not frappe.is_setup_complete():
+              print("FALLBACK_FLAGS")
+              frappe.db.set_value(
+                  "Installed Application",
+                  {"app_name": ("in", ["frappe", "erpnext"])},
+                  "is_setup_complete",
+                  1,
+              )
+              frappe.db.set_single_value("System Settings", "setup_complete", 1)
+              frappe.db.set_single_value("System Settings", "country", "Egypt")
+              frappe.db.set_single_value("System Settings", "currency", "EGP")
+              frappe.db.set_single_value("System Settings", "time_zone", "Africa/Cairo")
+              frappe.db.set_single_value("System Settings", "language", "ar")
+              frappe.db.commit()
+
+          print("IS_SETUP_COMPLETE=" + str(frappe.is_setup_complete()))
+          print("COMPANIES=" + str(frappe.get_all("Company", pluck="name")))
           frappe.db.commit()
-          print("SETUP_COMPLETED=" + str(frappe.db.get_single_value("System Settings", "setup_completed")))
-          print("LANG=" + str(frappe.db.get_single_value("System Settings", "language")))
           frappe.destroy()
           PYSETUP
           env/bin/python /tmp/finish_setup.py 2>&1 | tail -5

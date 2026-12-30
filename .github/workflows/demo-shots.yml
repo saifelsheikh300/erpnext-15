@@ -302,7 +302,7 @@ jobs:
 
           _sites = __import__("os").path.abspath("sites")
           for _d in (_sites + "/site1.local/logs", _sites + "/logs", "site1.local/logs", "logs",
-                     os.path.expanduser("~/frappe/logs")):
+                     __import__("os").path.expanduser("~/frappe/logs")):
               __import__("os").makedirs(_d, exist_ok=True)
           frappe.init(site="site1.local", sites_path=_sites)
           frappe.connect()
@@ -389,7 +389,7 @@ jobs:
 
           _sites = os.path.abspath("sites")
           for _d in (_sites + "/site1.local/logs", _sites + "/logs", "site1.local/logs", "logs",
-                     os.path.expanduser("~/frappe/logs")):
+                     __import__("os").path.expanduser("~/frappe/logs")):
               os.makedirs(_d, exist_ok=True)
           frappe.init(site="site1.local", sites_path=_sites)
           frappe.connect()

@@ -61,6 +61,20 @@ if (await option.count()) {
 }
 await page.waitForTimeout(3000);
 
+// وحدة القياس إلزامية في بعض النسخ — بنملاها لو فاضية
+const uom = page.locator('[data-fieldname="stock_uom"] input').first();
+let uomv = await uom.inputValue().catch(() => '');
+if (!uomv) {
+  await uom.click();
+  await uom.fill('Nos');
+  await page.waitForTimeout(2000);
+  const uomOpt = page.locator('.awesomplete ul li, .awesomplete li').first();
+  if (await uomOpt.count()) { await uomOpt.click(); } else { await page.keyboard.press('Enter'); }
+  await page.waitForTimeout(1500);
+  uomv = await uom.inputValue().catch(() => '');
+}
+log('UOM_IN_FORM', uomv);
+
 const codeField = page.locator('[data-fieldname="item_code"] input').first();
 let code = await codeField.inputValue().catch(() => '');
 for (let i = 0; i < 12 && !code; i++) {

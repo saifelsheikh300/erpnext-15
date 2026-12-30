@@ -19700,14 +19700,52 @@ else
   warn "مش قادر أنزّل fix-backup-download.sh من $BACKUP_FIX_URL"
   review_add "تنزيل fix-backup-download.sh فشل — نزّله من الريبو وشغّله"
 fi
-# الهوك بيتحمّل وقت تشغيل العملية — لازم نعيد تشغيل خدمة الويب نفسها اللي بتخدم البورت
-for svc in frappe-bench-web frappe-bench-web.service; do
+# شبكة أمان: تعديل send_private_file في frappe نفسها (بيشتغل من غير أي هوك)
+RESP_PY="$BENCH_DIR/apps/frappe/frappe/utils/response.py"
+if [ -f "$RESP_PY" ]; then
+  CE_RESULT=$(python3 - "$RESP_PY" <<'PATCH_CE' 2>&1
+import ast, sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+if "BACKUP_CE_FIX" in s:
+    print("CE_PATCH=already")
+    raise SystemExit(0)
+old = "\t\t\tdownload_name=filename if as_attachment else None,\n\t\t)\n\n\treturn response"
+new = ("\t\t\tdownload_name=filename if as_attachment else None,\n\t\t)\n\n"
+       "\t\t# BACKUP_CE_FIX: gz raw\n"
+       "\t\tif str(filename).endswith(\".gz\"):\n"
+       "\t\t\tresponse.headers.pop(\"Content-Encoding\", None)\n"
+       "\t\t\tresponse.headers[\"Content-Type\"] = \"application/gzip\"\n"
+       "\t\t\tresponse.headers[\"Cache-Control\"] = \"no-store\"\n\n"
+       "\treturn response")
+if old not in s:
+    print("CE_PATCH=nopattern")
+    raise SystemExit(1)
+s2 = s.replace(old, new, 1)
+ast.parse(s2)
+open(p, "w", encoding="utf-8").write(s2)
+print("CE_PATCH=1")
+PATCH_CE
+)
+  echo "     $CE_RESULT"
+  case "$CE_RESULT" in
+    CE_PATCH=1|CE_PATCH=already) ok "send_private_file اتظبط (مفيش Content-Encoding لملفات .gz)" ;;
+    *) warn "تعديل send_private_file ماحصلش — $CE_RESULT"; review_add "راجع $RESP_PY (إصلاح Content-Encoding)" ;;
+  esac
+else
+  warn "مش لاقي $RESP_PY"
+fi
+# الهوك/التعديل بيتحمّلوا وقت تشغيل العملية — الخدمة اللي بتخدم 8000 اسمها erpnext
+for svc in erpnext erpnext.service frappe-bench-web; do
   if sudo -n systemctl restart "$svc" >/dev/null 2>&1; then
-    ok "خدمة الويب $svc اتعادت بعد الهوك"
-    sleep 6
+    ok "خدمة الويب $svc اتعادت بعد إصلاح الهيدرز"
+    sleep 8
     break
   fi
 done
+if command -v systemctl >/dev/null 2>&1; then
+  echo "     erpnext=$(systemctl is-active erpnext 2>/dev/null || echo unknown)"
+fi
 
 FLOW_SH="$APP_REPO_DIR/customizations/install_flow.sh"
 if [ -f "$FLOW_SH" ]; then
@@ -20257,42 +20295,6 @@ echo
   fi
   return 0
 }
-
-# ---- إصلاح Content-Encoding لملفات النسخ الاحتياطية (تعديل مباشر في frappe) ----
-RESP_PY="$BENCH_DIR/apps/frappe/frappe/utils/response.py"
-if [ -f "$RESP_PY" ]; then
-  CE_RESULT=$(python3 - "$RESP_PY" <<'PATCH_CE' 2>&1
-import ast, sys
-p = sys.argv[1]
-s = open(p, encoding="utf-8").read()
-if "BACKUP_CE_FIX" in s:
-    print("CE_PATCH=already")
-    raise SystemExit(0)
-old = "\t\t\tdownload_name=filename if as_attachment else None,\n\t\t)\n\n\treturn response"
-new = ("\t\t\tdownload_name=filename if as_attachment else None,\n\t\t)\n\n"
-       "\t\t# BACKUP_CE_FIX: gz raw\n"
-       "\t\tif str(filename).endswith(\".gz\"):\n"
-       "\t\t\tresponse.headers.pop(\"Content-Encoding\", None)\n"
-       "\t\t\tresponse.headers[\"Content-Type\"] = \"application/gzip\"\n"
-       "\t\t\tresponse.headers[\"Cache-Control\"] = \"no-store\"\n\n"
-       "\treturn response")
-if old not in s:
-    print("CE_PATCH=nopattern")
-    raise SystemExit(1)
-s2 = s.replace(old, new, 1)
-ast.parse(s2)
-open(p, "w", encoding="utf-8").write(s2)
-print("CE_PATCH=1")
-PATCH_CE
-)
-  echo "  CE_PATCH_RESULT=$CE_RESULT"
-else
-  echo "  CE_PATCH_RESULT=noresponsepy"
-fi
-sudo -n systemctl restart erpnext >/dev/null 2>&1 || true
-sleep 8
-echo "  CE_ERP=$(systemctl is-active erpnext 2>/dev/null || echo unknown)"
-
 
 print_final_summary
 exit 0

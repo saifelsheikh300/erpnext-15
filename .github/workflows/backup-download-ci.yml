@@ -1,3 +1,4 @@
+# rev: 6 — تحويل من السيرفر عبر before_request (من غير JS)
 # rev: 5 — مجلد لوج إضافي قبل connect
 # rev: 4 — hooks.py سليم + فحص داخلي غير قاتل
 # rev: 3 — PIN على البرانش الصح + إصلاح frappe.init
@@ -124,6 +125,10 @@ jobs:
             curl -fsS -o /dev/null -H "Host: site1.local" http://127.0.0.1:8000/api/method/ping && break
             sleep 3
           done
+          # التحقق من التحويل من السيرفر (من غير أي JS)
+          REDIR=$(curl -s -o /dev/null -m 20 -w '%{http_code} %{redirect_url}' -H "Host: site1.local" "http://127.0.0.1:8000/backups/$F")
+          echo "REDIRECT=$REDIR"
+          case "$REDIR" in 30*) echo "SERVER_REDIRECT=1" ;; *) echo "SERVER_REDIRECT=0" ;; esac
           curl -s -c /tmp/cj2 -H "Host: site1.local" -H 'Content-Type: application/json' \
             -d '{"usr":"Administrator","pwd":"admin"}' \
             "http://127.0.0.1:8000/api/method/login" -o /dev/null -w 'LOGIN_HTTP=%{http_code}\n'
@@ -141,6 +146,7 @@ jobs:
             echo "NEW_SHA=$NEW_SHA"
             echo "ON_DISK_SHA=$ON_DISK_SHA"
             echo "MATCH=$([ "$NEW_SHA" = "$ON_DISK_SHA" ] && echo 1 || echo 0)"
+            echo "REDIRECT=$REDIR"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           [ "$NEW_SHA" = "$ON_DISK_SHA" ] || exit 1

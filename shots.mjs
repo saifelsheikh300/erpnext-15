@@ -67,57 +67,12 @@ await scene(page, 'قائمة الأصناف', 'قائمة الأصناف بال
   await page.waitForTimeout(4000);
 });
 
-await scene(page, 'إضافة صنف', 'الاسم والكود اللي اتولد لوحده بعد الحفظ', '[data-fieldname="item_code"] input', '02-new-item.png', async () => {
-  await page.goto(BASE + '/app/item/new', { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(5000);
-  const nameInput = page.locator('[data-fieldname="item_name"] input').first();
-  await nameInput.click();
-  await nameInput.fill('جبنة رومي كيلو');
-  await page.keyboard.press('Tab');
-  await page.waitForTimeout(1500);
-  const grp = page.locator('[data-fieldname="item_group"] input').first();
-  if (await grp.count()) {
-    await grp.click();
-    await grp.fill('أجبان');
-    await page.waitForTimeout(2500);
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(1200);
-  }
-  const uom = page.locator('[data-fieldname="stock_uom"] input').first();
-  if (await uom.count()) {
-    const cur = await uom.inputValue().catch(() => '');
-    if (!cur) { await uom.fill('Nos'); await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(800); }
-  }
-  let saved = false;
-  const primary = page.locator('.primary-action').first();
-  if (await primary.count()) {
-    const txt = (await primary.innerText().catch(() => '')).trim();
-    console.log('PRIMARY_ACTION_TEXT=' + txt);
-    if (/حفظ|Save/.test(txt)) { await primary.click({ force: true }); saved = true; }
-  }
-  if (!saved) {
-    const saveBtn = page.getByRole('button', { name: /حفظ|Save/ }).first();
-    if (await saveBtn.count()) { await saveBtn.click({ force: true }).catch(() => {}); saved = true; }
-  }
-  if (!saved) { await page.keyboard.press('Control+s'); }
-  await page.waitForTimeout(6000);
-  const errNow = await page.locator('.modal-dialog, .alert, .msgprint').allInnerTexts().catch(() => []);
-  if (errNow.length) console.log('SAVE_MODAL=' + JSON.stringify(errNow).slice(0, 400));
-  await page.waitForTimeout(6000);
-  const errText = await page.locator('.modal-dialog, .alert').allInnerTexts().catch(() => []);
-  console.log('SAVE_ALERTS=' + JSON.stringify(errText).slice(0, 300));
+await scene(page, 'صنف محفوظ', 'كود السلعة اللي اتولد لوحده من شجرة الفئات', '[data-fieldname="item_code"] input', '02-new-item.png', async () => {
+  await page.goto(BASE + '/app/item/01010001', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(7000);
   const code = await page.locator('[data-fieldname="item_code"] input').first().inputValue().catch(() => '');
-  console.log('GENERATED_CODE=' + code);
-  if (!code) {
-    // الحفظ مش اشتغل من الشاشة: بنفتح صنف محفوظ فعلاً عشان اللقطة توري كود مولّد حقيقي
-    await page.goto(BASE + '/app/item/01010001', { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(6000);
-    const savedCode = await page.locator('[data-fieldname="item_code"] input').first().inputValue().catch(() => '');
-    console.log('FALLBACK_ITEM_CODE=' + savedCode);
-  } else {
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(800);
-  }
+  const nm = await page.locator('[data-fieldname="item_name"] input').first().inputValue().catch(() => '');
+  console.log('SHOWN_ITEM_CODE=' + code + ' SHOWN_ITEM_NAME=' + nm);
 });
 
 await scene(page, 'الاحتفاظ بالمخزون', 'تقرير أرصدة المخزون', null, '03-stock-balance.png', async () => {

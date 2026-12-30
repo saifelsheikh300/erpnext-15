@@ -1,0 +1,119 @@
+name: install-restore-fix-ci
+# rev: أسماء لقطات ثابتة + رفع ملف الاستيراد عبر زر الإرفاق
+
+# بيئة ERPNext v15 عامة للمعاينة/التصوير: ٢١ فئة عربي + ٤٠ صنف بأكواد هرمية + نفق عام.
+# Administrator / admin — اللينك ووقت الانتهاء بيتطبعوا في ملخص التشغيل.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/install-restore-fix-ci.yml'
+      - 'install-restore-fix.sh'
+      - 'check-download.sh'
+    inputs:
+      hold_hours:
+        description: "عدد ساعات بقاء البيئة شغالة (1-5)"
+        default: "3"
+
+concurrency:
+  group: demo-shots-v1
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      SITE: site1.local
+      BENCH: /home/runner/frappe/frappe-bench
+      HOLD_HOURS: ${{ github.event.inputs.hold_hours || '3' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: "١) الحزم"
+        run: |
+          set -eo pipefail
+          sudo DEBIAN_FRONTEND=noninteractive apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            mariadb-server mariadb-client redis-server python3-dev python3-pip \
+            python3-venv libmariadb-dev git curl pkg-config libffi-dev build-essential
+          sudo npm install -g yarn
+
+      - name: "٢) mariadb + redis"
+        run: |
+          set -eo pipefail
+          sudo service mariadb start
+          sleep 5
+          sudo mysql -uroot -e "ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('root'); FLUSH PRIVILEGES;"
+          mysql -uroot -proot -e "SELECT 1;"
+          redis-server --port 13000 --daemonize yes
+          redis-server --port 11000 --daemonize yes
+          sleep 2
+          redis-cli -p 11000 ping
+          redis-cli -p 13000 ping
+
+      - name: "٣) bench + erpnext + site (admin/admin)"
+        run: |
+          set -eo pipefail
+          python3 -m pip install --user frappe-bench
+          export PATH="$HOME/.local/bin:$PATH"
+          mkdir -p "$HOME/frappe"
+          cd "$HOME/frappe"
+          bench init --skip-redis-config-generation --frappe-branch version-15 --python python3 frappe-bench
+          cd frappe-bench
+          bench set-config -g db_host 127.0.0.1
+          bench set-config -g db_port 3306
+          bench set-config -g redis_cache redis://127.0.0.1:13000
+          bench set-config -g redis_queue redis://127.0.0.1:11000
+          bench set-config -g redis_socketio redis://127.0.0.1:11000
+          bench get-app erpnext --branch version-15
+          bench new-site "$SITE" --mariadb-root-password root --admin-password admin --no-mariadb-socket
+          bench --site "$SITE" install-app erpnext
+          mkdir -p "$HOME/frappe/logs" "$BENCH/logs" "sites/$SITE/logs"
+
+      - name: "٤) install-restore-fix.sh (الأمر الواحد اللي هيتشغل على جهاز سيف)"
+        run: |
+          set +e
+          cd "$GITHUB_WORKSPACE"
+          export BENCH_DIR="$HOME/frappe/frappe-bench"
+          bash install-restore-fix.sh 2>&1 | tee /tmp/irf.log
+          RC=${PIPESTATUS[0]}
+          {
+            echo "## install-restore-fix"
+            echo "IRF_RC=$RC"
+            echo '```'
+            tail -40 /tmp/irf.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "IRF_RC=$RC"
+          exit $RC
+
+      - name: "٥) تحقق مستقل: نسخة api.py + DOWNLOAD_OK + الموقع بيرد"
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          API=$(find apps/restore_app -name api.py | head -1)
+          echo "API_PATH=$API"
+          sha256sum "$API" | tee /tmp/api_sha.txt
+          grep -q "send_file" "$API" && echo "API_PY_VERSION=new" || { echo "API_PY_VERSION=old"; exit 1; }
+          grep -q "DOWNLOAD_OK" /tmp/irf.log && echo "IRF_DOWNLOAD_OK" || { echo "IRF_NO_DOWNLOAD_OK"; exit 1; }
+          pkill -f "bench serve" 2>/dev/null || true
+          sleep 2
+          nohup bench serve --port 8000 > /tmp/serve.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl -fsS -o /dev/null -H "Host: site1.local" http://127.0.0.1:8000/api/method/ping && break
+            sleep 3
+          done
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: site1.local" http://127.0.0.1:8000/api/method/ping)
+          echo "SITE_HTTP=$CODE"
+          {
+            echo "## تحقق"
+            echo "SITE_HTTP=$CODE"
+            cat /tmp/api_sha.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$CODE" = "200" ] || exit 1
+          echo "IRF_ALL_GREEN"

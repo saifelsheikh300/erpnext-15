@@ -41,9 +41,9 @@ jobs:
           CJ=/tmp/demo_cj
           curl -s -c $CJ -H "Host: $SITE" -H 'Content-Type: application/json' \
             -d "{\"usr\":\"Administrator\",\"pwd\":\"$DEMO_ADMIN_PASSWORD\"}" "$BASE/api/method/login" -o /dev/null -w 'LOGIN=%{http_code}\n'
-          post() { curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST "$BASE/api/resource/$1" -d "$2" -o /tmp/r.json -w "%{http_code}"; }
-          echo "GROUP01=$(post Item\ Group '{"item_group_name":"البان واجبان","parent_item_group":"All Item Groups","is_group":0}')"
-          echo "GROUP05=$(post Item\ Group '{"item_group_name":"مواد غذائية","parent_item_group":"All Item Groups","is_group":0}')"
+          post() { curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST "$BASE/api/resource/$1" -d "$2" -o /tmp/r.json -w "%{http_code}" || echo "000"; }
+          echo "GROUP01=$(post "Item%20Group" '{"item_group_name":"البان واجبان","parent_item_group":"All Item Groups","is_group":0}')"
+          echo "GROUP05=$(post "Item%20Group" '{"item_group_name":"مواد غذائية","parent_item_group":"All Item Groups","is_group":0}')"
           i=0
           for row in "01010001|جبنة رومي كيلو|البان واجبان|Kg" "01010002|جبنة بيضا كيلو|البان واجبان|Kg" "01010003|لبن جاموس لتر|البان واجبان|Litre" "01010004|زبدة بلدي كيلو|البان واجبان|Kg" "01010005|قشطة كيلو|البان واجبان|Kg" "05010001|ارز مصري كيلو|مواد غذائية|Kg" "05010002|سكر كيلو|مواد غذائية|Kg" "05010003|مكرونة كيلو|مواد غذائية|Kg" "05010004|زيت عافية لتر|مواد غذائية|Litre" "05010005|شاي العروسة علبة|مواد غذائية|Nos"; do
             IFS='|' read -r code name grp uom <<< "$row"
@@ -93,6 +93,22 @@ jobs:
             /tmp/tunnel.log
           if-no-files-found: warn
           retention-days: 7
+
+      - name: "نشر ملخص التشغيل"
+        if: always()
+        run: |
+          {
+            echo "### ملخص الديمو"
+            echo "TUNNEL_URL=$TUNNEL_URL"
+            echo '```'
+            echo "--- آخر ٤٠ سطر من install.log ---"
+            tail -40 /tmp/install.log 2>/dev/null || echo "no install.log"
+            echo "--- tunnel.log ---"
+            tail -10 /tmp/tunnel.log 2>/dev/null || echo "no tunnel.log"
+            echo "--- demo-info ---"
+            cat /tmp/demo-info.txt 2>/dev/null || echo "no demo-info"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: "إبقاء البيئة حية"
         run: |

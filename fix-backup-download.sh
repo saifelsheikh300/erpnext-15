@@ -25,15 +25,15 @@ BASE="https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/${PIN}/restor
 
 say "١) تنزيل الملفين"
 curl -fsSL "$BASE/api.py" -o "$TMP/api.py" || die "تنزيل api.py فشل"
-curl -fsSL "$BASE/public/js/backups_fix.js" -o "$TMP/backups_fix.js" || die "تنزيل backups_fix.js فشل"
+# v3: مفيش JS خالص — frappe بيخدم /backups/<file> بنفسه
 grep -q "def download_backup" "$TMP/api.py" || die "api.py اللي اتنزّل مش النسخة الصح"
-grep -q "download_backup?filename" "$TMP/backups_fix.js" || die "backups_fix.js اللي اتنزّل مش النسخة الصح"
 ok "الملفين اتنزّلوا"
 
 say "٢) تركيبهم في التطبيق"
 mkdir -p "$APP/restore_app/public/js"
 cp "$TMP/api.py" "$APP/restore_app/api.py"
-cp "$TMP/backups_fix.js" "$APP/restore_app/public/js/backups_fix.js"
+# v3: بنشيل أي JS قديم كان بيعدّل اللينكات (كان بيرجع 404 ومش محتاجينه)
+rm -f "$APP/restore_app/public/js/backups_fix.js"
 HOOKS="$APP/restore_app/hooks.py"
 # v2: مفيش أي اعتراض على الطلبات. frappe v15 بيخدم /backups/<file> بنفسه
 # (frappe/app.py:159 -> frappe.utils.response.download_backup -> private/backups).
@@ -59,12 +59,22 @@ else
 fi
 
 if grep -q "backups_fix.js" "$HOOKS" 2>/dev/null; then
-  ok "hooks.py فيه السطر خلاص"
+  "$BENCH_DIR/env/bin/python" - "$HOOKS" <<'PYJS'
+import re
+import sys
+
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+orig = s
+lines = [ln for ln in s.splitlines(True) if "backups_fix.js" not in ln]
+s = "".join(lines)
+s = re.sub(r"\napp_include_js = \[\s*\]\n", "\n", s)
+open(p, "w", encoding="utf-8").write(s)
+print("JS_INCLUDE_REMOVED" if s != orig else "JS_INCLUDE_UNCHANGED")
+PYJS
+  ok "سطر app_include_js بتاع الـJS اتشال من hooks.py"
 else
-  # لازم نتأكد إن الملف منتهي بسطر جديد، وإلا السطر الجديد بيلزق في آخر سطر ويكسر الملف
-  [ -s "$HOOKS" ] && [ -n "$(tail -c1 "$HOOKS")" ] && printf '\n' >> "$HOOKS"
-  printf 'app_include_js = ["public/js/backups_fix.js"]\n' >> "$HOOKS"
-  ok "السطر اتضاف في hooks.py"
+  ok "مفيش app_include_js للـJS في hooks.py (تمام)"
 fi
 "$BENCH_DIR/env/bin/python" -c "import ast,sys; ast.parse(open('$HOOKS').read())" 2>/dev/null \
   && ok "hooks.py سليم" || die "hooks.py باظ بعد الإضافة — رجّع النسخة من $APP.bak"
@@ -72,9 +82,8 @@ fi
 
 say "٣) فحص إن الملفين الجداد فعلاً موجودين بالكود الصح"
 grep -q "def download_backup" "$APP/restore_app/api.py" && ok "api.py فيه download_backup"
-grep -q "restore_app.api.download_backup" "$APP/restore_app/public/js/backups_fix.js" && ok "الـJS بيوجّه على الـendpoint"
 echo "   بصمة api.py: $(sha256sum "$APP/restore_app/api.py" | cut -d' ' -f1)"
-echo "   بصمة backups_fix.js: $(sha256sum "$APP/restore_app/public/js/backups_fix.js" | cut -d' ' -f1)"
+grep -q "backups_fix.js" "$HOOKS" && bad "لسه فيه إشارة للـJS في hooks.py" || ok "hooks.py مفيهوش أي JS للنسخ الاحتياطي"
 
 say "٤) migrate + build + clear-cache + restart"
 cd "$BENCH_DIR" || die "مش لاقي البنش"

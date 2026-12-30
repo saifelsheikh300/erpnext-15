@@ -272,7 +272,7 @@ case "${HTTP:-000}" in 2*|3*) ;; *) PROBLEMS="$PROBLEMS الموقع-مش-بير
 for a in erpnext restore_app plex_theme; do
     echo "$APPS_AFTER" | grep -q "$a" || PROBLEMS="$PROBLEMS $a-مش-مركب"
 done
-echo "$HEALTH" | grep -q "'language': 'ar'" || PROBLEMS="$PROBLEMS اللغة-مش-عربي"
+echo "$HEALTH" | grep -qE "language[\"']?: ?[\"']ar[\"']" || PROBLEMS="$PROBLEMS اللغة-مش-عربي"
 
 echo
 if [ -z "$PROBLEMS" ]; then

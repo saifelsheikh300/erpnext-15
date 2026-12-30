@@ -100,21 +100,16 @@ PYPORT
 LATEST_FILE=$(ls -t "$BENCH_DIR/sites/$SITE/private/backups" 2>/dev/null | grep -m1 'database.sql.gz')
 if [ -n "$LATEST_FILE" ]; then
   DISK_SIZE=$(stat -c%s "$BENCH_DIR/sites/$SITE/private/backups/$LATEST_FILE" 2>/dev/null || echo 0)
+  # من غير كوكي = زائر: frappe لازم يرد 403 (مش 500 ومش تحويل). الـ200 بيتأكد منه الـCI بجلسة Administrator.
   LOC=$(curl -s -o /tmp/fb_served.bin -m 60 -w '%{http_code} %{redirect_url}' -H "Host: $SITE" "http://127.0.0.1:$PORT/backups/$LATEST_FILE")
-  GOT_SIZE=$(stat -c%s /tmp/fb_served.bin 2>/dev/null || echo 0)
   echo "   /backups/$LATEST_FILE => $LOC"
-  echo "   DISK_SIZE=$DISK_SIZE SERVED_SIZE=$GOT_SIZE"
+  echo "   DISK_SIZE=$DISK_SIZE"
   case "$LOC" in
-    200*)
-      ok "السيرفر بيرد 200 مباشرة (مفيش تحويل)"
-      if [ "$DISK_SIZE" = "$GOT_SIZE" ] && [ "$GOT_SIZE" -gt 1024 ]; then
-        ok "حجم الرد = حجم الملف على القرص ($GOT_SIZE بايت)"
-      else
-        die "حجم الرد مش مطابق للقرص (رد $GOT_SIZE / قرص $DISK_SIZE)"
-      fi
-      ;;
-    30*) die "لسه فيه تحويل (كود ${LOC%% *}) — فيه اعتراض تاني لازم يتشال" ;;
-    *)   die "الرد مش 200 (كود ${LOC%% *}) — الصفحة نفسها واقعة" ;;
+    403*) ok "الزائر بياخد 403 من frappe (طبيعي: لازم System Manager) — مفيش 500 ولا تحويل" ;;
+    200*) ok "رد 200 من غير كوكي (السايت مفتوح للزوار في الإعداد ده)" ;;
+    30*)  die "لسه فيه تحويل (كود ${LOC%% *}) — فيه اعتراض تاني لازم يتشال" ;;
+    5*)   die "السيرفر بيرمي 500 (كود ${LOC%% *}) — فيه اعتراض بيكسر الصفحة" ;;
+    *)    die "رد غير متوقع (كود ${LOC%% *})" ;;
   esac
   APP_CODE=$(curl -s -o /dev/null -m 30 -w '%{http_code}' -H "Host: $SITE" "http://127.0.0.1:$PORT/app")
   PING_CODE=$(curl -s -o /dev/null -m 30 -w '%{http_code}' -H "Host: $SITE" "http://127.0.0.1:$PORT/api/method/ping")

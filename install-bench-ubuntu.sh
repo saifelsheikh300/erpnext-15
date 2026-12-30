@@ -19684,6 +19684,23 @@ else
   warn "مفيش install-restore-fix.sh في الريبو — اتخطّى إصلاح زر النسخة الاحتياطية"
 fi
 
+# إصلاح تنزيل النسخة الاحتياطية (شيل Content-Encoding من /backups) — من كوميت مثبّت
+BACKUP_FIX_COMMIT="2f43eb2bb2a5154d261d56247650ac3bc103e0e4"
+BACKUP_FIX_URL="https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/$BACKUP_FIX_COMMIT/fix-backup-download.sh"
+if curl -fsSL "$BACKUP_FIX_URL" -o /tmp/fix-backup-download.sh; then
+  if FB_PIN="$BACKUP_FIX_COMMIT" bash /tmp/fix-backup-download.sh "$SITE" "$BENCH_DIR" > /tmp/backup_fix.log 2>&1; then
+    ok "تنزيل النسخة الاحتياطية اتظبط (مفيش Content-Encoding)"
+    grep -E 'الطلب المضغوط|مفيش Content-Encoding|الموقع شغال' /tmp/backup_fix.log | sed 's/^/     /' || true
+  else
+    warn "fix-backup-download.sh رجع بخطأ — التفاصيل في /tmp/backup_fix.log:"
+    tail -10 /tmp/backup_fix.log | sed 's/^/     /'
+    review_add "إصلاح تنزيل النسخة الاحتياطية: bash /tmp/fix-backup-download.sh"
+  fi
+else
+  warn "مش قادر أنزّل fix-backup-download.sh من $BACKUP_FIX_URL"
+  review_add "تنزيل fix-backup-download.sh فشل — نزّله من الريبو وشغّله"
+fi
+
 FLOW_SH="$APP_REPO_DIR/customizations/install_flow.sh"
 if [ -f "$FLOW_SH" ]; then
   if bash "$FLOW_SH" "$SITE" "$BENCH_DIR" > /tmp/install_flow.log 2>&1; then
@@ -20101,6 +20118,27 @@ else
   warn "الفحص الذاتي لقى بنود محتاجة إيدك:"
   grep -E '✖' "$DOCTOR_LOG" 2>/dev/null | sed 's/^/     /' || true
   info "ده فحص قراءة فقط؛ للإصلاح التلقائي: bash ~/doctor.sh"
+fi
+
+# فحص النسخة الاحتياطية: ملف كامل + من غير Content-Encoding
+BK_FILE="$(ls -t "$BENCH_DIR/sites/$SITE/private/backups" 2>/dev/null | grep -m1 'database.sql.gz')"
+if [ -n "$BK_FILE" ]; then
+  BK_DISK=$(stat -c%s "$BENCH_DIR/sites/$SITE/private/backups/$BK_FILE" 2>/dev/null || echo 0)
+  BK_CODE=$(curl -sL -o /tmp/bk_plain.bin -m 60 -w '%{http_code}' -H "Host: $SITE" "http://127.0.0.1:8000/backups/$BK_FILE")
+  BK_PLAIN=$(stat -c%s /tmp/bk_plain.bin 2>/dev/null || echo 0)
+  curl -s --compressed -o /tmp/bk_comp.bin -m 60 -H "Host: $SITE" "http://127.0.0.1:8000/backups/$BK_FILE" || true
+  BK_COMP=$(stat -c%s /tmp/bk_comp.bin 2>/dev/null || echo 0)
+  BK_CE=$(curl -s -I -H "Host: $SITE" "http://127.0.0.1:8000/backups/$BK_FILE" | grep -i '^content-encoding:' | tr -d '\r' || true)
+  echo "BACKUP_FILE=$BK_FILE"
+  echo "BACKUP_DISK=$BK_DISK BACKUP_HTTP=$BK_CODE BACKUP_PLAIN=$BK_PLAIN BACKUP_COMPRESSED=$BK_COMP"
+  if [ "$BK_PLAIN" = "$BK_DISK" ] && [ "$BK_COMP" = "$BK_DISK" ] && [ -z "$BK_CE" ]; then
+    ok "النسخة الاحتياطية بتنزل كاملة (عادي ومضغوط) من غير Content-Encoding"
+    printf 'ok|%s|\n' "تنزيل النسخة الاحتياطية" >> "$HOME/erpnext-checks.txt"
+  else
+    warn "تنزيل النسخة الاحتياطية فيه مشكلة: قرص=$BK_DISK عادي=$BK_PLAIN مضغوط=$BK_COMP encoding=$BK_CE"
+    printf 'fail|%s|%s\n' "تنزيل النسخة الاحتياطية" "راجع /backups وfix-backup-download.sh" >> "$HOME/erpnext-checks.txt"
+    review_add "تنزيل النسخة الاحتياطية: قرص=$BK_DISK عادي=$BK_PLAIN مضغوط=$BK_COMP"
+  fi
 fi
 
 # ------------------------------------------------------- 17) الملخص

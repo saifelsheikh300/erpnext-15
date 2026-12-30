@@ -25,13 +25,13 @@ jobs:
 
       - name: "seed data and record restore cast"
         run: |
-          set -euo pipefail
+          set +e
           BENCH="$HOME/frappe-bench"
           SITE=$(ls "$BENCH/sites" | grep -v -e assets -e apps.txt -e common_site_config.json | head -1)
           BASE="http://127.0.0.1:8000"
           CJ=/tmp/cj
           curl -s -c $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -d '{"usr":"Administrator","pwd":"admin"}' "$BASE/api/method/login" -o /dev/null -w 'LOGIN=%{http_code}\n'
-          post() { curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST "$BASE/api/resource/$1" -d "$2" -o /dev/null -w "%{http_code}" || echo 000; }
+          post() { curl -s --max-time 20 -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST "$BASE/api/resource/$1" -d "$2" -o /tmp/r.json -w "%{http_code}" || echo 000; }
           echo "GRP=$(post 'Item%20Group' '{"item_group_name":"مواد غذائية","parent_item_group":"All Item Groups","is_group":0}')"
           for row in "05010001|ارز|مواد غذائية|Kg" "05010002|سكر|مواد غذائية|Kg" "05010003|مكرونة|مواد غذائية|Kg" "05010004|زيت|مواد غذائية|Litre" "05010005|شاي|مواد غذائية|Nos"; do
             IFS='|' read -r code name grp uom <<< "$row"
@@ -75,6 +75,8 @@ jobs:
           ls -l /tmp/restore.cast /tmp/restore.typescript 2>/dev/null || true
           {
             echo "### restore summary"
+            echo "SITE=$SITE"
+            echo "CAST_EXISTS=$(ls -l /tmp/restore.cast /tmp/restore.typescript 2>/dev/null | wc -l)"
             echo '```'
             tail -30 /tmp/restore.typescript 2>/dev/null || echo "no typescript"
             echo '```'

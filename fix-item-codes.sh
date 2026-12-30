@@ -8,8 +8,9 @@ set -euo pipefail
 
 SITE="${1:-}"
 BENCH_DIR="${2:-$HOME/frappe/frappe-bench}"
-PIN="${IC_PIN:-582fc67a481ca4656e36d66e05c0091d5dd0e8cf}"
+PIN="${IC_PIN:-2a88a01173d24eb57b9c9b05acf0881810e9ba2e}"
 RAW="https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/${PIN}/customizations/item-codes/server_script.py"
+RAW_JS="https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/${PIN}/customizations/item-codes/client_script_item.js"
 LOCAL_PY="${SERVER_SCRIPT_PY:-}"
 
 say() { printf '\n==> %s\n' "$*"; }
@@ -32,14 +33,21 @@ trap 'rm -rf "$TMP"' EXIT
 say "١) تجهيز السكربت المعدّل"
 if [ -n "$LOCAL_PY" ] && [ -f "$LOCAL_PY" ]; then
   cp "$LOCAL_PY" "$TMP/server_script.py"
+  if [ -f "$(dirname "$LOCAL_PY")/client_script_item.js" ]; then
+    cp "$(dirname "$LOCAL_PY")/client_script_item.js" "$TMP/client_script_item.js"
+  else
+    die "لازم client_script_item.js جنب $LOCAL_PY"
+  fi
   echo "  من ملف محلي: $LOCAL_PY"
 else
   command -v curl >/dev/null 2>&1 || die "محتاج curl عشان ينزّل السكربت"
   curl -fsSL "$RAW" -o "$TMP/server_script.py" || die "تنزيل السكربت من الكوميت $PIN فشل"
+  curl -fsSL "$RAW_JS" -o "$TMP/client_script_item.js" || die "تنزيل سكربت الكلاينت من الكوميت $PIN فشل"
   echo "  من الكوميت: $PIN"
 fi
 grep -qF 'prefix = "".join(codes[::-1])' "$TMP/server_script.py" || die "الملف اللي اتجهّز مش النسخة المعدّلة (مفيش codes[::-1])"
 grep -qF 'len(codes) < 4' "$TMP/server_script.py" || die "الملف اللي اتجهّز لسه بيقف عند مستويين"
+grep -qF 'shrh_preview_code' "$TMP/client_script_item.js" || die "سكربت الكلاينت اللي اتجهّز مش النسخة الصح"
 echo "  بصمة الملف: $(sha256sum "$TMP/server_script.py" | cut -d' ' -f1)"
 
 cat > "$TMP/apply.py" <<'PY'
@@ -78,6 +86,28 @@ else:
     frappe.db.commit()
     print("IC_UPDATED")
 
+CLIENT_NAME = "Item Code Auto From Group"
+js_path = sys.argv[3] if len(sys.argv) > 3 else ""
+if js_path and os.path.exists(js_path):
+    js = open(js_path, encoding="utf-8").read()
+    if frappe.db.exists("Client Script", CLIENT_NAME):
+        c = frappe.get_doc("Client Script", CLIENT_NAME)
+        c.script = js
+        c.enabled = 1
+        c.flags.ignore_permissions = True
+        c.save()
+    else:
+        c = frappe.new_doc("Client Script")
+        c.name = CLIENT_NAME
+        c.dt = "Item"
+        c.view = "Form"
+        c.script = js
+        c.enabled = 1
+        c.insert(ignore_permissions=True)
+    frappe.db.commit()
+    print("IC_CLIENT_SET=1")
+    print("IC_CLIENT_HAS_PREVIEW=" + ("1" if "shrh_preview_code" in (frappe.db.get_value("Client Script", CLIENT_NAME, "script") or "") else "0"))
+
 frappe.clear_cache()
 got = (frappe.db.get_value("Server Script", NAME, "script") or "").strip()
 print("IC_SHA_SITE=" + hashlib.sha256(got.encode()).hexdigest())
@@ -91,7 +121,7 @@ PY
 say "٢) الكتابة على السايت"
 cd "$BENCH_DIR"
 set +e
-env/bin/python "$TMP/apply.py" "$SITE" "$TMP/server_script.py" 2>&1 | tee "$TMP/apply.log"
+env/bin/python "$TMP/apply.py" "$SITE" "$TMP/server_script.py" "$TMP/client_script_item.js" 2>&1 | tee "$TMP/apply.log"
 RC="${PIPESTATUS[0]}"
 set -e
 if [ "$RC" = "2" ] || grep -q 'IC_MISSING' "$TMP/apply.log"; then
@@ -102,7 +132,7 @@ fi
 say "٣) تثبيت النسخة في التطبيق المحلي (عشان إعادة التثبيت أو التفريت بعد كده يفضل صح)"
 ASSETS="$BENCH_DIR/apps/plex_theme/plex_theme/item_codes_assets.py"
 if [ -f "$ASSETS" ]; then
-  env/bin/python - "$ASSETS" "$TMP/server_script.py" <<'PYPATCH'
+  env/bin/python - "$ASSETS" "$TMP/server_script.py" "$TMP/client_script_item.js" <<'PYPATCH'
 import sys
 
 assets, src = sys.argv[1], sys.argv[2]
@@ -119,6 +149,19 @@ for ln in text.split("\n"):
 if not done:
     print("ASSETS_NO_SERVER_SCRIPT")
     raise SystemExit(1)
+js = open(sys.argv[3], encoding="utf-8").read()
+lit_js = "'" + js.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n") + "'"
+out2, done_js = [], False
+for ln in out:
+    if ln.startswith("CLIENT_SCRIPT_ITEM = "):
+        out2.append("CLIENT_SCRIPT_ITEM = " + lit_js)
+        done_js = True
+    else:
+        out2.append(ln)
+if not done_js:
+    print("ASSETS_NO_CLIENT_SCRIPT")
+    raise SystemExit(1)
+out = out2
 open(assets, "w", encoding="utf-8").write("\n".join(out))
 print("ASSETS_PATCHED")
 PYPATCH
@@ -146,6 +189,8 @@ DIS="$(grep -o 'IC_DISABLED=[0-9]*' "$TMP/apply.log" | tail -1 | cut -d= -f2)"
 [ "$HAS_FIX" = "1" ] || die "السكربت اللي على السايت لسه من غير الإصلاح"
 [ "$MAX_LV" = "4" ] || die "السكربت اللي على السايت لسه بيقف عند مستويين"
 [ "$DIS" = "0" ] || die "السكربت متوقف (disabled) على السايت"
+CLIENT_OK="$(grep -o 'IC_CLIENT_HAS_PREVIEW=[01]' "$TMP/apply.log" | tail -1 | cut -d= -f2)"
+[ "$CLIENT_OK" = "1" ] || die "سكربت الكلاينت (Item Code Auto From Group) مش متظبط على السايت"
 
 if grep -q 'IC_ALREADY_OK' "$TMP/apply.log"; then
   echo "  السكربت كان محدّث خلاص — مفيش تغيير."

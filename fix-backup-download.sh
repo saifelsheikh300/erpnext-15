@@ -72,6 +72,7 @@ sites = os.path.join(os.path.abspath(bench), "sites")
 for d in (os.path.join(sites, site, "logs"), os.path.join(sites, "logs"),
           os.path.join(os.path.abspath(bench), "logs"), os.path.expanduser("~/frappe/logs")):
     os.makedirs(d, exist_ok=True)
+    os.makedirs(os.path.join(os.path.abspath(bench), site, "logs"), exist_ok=True)
 frappe.init(site=site, sites_path=sites)
 try:
     frappe.local.sites_path = sites

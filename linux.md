@@ -21,16 +21,16 @@
 **الأمر:**
 
 ```bash
-curl -fsSL https://github.com/saifelsheikh300/erpnext-15/releases/download/installer-latest/install-bench-ubuntu.sh -o ~/install-bench-ubuntu.sh
+curl -fsSL https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/5326e04/install-bench-ubuntu.sh -o ~/install-bench-ubuntu.sh
 ```
 
-**المفروض يحصل بعده:** مفيش أي رسالة، والملف حجمه **586,666 بايت**. للتأكد:
+**المفروض يحصل بعده:** مفيش أي رسالة، والملف حجمه **1,498,575 بايت**. للتأكد:
 
 ```bash
 sha256sum ~/install-bench-ubuntu.sh
 ```
 
-لازم يطلع `12f9da6133fa040159811f372bc6caa205e480febfb4dc7d999a4d460e0de39b`.
+لازم يطلع `80011fa4c1b4762dad75b4cb897969c9dffe6e95450ea7212efd307cf581e2ce`.
 
 > اللينك **عام** — مش محتاج تسجيل دخول على GitHub. الملف جوّاه كل التخصيصات، فمش محتاج تنزّل الـZIP بتاع الريبو.
 
@@ -39,7 +39,7 @@ sha256sum ~/install-bench-ubuntu.sh
 **الأمر:**
 
 ```bash
-curl -fsSL https://github.com/saifelsheikh300/erpnext-15/releases/download/installer-latest/install-bench-ubuntu.sh -o ~/install-bench-ubuntu.sh && { bash ~/install-bench-ubuntu.sh; bash ~/doctor.sh; }
+curl -fsSL https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/5326e04/install-bench-ubuntu.sh -o ~/install-bench-ubuntu.sh && { bash ~/install-bench-ubuntu.sh; bash ~/doctor.sh; }
 ```
 
 الفاصلة المنقوطة (`;`) مقصودة: **`doctor.sh` بيشتغل حتى لو المثبّت رجع بخطأ**، ويصلّح أي حاجة عطلت لوحده. وممكن يستنى لحد **٥ دقايق** لحد ما الخدمة تقوم — ده طبيعي.
@@ -57,7 +57,7 @@ Redis بتاع bench على 11000 و13000 بيشتغل تلقائي مع `bench 
 **لو التركيب وقف في النص أو اتقطع** — الأمر ده بينزّل الملف تاني ويشغّل المثبّت لوحده (بيكمّل من المحطة اللي وقف عندها):
 
 ```bash
-curl -fsSL https://github.com/saifelsheikh300/erpnext-15/releases/download/installer-latest/install-bench-ubuntu.sh -o ~/install-bench-ubuntu.sh && bash ~/install-bench-ubuntu.sh
+curl -fsSL https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/5326e04/install-bench-ubuntu.sh -o ~/install-bench-ubuntu.sh && bash ~/install-bench-ubuntu.sh
 ```
 
 **ولو عايز تشغّل الفحص والإصلاح في أي وقت بعد كده:**

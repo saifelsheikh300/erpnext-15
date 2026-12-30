@@ -110,12 +110,8 @@ jobs:
           sites = os.path.abspath("sites")
           for d in (sites + "/site1.local/logs", sites + "/logs", "logs", os.path.expanduser("~/frappe/logs")):
               os.makedirs(d, exist_ok=True)
-          frappe.init(site="site1.local", sites_path=sites)
-          try:
-              frappe.local.sites_path = sites
-              frappe.local.site_path = os.path.join(sites, "site1.local")
-          except Exception:
-              pass
+          frappe.init(site="site1.local", sites_path=sites,
+                      site_path=os.path.join(sites, "site1.local"))
           frappe.connect()
           frappe.set_user("Administrator")
 

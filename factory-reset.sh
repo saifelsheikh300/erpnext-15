@@ -114,7 +114,7 @@ frappe.set_user("Administrator")
 
 def rows():
     return frappe.db.sql(
-        "select fieldname, password, salt from __Auth where doctype='User' and name='Administrator'",
+        "select fieldname, password from __Auth where doctype='User' and name='Administrator'",
         as_dict=True,
     )
 
@@ -122,11 +122,11 @@ def rows():
 if mode == "save":
     print("AUTHJSON=" + json.dumps(rows()))
 else:
-    fieldname, password, salt = sys.argv[4], sys.argv[5], sys.argv[6]
+    fieldname, password = sys.argv[4], sys.argv[5]
     frappe.db.sql("delete from __Auth where doctype='User' and name='Administrator'")
     frappe.db.sql(
-        "insert into __Auth (doctype, name, fieldname, password, salt) values ('User', 'Administrator', %s, %s, %s)",
-        (fieldname, password, salt),
+        "insert into __Auth (doctype, name, fieldname, password) values ('User', 'Administrator', %s, %s)",
+        (fieldname, password),
     )
     frappe.db.commit()
     print("AUTHJSON=" + json.dumps(rows()))
@@ -155,7 +155,7 @@ except Exception:
 r=d[0] if d else {}
 print(\"N_FIELD='%s'\" % (r.get('fieldname') or 'password'))
 print(\"N_HASH='%s'\" % (r.get('password') or ''))
-print(\"N_SALT='%s'\" % (r.get('salt') or ''))
+
 ")"
 ADMIN_PLAIN=$("$BENCH_BIN" --site "$SITE" execute frappe.utils.password.get_decrypted_password --args '["User", "Administrator", "password"]' 2>/dev/null | tr -d '"' | head -1)
 case "$ADMIN_PLAIN" in ""|None|null|False) ADMIN_PLAIN="" ;; esac
@@ -212,7 +212,7 @@ if [ -n "$ADMIN_PLAIN" ]; then
 else
     BENCH_PY="$BENCH_DIR/env/bin/python"
     [ -x "$BENCH_PY" ] || BENCH_PY=python3
-    "$BENCH_PY" "$HELPER" "$BENCH_DIR/sites" "$SITE" restore "${N_FIELD:-password}" "$N_HASH" "$N_SALT" > /tmp/admin_restore.out 2>&1
+    "$BENCH_PY" "$HELPER" "$BENCH_DIR/sites" "$SITE" restore "${N_FIELD:-password}" "$N_HASH" > /tmp/admin_restore.out 2>&1
     GOT=$(grep -o 'AUTHJSON=.*' /tmp/admin_restore.out 2>/dev/null | sed 's/^AUTHJSON=//')
     if [ -z "$GOT" ]; then
         bad "إرجاع صف __Auth فشل"

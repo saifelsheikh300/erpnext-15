@@ -71,20 +71,46 @@ frappe.set_user("Administrator")
 
 NAME = "Item Code Auto Hierarchical"
 if not frappe.db.exists("Server Script", NAME):
-    print("IC_MISSING")
-    raise SystemExit(2)
-
-doc = frappe.get_doc("Server Script", NAME)
-old = (doc.script or "").strip()
-if old == src.strip():
-    print("IC_ALREADY_OK")
-else:
+    doc = frappe.new_doc("Server Script")
+    doc.name = NAME
+    doc.script_type = "DocType Event"
+    doc.doctype_event = "Before Insert"
+    doc.reference_doctype = "Item"
     doc.script = src
     doc.disabled = 0
+    doc.insert(ignore_permissions=True)
+    frappe.db.commit()
+    print("IC_CREATED")
+else:
+    doc = frappe.get_doc("Server Script", NAME)
+    old = (doc.script or "").strip()
+    if old == src.strip():
+        print("IC_ALREADY_OK")
+    else:
+        doc.script = src
+        doc.flags.ignore_permissions = True
+        doc.save()
+        frappe.db.commit()
+        print("IC_UPDATED")
+
+# الحدث لازم يكون Before Insert — قبل تسمية المستند، عشان الكود يتولّد قبل أي تحقق
+doc = frappe.get_doc("Server Script", NAME)
+changed = False
+for field, want in (("script_type", "DocType Event"), ("doctype_event", "Before Insert"),
+                    ("reference_doctype", "Item")):
+    if getattr(doc, field, None) != want:
+        setattr(doc, field, want)
+        changed = True
+if doc.disabled:
+    doc.disabled = 0
+    changed = True
+if changed:
     doc.flags.ignore_permissions = True
     doc.save()
     frappe.db.commit()
-    print("IC_UPDATED")
+    print("IC_EVENT_FIXED=1")
+print("IC_EVENT=" + str(doc.doctype_event) + " IC_TYPE=" + str(doc.script_type) +
+      " IC_DT=" + str(doc.reference_doctype) + " IC_DISABLED=" + str(doc.disabled))
 
 CLIENT_NAME = "Item Code Auto From Group"
 js_path = sys.argv[3] if len(sys.argv) > 3 else ""

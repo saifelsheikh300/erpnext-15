@@ -337,7 +337,18 @@ await scene(page, 'رصيد المخزون', 'تقرير رصيد المخزون
       set('from_date', frappe.datetime.add_months(frappe.datetime.get_today(), -12));
       set('to_date', frappe.datetime.get_today());
       set('item_code', code);
-      set('warehouse', '');
+      // فلتر المخزن كمان: بيشيل صفوف الأصناف التانية اللي في مخزن تاني (In Transit)
+      try {
+        const bins = await new Promise((resolve) => frappe.call({
+          method: 'frappe.client.get_list',
+          args: { doctype: 'Bin', filters: { item_code: code }, fields: ['warehouse', 'actual_qty'], limit_page_length: 5 },
+          callback: (r) => resolve(r.message || []),
+          error: () => resolve([]),
+        }));
+        const wh = (bins.find((b) => Number(b.actual_qty) > 0) || bins[0] || {}).warehouse || '';
+        set('warehouse', wh);
+        out.push('WH=' + wh);
+      } catch (e) { out.push('WH_ERR'); }
       try { await frappe.query_report.refresh(); } catch (e) { out.push('REF_ERR:' + String(e).slice(0, 60)); }
       return out.join(',');
     }, [ITEM_CODE]).catch((e) => 'ERR:' + e.message);

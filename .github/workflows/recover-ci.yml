@@ -96,7 +96,8 @@ jobs:
               if not frappe.db.exists("UOM", "Nos"):
                   frappe.get_doc({"doctype": "UOM", "uom_name": "Nos"}).insert(ignore_permissions=True)
               for i in range(5):
-                  frappe.get_doc({"doctype": "Item", "item_name": "صنف اختبار %d" % (i + 1),
+                  frappe.get_doc({"doctype": "Item", "item_code": "RCV%04d" % (i + 1),
+                                  "item_name": "صنف اختبار %d" % (i + 1),
                                   "item_group": "All Item Groups", "stock_uom": "Nos",
                                   "is_stock_item": 0}).insert(ignore_permissions=True)
               frappe.db.commit()

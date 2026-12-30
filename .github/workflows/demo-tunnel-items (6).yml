@@ -1,0 +1,402 @@
+name: demo-tunnel-items
+
+# بيئة ERPNext v15 عامة للمعاينة/التصوير: ٢١ فئة عربي + ٤٠ صنف بأكواد هرمية + نفق عام.
+# Administrator / admin — اللينك ووقت الانتهاء بيتطبعوا في ملخص التشغيل.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/demo-tunnel-items.yml'
+      - 'customizations/apps/plex_theme/**'
+    inputs:
+      hold_hours:
+        description: "عدد ساعات بقاء البيئة شغالة (1-5)"
+        default: "3"
+
+concurrency:
+  group: demo-tunnel-items-v6
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      SITE: site1.local
+      BENCH: /home/runner/frappe/frappe-bench
+      HOLD_HOURS: ${{ github.event.inputs.hold_hours || '3' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: "١) الحزم"
+        run: |
+          set -eo pipefail
+          sudo DEBIAN_FRONTEND=noninteractive apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            mariadb-server mariadb-client redis-server python3-dev python3-pip \
+            python3-venv libmariadb-dev git curl pkg-config libffi-dev build-essential
+          sudo npm install -g yarn
+
+      - name: "٢) mariadb + redis"
+        run: |
+          set -eo pipefail
+          sudo service mariadb start
+          sleep 5
+          sudo mysql -uroot -e "ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('root'); FLUSH PRIVILEGES;"
+          mysql -uroot -proot -e "SELECT 1;"
+          redis-server --port 13000 --daemonize yes
+          redis-server --port 11000 --daemonize yes
+          sleep 2
+          redis-cli -p 11000 ping
+          redis-cli -p 13000 ping
+
+      - name: "٣) bench + erpnext + site (admin/admin)"
+        run: |
+          set -eo pipefail
+          python3 -m pip install --user frappe-bench
+          export PATH="$HOME/.local/bin:$PATH"
+          mkdir -p "$HOME/frappe"
+          cd "$HOME/frappe"
+          bench init --skip-redis-config-generation --frappe-branch version-15 --python python3 frappe-bench
+          cd frappe-bench
+          bench set-config -g db_host 127.0.0.1
+          bench set-config -g db_port 3306
+          bench set-config -g redis_cache redis://127.0.0.1:13000
+          bench set-config -g redis_queue redis://127.0.0.1:11000
+          bench set-config -g redis_socketio redis://127.0.0.1:11000
+          bench get-app erpnext --branch version-15
+          bench new-site "$SITE" --mariadb-root-password root --admin-password admin --no-mariadb-socket
+          bench --site "$SITE" install-app erpnext
+          mkdir -p "$HOME/frappe/logs" "$BENCH/logs" "sites/$SITE/logs"
+
+      - name: "٤) plex_theme + الشكل"
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$BENCH"
+          cp -r "$GITHUB_WORKSPACE/customizations/apps/plex_theme" apps/plex_theme
+          rm -rf apps/plex_theme/.git
+          if [ -s sites/apps.txt ] && [ -n "$(tail -c1 sites/apps.txt)" ]; then echo >> sites/apps.txt; fi
+          grep -qx plex_theme sites/apps.txt || echo plex_theme >> sites/apps.txt
+          env/bin/pip install -e apps/plex_theme
+          bench --site "$SITE" install-app plex_theme
+          bench --site "$SITE" migrate 2>&1 | tail -5
+          echo "apps: $(bench --site "$SITE" list-apps | tr '\n' ' ')"
+
+      - name: "٤ب) install-theme.sh على التثبيت القائم (اختبار حقيقي للسكربت)"
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$BENCH"
+          bash "$GITHUB_WORKSPACE/install-theme.sh" 2>&1 | tee /tmp/install-theme.log
+          grep -q 'النسخة الجديدة اتركّبت' /tmp/install-theme.log
+          grep -q 'كلهم موجودين' /tmp/install-theme.log
+          echo "✔ install-theme.sh نجح على تثبيت قائم"
+          ls -d apps/plex_theme.bak_* | head -2
+          bench --site "$SITE" execute plex_theme.setup.theme_health 2>&1 | tail -3
+
+      - name: "٥) ٢١ فئة عربي + ٤٠ صنف بأكواد هرمية"
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$BENCH"
+          cat > /tmp/seed_demo.py <<'PY'
+          import frappe
+
+          _sites = __import__("os").path.abspath("sites")
+          for _d in (_sites + "/site1.local/logs", _sites + "/logs", "site1.local/logs", "logs",
+                     __import__("os").path.expanduser("~/frappe/logs")):
+              __import__("os").makedirs(_d, exist_ok=True)
+          frappe.init(site="site1.local", sites_path=_sites)
+          try:
+              frappe.local.sites_path = _sites
+              frappe.local.site_path = _sites + "/site1.local"
+          except Exception:
+              pass
+          frappe.connect()
+          frappe.set_user("Administrator")
+
+          if not frappe.db.exists("Item Group", "All Item Groups"):
+              frappe.get_doc({"doctype": "Item Group", "item_group_name": "All Item Groups",
+                              "is_group": 1}).insert(ignore_permissions=True)
+              print("created root: All Item Groups")
+          if not frappe.db.exists("UOM", "Nos"):
+              frappe.get_doc({"doctype": "UOM", "uom_name": "Nos"}).insert(ignore_permissions=True)
+              print("created UOM: Nos")
+
+          MAIN = ["ألبان وأجبان", "مخبوزات وحلويات", "مشروبات", "منظفات وعناية", "مواد غذائية"]
+          SUBS = {
+              "ألبان وأجبان": ["أجبان", "حليب", "زبادي"],
+              "مخبوزات وحلويات": ["بسكويت", "شوكولاتة", "مقرمشات"],
+              "مشروبات": ["ساخنة", "عصائر", "غازية", "مياه"],
+              "منظفات وعناية": ["عناية شخصية", "منظفات منزلية"],
+              "مواد غذائية": ["زيوت وسمن", "سكر ودقيق", "معلبات", "مكرونة وأرز"],
+          }
+          for n in MAIN:
+              if not frappe.db.exists("Item Group", n):
+                  frappe.get_doc({"doctype": "Item Group", "item_group_name": n,
+                                  "parent_item_group": "All Item Groups", "is_group": 1}).insert(ignore_permissions=True)
+          for p, kids in SUBS.items():
+              for k in kids:
+                  if not frappe.db.exists("Item Group", k):
+                      frappe.get_doc({"doctype": "Item Group", "item_group_name": k,
+                                      "parent_item_group": p, "is_group": 0}).insert(ignore_permissions=True)
+          frappe.db.commit()
+          print("groups:", frappe.db.count("Item Group"))
+          frappe.destroy()
+          PY
+          env/bin/python /tmp/seed_demo.py 2>&1 | tee /tmp/seed_demo.log
+
+          # غلاف بيكتب الـtraceback الحقيقي: bench execute بيبلع الاستثناء
+          # وبيطلّع NameError مضلل لو الدالة رمت أي خطأ.
+          cat > apps/plex_theme/plex_theme/ci_run_item_codes.py <<'PYWRAP'
+          import frappe
+
+
+          def run():
+              from plex_theme.setup import install_item_codes
+
+              try:
+                  out = install_item_codes()
+                  print("INSTALL_ITEM_CODES_OK")
+                  print("groups_with_code=%s" % len(out["verify"]["groups_with_code"]))
+              except Exception:
+                  print("INSTALL_ITEM_CODES_FAIL")
+                  print(frappe.get_traceback())
+          PYWRAP
+          bench --site "$SITE" execute plex_theme.ci_run_item_codes.run 2>&1 | tee /tmp/codes.log
+          if grep -q 'INSTALL_ITEM_CODES_FAIL' /tmp/codes.log; then
+            echo "✖ install_item_codes رمت استثناء — التفاصيل فوق" >&2
+            exit 1
+          fi
+          grep -q 'INSTALL_ITEM_CODES_OK' /tmp/codes.log
+
+          cat > /tmp/make_items.py <<'PY'
+          import frappe
+
+          _sites = __import__("os").path.abspath("sites")
+          frappe.init(site="site1.local", sites_path=_sites)
+          try:
+              frappe.local.sites_path = _sites
+              frappe.local.site_path = _sites + "/site1.local"
+          except Exception:
+              pass
+          frappe.connect()
+          frappe.set_user("Administrator")
+          SUBS = ["أجبان", "حليب", "زبادي", "بسكويت", "شوكولاتة", "مقرمشات", "ساخنة", "عصائر",
+                  "غازية", "مياه", "عناية شخصية", "منظفات منزلية", "زيوت وسمن", "سكر ودقيق",
+                  "معلبات", "مكرونة وأرز"]
+          NAMES = {
+              "أجبان": ["جبنة بيضاء", "جبنة رومي", "جبنة شيدر"],
+              "حليب": ["حليب طبيعي", "حليب بودرة", "لبن رايب"],
+              "زبادي": ["زبادي طبيعي", "زبادي بالفراولة"],
+              "بسكويت": ["بسكويت شاي", "بسكويت محشي", "بسكويت مالح"],
+              "شوكولاتة": ["شوكولاتة بالحليب", "شوكولاتة داكنة", "شوكولاتة بيضاء"],
+              "مقرمشات": ["شيبسي", "مقرمشات مملحة", "فشار"],
+              "ساخنة": ["شاي", "قهوة", "نسكافيه"],
+              "عصائر": ["عصير برتقال", "عصير مانجو"],
+              "غازية": ["كولا", "سودا ليمون"],
+              "مياه": ["مياه معدنية", "مياه غازية", "مياه فوارة"],
+              "عناية شخصية": ["شامبو", "صابون"],
+              "منظفات منزلية": ["منظف أرضيات", "منظف زجاج"],
+              "زيوت وسمن": ["زيت ذرة", "سمن نباتي"],
+              "سكر ودقيق": ["سكر أبيض", "دقيق فاخر"],
+              "معلبات": ["تونة معلبة", "فول مدمس", "ذرة معلبة"],
+              "مكرونة وأرز": ["مكرونة إسباجتي", "أرز مصري"],
+          }
+          made = []
+          for sub in SUBS:
+              for nm in NAMES[sub]:
+                  if len(made) >= 40:
+                      break
+                  d = frappe.get_doc({"doctype": "Item", "item_name": nm, "item_group": sub,
+                                      "stock_uom": "Nos", "is_stock_item": 0})
+                  d.insert(ignore_permissions=True)
+                  made.append((d.item_code, sub, nm))
+          frappe.db.commit()
+          print("items:", len(made))
+          for code, sub, nm in made:
+              print("  %s  %-16s %s" % (code, sub, nm))
+          frappe.destroy()
+          PY
+          env/bin/python /tmp/make_items.py 2>&1 | tee /tmp/items.log
+          grep -q 'items: 40' /tmp/items.log || { echo "::error::مش 40 صنف"; exit 1; }
+          echo "✔ 21 فئة + 40 صنف"
+
+      - name: "٥ب) تعريب السايت + التأكد إن القوايم عربي"
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$BENCH"
+          bench --site "$SITE" set-config language ar
+          bench --site "$SITE" execute frappe.db.set_single_value --args '["System Settings","language","ar"]'
+          bench --site "$SITE" clear-cache
+          cat > apps/plex_theme/plex_theme/ci_check_ar.py <<'PYAR'
+          import frappe
+
+
+          def run():
+              lang = frappe.db.get_single_value("System Settings", "language")
+              print("LANG=" + str(lang))
+              from frappe.translate import get_all_translations
+
+              tr = get_all_translations("ar") or {}
+              print("TRANSLATIONS=" + str(len(tr)))
+              keys = ["Item", "Item Group", "Sales Invoice", "Customer", "Home", "Save", "Search"]
+              found = 0
+              for key in keys:
+                  value = tr.get(key) or ""
+                  print("TR: %s => %s" % (key, value or "MISSING"))
+                  if value and value != key:
+                      found += 1
+              print("AR_FOUND=%d/%d" % (found, len(keys)))
+              print("AR_OK" if lang == "ar" and found >= 3 else "AR_FAIL")
+          PYAR
+          bench --site "$SITE" execute plex_theme.ci_check_ar.run 2>&1 | tee /tmp/ar.log
+          {
+            echo "## التعريب"
+            echo '```'
+            cat /tmp/ar.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -q "AR_OK" /tmp/ar.log
+      - name: "٦) السايت + workers + نفق + فحص من برّه (كل حاجة في خطوة واحدة)"
+        run: |
+          set +e
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$BENCH"
+          bench set-config -g default_site "$SITE" >/dev/null 2>&1
+          nohup bench serve --port 8000 > /tmp/serve.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS -o /dev/null -H "Host: $SITE" http://127.0.0.1:8000/api/method/ping && break
+            sleep 3
+          done
+          LOCAL_HTTP=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $SITE" http://127.0.0.1:8000/api/method/ping)
+          echo "LOCAL_HTTP=$LOCAL_HTTP"
+
+          # ===== workers: من غيرهم أي استيراد بيفضل Pending في RQ =====
+          bench --site "$SITE" enable-scheduler >/dev/null 2>&1 || true
+          for Q in short default long; do
+            nohup bench --site "$SITE" worker --queue "$Q" > "/tmp/worker-$Q.log" 2>&1 &
+          done
+          sleep 12
+          echo "WORKER_PROCS=$(pgrep -fc 'bench.*worker' || echo 0)"
+          redis-cli -p 11000 ping >/dev/null 2>&1 || true
+          BEFORE=$(redis-cli -p 11000 dbsize 2>/dev/null)
+          bench --site "$SITE" execute frappe.enqueue --args '["frappe.utils.now"]' --kwargs '{"queue":"short"}' > /tmp/enq.log 2>&1 || true
+          sleep 6
+          AFTER=$(redis-cli -p 11000 dbsize 2>/dev/null)
+          FINISHED=0
+          for i in $(seq 1 30); do
+            FINISHED=$(redis-cli -p 11000 --scan --pattern 'rq:job:*' 2>/dev/null | head -40 | while read -r k; do redis-cli -p 11000 hget "$k" status 2>/dev/null; done | grep -c finished)
+            [ "${FINISHED:-0}" -ge 1 ] 2>/dev/null && break
+            sleep 2
+          done
+          QLEN=$(redis-cli -p 11000 llen rq:queue:short 2>/dev/null)
+          echo "REDIS_KEYS_BEFORE=${BEFORE:-?} AFTER=${AFTER:-?} FINISHED_JOBS=${FINISHED:-0} QUEUE_SHORT=${QLEN:-?}"
+          if [ "${FINISHED:-0}" -ge 1 ] 2>/dev/null; then
+            WORKER_STATE="WORKER_OK"
+          else
+            WORKER_STATE="WORKER_FAIL"
+            echo "--- worker-short.log ---"
+            tail -20 /tmp/worker-short.log 2>/dev/null
+            echo "--- enq.log ---"
+            tail -10 /tmp/enq.log 2>/dev/null
+          fi
+          echo "$WORKER_STATE"
+
+          ITEM_COUNT=$(bench --site "$SITE" execute frappe.db.count --args '["Item"]' 2>/dev/null | tail -1)
+          GROUP_COUNT=$(bench --site "$SITE" execute frappe.db.count --args '["Item Group"]' 2>/dev/null | tail -1)
+          echo "ITEMS=${ITEM_COUNT:-?} GROUPS=${GROUP_COUNT:-?}"
+
+          # ===== نفق: cloudflared (http2) ثم fallback على localhost.run =====
+          curl -fSL --retry 3 --max-time 180 -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 || echo "WARN_CF"
+          chmod +x /tmp/cloudflared
+          OK=0
+          URL=""
+          CF_DIAG=""
+          for ATTEMPT in 1 2; do
+            pkill -f 'cloudflared tunnel' 2>/dev/null; sleep 2
+            rm -f /tmp/cf.log
+            setsid nohup /tmp/cloudflared tunnel --url http://localhost:8000 --no-autoupdate --protocol http2 --loglevel info > /tmp/cf.log 2>&1 &
+            URL=""
+            for i in $(seq 1 30); do
+              URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cf.log 2>/dev/null | head -1)
+              [ -n "$URL" ] && break
+              sleep 2
+            done
+            echo "ATTEMPT=$ATTEMPT CF_URL=[$URL]"
+            if [ -z "$URL" ]; then
+              CF_DIAG="$CF_DIAG\n[cf attempt $ATTEMPT] $(tail -8 /tmp/cf.log 2>/dev/null | tr '\n' ' ')"
+              continue
+            fi
+            CODE=000
+            for i in $(seq 1 12); do
+              CODE=$(curl -s -m 10 -o /dev/null -w '%{http_code}' "$URL/api/method/ping")
+              [ "$CODE" = "200" ] && break
+              sleep 5
+            done
+            echo "CF_PUBLIC_HTTP=$CODE"
+            if [ "$CODE" = "200" ]; then OK=1; break; fi
+            CF_DIAG="$CF_DIAG\n[cf attempt $ATTEMPT http=$CODE] $(tail -8 /tmp/cf.log 2>/dev/null | tr '\n' ' ')"
+          done
+
+          if [ "$OK" != "1" ]; then
+            echo "cloudflared مش شغال — بجرّب localhost.run"
+            pkill -f 'cloudflared tunnel' 2>/dev/null
+            rm -f /tmp/lhr.log
+            setsid nohup ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes -R 80:localhost:8000 nokey@localhost.run > /tmp/lhr.log 2>&1 &
+            URL=""
+            for i in $(seq 1 30); do
+              URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.(lhr\.life|localhost\.run)' /tmp/lhr.log 2>/dev/null | head -1)
+              [ -n "$URL" ] && break
+              sleep 3
+            done
+            echo "LHR_URL=[$URL]"
+            if [ -n "$URL" ]; then
+              CODE=000
+              for i in $(seq 1 15); do
+                CODE=$(curl -s -m 10 -o /dev/null -w '%{http_code}' "$URL/api/method/ping")
+                [ "$CODE" = "200" ] && { OK=1; break; }
+                sleep 6
+              done
+              echo "LHR_PUBLIC_HTTP=$CODE"
+            fi
+            [ "$OK" = "1" ] || CF_DIAG="$CF_DIAG\n[lhr] $(tail -10 /tmp/lhr.log 2>/dev/null | tr '\n' ' ')"
+          fi
+
+          if [ "$OK" != "1" ]; then
+            {
+              echo "## النفق فشل"
+              echo '```'
+              printf '%b\n' "$CF_DIAG"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::النفق مش بيرد من برّه بعد cloudflared + localhost.run"
+            exit 1
+          fi
+          echo "TUNNEL_PROVIDER=$(echo "$URL" | grep -q trycloudflare && echo cloudflared || echo localhost.run)"
+
+          ENDS=$(date -u -d "+${HOLD_HOURS} hours" '+%Y-%m-%d %H:%M UTC')
+          {
+            echo "## بيئة المعاينة جاهزة"
+            echo ""
+            echo "- **اللينك**: $URL"
+            echo "- **الدخول**: Administrator / admin"
+            echo "- **ينتهي**: $ENDS"
+            echo "- **WORKER**: $WORKER_STATE (FINISHED_JOBS=${FINISHED:-0} QUEUE_SHORT=${QLEN:-?} PROCS=$(pgrep -fc 'bench.*worker' || echo 0))"
+            echo "- **الأصناف**: ${ITEM_COUNT:-?} | **الفئات**: ${GROUP_COUNT:-?}"
+            echo "- **اللغة**: ar"
+            echo ""
+            echo '```'
+            grep -E 'AR_OK|AR_FAIL|LANG=|TRANSLATIONS=' /tmp/ar.log 2>/dev/null | head -10
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$URL" > /tmp/url.txt
+
+          MINS=$(( HOLD_HOURS * 60 ))
+          echo "البيئة شغالة $MINS دقيقة"
+          sleep $(( MINS * 60 ))

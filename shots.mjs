@@ -203,6 +203,11 @@ await scene(page, 'الاحتفاظ بالمخزون', 'خانة «الاحتف�
   if (checked !== true) throw new Error('S05_NOT_CHECKED=' + checked);
 });
 
+// ٠٥ (تكبير): قص على خانة «الاحتفاظ بالمخزون» نفسها بدل الفورم كله
+await page.locator('[data-fieldname="is_stock_item"]').first()
+  .screenshot({ path: `${OUT}/05-stock-item.png` })
+  .catch((e) => console.log('S05_CROP_FAIL ' + e.message.split('\n')[0]));
+
 // ٠٦ — الأسعار: سعر الشراء وسعر البيع للصنف نفسه
 await scene(page, 'الأسعار', 'سعر الشراء وسعر البيع للصنف بأرقام حقيقية', null, '06-prices.png', async () => {
   const res = await page.evaluate(async ([code]) => {
@@ -242,7 +247,20 @@ await scene(page, 'رصيد المخزون', 'تقرير رصيد المخزون
   // تشخيص سيرفر-سايد الأول: هل فيه حركة مخزون أصلاً للصنف؟
   const diag = await page.evaluate(async ([code]) => {
     const call = (method, args) => new Promise((resolve) => {
-      frappe.call({ method, args, callback: (r) => resolve(r.message), error: (e) => resolve('ERR:' + String((e && e.message) || e).slice(0, 80)) });
+      frappe.call({
+        method, args,
+        callback: (r) => resolve(r.message),
+        error: (e) => {
+          let msg = '';
+          try {
+            const sm = (e && (e._server_messages || (e.responseJSON && e.responseJSON._server_messages)));
+            msg = sm ? String(sm).slice(0, 300) : '';
+            if (!msg && e && e.responseJSON) msg = JSON.stringify(e.responseJSON).slice(0, 300);
+            if (!msg && e) msg = String(e.message || e.statusText || e.status || '');
+          } catch (err) { msg = 'ERRPARSE'; }
+          resolve('ERR:' + msg);
+        },
+      });
     });
     const out = [];
     const company = (frappe.defaults.get_default && frappe.defaults.get_default('company')) || '';
@@ -302,6 +320,26 @@ await scene(page, 'رصيد المخزون', 'تقرير رصيد المخزون
     rows = await page.locator('.dt-row').count().catch(() => 0);
     tableText = await page.locator('.dt-scrollable').first().innerText().catch(() => '');
     console.log('S08_ROWS2=' + rows + ' S08_TABLE2=' + tableText.replace(/\s+/g, ' ').slice(0, 220));
+  }
+  if (!rows || !tableText.includes(ITEM_CODE)) {
+    // بديل: تقرير سجل المخزون لنفس الصنف (بيعرض الكمية والقيمة برضه)
+    await page.goto(BASE + '/app/query-report/Stock%20Ledger', { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(10000);
+    await setFilter('company', company);
+    await setFilter('from_date', await page.evaluate(() => frappe.datetime.year_start()).catch(() => ''));
+    await setFilter('to_date', await page.evaluate(() => frappe.datetime.get_today()).catch(() => ''));
+    await setFilter('item_code', ITEM_CODE);
+    await page.waitForTimeout(1500);
+    const rf = page.locator('.page-actions .btn-primary, button:has-text("تحديث")').first();
+    if (await rf.count()) { await rf.click({ force: true }).catch(() => {}); }
+    await page.waitForTimeout(15000);
+    rows = await page.locator('.dt-row').count().catch(() => 0);
+    tableText = await page.locator('.dt-scrollable').first().innerText().catch(() => '');
+    console.log('S08_LEDGER_ROWS=' + rows + ' S08_LEDGER=' + tableText.replace(/\s+/g, ' ').slice(0, 240));
+    if (rows && tableText.includes(ITEM_CODE)) {
+      console.log('S08_FALLBACK_LEDGER=1');
+      return;
+    }
   }
   if (!rows || !tableText.includes(ITEM_CODE)) throw new Error('S08_NO_ROWS rows=' + rows);
 });

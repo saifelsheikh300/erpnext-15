@@ -304,11 +304,13 @@ echo "== ٤) حذف السايت وإنشاء واحد جديد نضيف =="
 OLD_CFG="$SAFETY_DIR/site_config.json"
 cp -a "$BENCH_DIR/sites/$SITE/site_config.json" "$OLD_CFG" 2>/dev/null || true
 
-DROP_ARGS=(--site "$SITE")
-if "$BENCH_BIN" drop-site --help 2>&1 | grep -q -- '--db-root-password'; then
-    DROP_ARGS+=(--db-root-password "${ROOT_PW:-}")
-elif "$BENCH_BIN" drop-site --help 2>&1 | grep -q -- '--root-password'; then
-    DROP_ARGS+=(--root-password "${ROOT_PW:-}")
+DROP_ARGS=("$SITE")
+if [ -n "${ROOT_PW:-}" ]; then
+    if "$BENCH_BIN" drop-site --help 2>&1 | grep -q -- '--db-root-password'; then
+        DROP_ARGS+=(--db-root-password "$ROOT_PW")
+    elif "$BENCH_BIN" drop-site --help 2>&1 | grep -q -- '--root-password'; then
+        DROP_ARGS+=(--root-password "$ROOT_PW")
+    fi
 fi
 DROP_ARGS+=(--force)
 "$BENCH_BIN" drop-site --help 2>&1 | grep -q -- '--no-backup' && DROP_ARGS+=(--no-backup)

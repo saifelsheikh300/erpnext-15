@@ -8,7 +8,7 @@ set -euo pipefail
 
 SITE="${1:-}"
 BENCH_DIR="${2:-$HOME/frappe/frappe-bench}"
-PIN="${IC_PIN:-2a88a01173d24eb57b9c9b05acf0881810e9ba2e}"
+PIN="${IC_PIN:-1cfbe6a}" # كوميت فيه server_script.py + client_script_item.js
 RAW="https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/${PIN}/customizations/item-codes/server_script.py"
 RAW_JS="https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/${PIN}/customizations/item-codes/client_script_item.js"
 LOCAL_PY="${SERVER_SCRIPT_PY:-}"
@@ -107,6 +107,17 @@ if js_path and os.path.exists(js_path):
     frappe.db.commit()
     print("IC_CLIENT_SET=1")
     print("IC_CLIENT_HAS_PREVIEW=" + ("1" if "shrh_preview_code" in (frappe.db.get_value("Client Script", CLIENT_NAME, "script") or "") else "0"))
+
+# كود الصنف بيتولد في السيرفر، فخانة الكود مش إلزامية في الفورم
+if not frappe.db.exists("Property Setter", {"doc_type": "Item", "field_name": "item_code", "property": "reqd"}):
+    ps = frappe.get_doc({"doctype": "Property Setter", "doctype_or_field": "DocField",
+                         "doc_type": "Item", "field_name": "item_code",
+                         "property": "reqd", "property_type": "Check", "value": "0"})
+    ps.insert(ignore_permissions=True)
+    frappe.db.commit()
+    print("IC_PROPERTY_SETTER=1")
+else:
+    print("IC_PROPERTY_SETTER=exists")
 
 frappe.clear_cache()
 got = (frappe.db.get_value("Server Script", NAME, "script") or "").strip()

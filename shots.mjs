@@ -368,34 +368,29 @@ await scene(page, 'رصيد المخزون', 'تقرير رصيد المخزون
   if (!rows || !tableText.includes(ITEM_CODE)) throw new Error('S08_NO_ROWS rows=' + rows);
 });
 
-// ٠٨ (قص نهائي): صف الصنف بس + رأس الأعمدة، من غير تقويم ولا صفوف تانية، وبتصغير بسيط يخلي الأعمدة كلها تبان
+// ٠٨ (لقطة كاملة): الشاشة كلها بفلاترها + الصف كامل بعمود القيمة، بتصغير بسيط يخلي الأعمدة تبان
 try {
   await page.keyboard.press('Escape').catch(() => {});
   await page.mouse.click(5, 5).catch(() => {});
   await page.waitForTimeout(1000);
-  const finalRows = await page.locator('.dt-row').count().catch(() => 0);
-  console.log('S08_FINAL_ROWS=' + finalRows);
+  await page.evaluate(() => { document.body.style.zoom = '0.7'; }).catch(() => {});
+  await page.waitForTimeout(1500);
+  await page.mouse.wheel(0, -1200).catch(() => {});
+  await page.waitForTimeout(1200);
   const row = page.locator('.dt-row').filter({ hasText: ITEM_CODE }).first();
   if (await row.count()) {
     await row.scrollIntoViewIfNeeded().catch(() => {});
-    await page.waitForTimeout(600);
-    const rb = await row.boundingBox();
-    const hb = await page.locator('.dt-header').first().boundingBox().catch(() => null);
-    if (rb && hb) {
-      const top = Math.min(hb.y, rb.y);
-      const height = Math.max(40, rb.y + rb.height - top);
-      await page.screenshot({ path: `${OUT}/08-stock-balance.png`, clip: { x: rb.x, y: top, width: rb.width, height } });
-      console.log('S08_CROP=1 (header+row) w=' + rb.width + ' h=' + height + ' rows=' + finalRows);
-    } else if (rb) {
-      // فيه صفوف تانية: نقص صف الصنف بس من غير الرأس (أصدق من إخفاء صفوف)
-      await page.screenshot({ path: `${OUT}/08-stock-balance.png`, clip: { x: rb.x, y: rb.y, width: rb.width, height: Math.max(30, rb.height) } });
-      console.log('S08_CROP=2 row-only w=' + rb.width + ' h=' + rb.height);
-    }
-  } else {
-    console.log('S08_CROP=0 no-row');
+    await page.waitForTimeout(800);
   }
+  const tbl = await page.locator('.dt-scrollable').first().innerText().catch(() => '');
+  const flat = tbl.replace(/\s+/g, ' ');
+  console.log('S08_TABLE_FULL=' + flat.slice(0, 600));
+  console.log('S08_HAS_1000=' + (/1[,.]?000/.test(flat) ? '1' : '0'));
+  console.log('S08_HAS_WAREHOUSE=' + (/Stores - SEIF/.test(flat) ? '1' : '0'));
+  await page.screenshot({ path: `${OUT}/08-stock-balance.png` });
+  console.log('S08_FULLSHOT=1');
 } catch (e) {
-  console.log('S08_CROP_FAIL ' + e.message.split('\n')[0]);
+  console.log('S08_FULLSHOT_FAIL ' + e.message.split('\n')[0]);
 }
 
 // ٠٩ — لقطة القفل: قائمة الأصناف بالكود الجديد

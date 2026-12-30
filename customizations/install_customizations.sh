@@ -100,12 +100,30 @@ fi
 say "3/7 custom fields, scripts, item group codes, translations"
 bench --site "$SITE" execute plex_theme.setup.run --kwargs "{\"repo_dir\": \"$HERE\"}"
 
-say "3b/7 التكويد الهرمي (حقول + Server Script + ترتيب أكواد الفئات)"
-# خطوة مستقلة ومكرّرة بأمان: تفعيل السكربتات في common_site_config، إنشاء الحقلين،
-# تركيب Server Script «Item Code Auto Hierarchical»، تطبيق ترتيب item-codes/group_codes.json،
-# وطباعة الفحص في الآخر. لو الفحص فشل السكربت بيطلع بخطأ.
-bench --site "$SITE" execute plex_theme.setup.install_item_codes --kwargs "{\"repo_dir\": \"$HERE\"}" | tee /tmp/item_codes_step.log
-grep -q 'التكويد الهرمي جاهز للاستيراد' /tmp/item_codes_step.log || die "التكويد الهرمي مش مكتمل — بص على المخرجات فوق"
+say "3b/7 التكويد الهرمي (Server Script + Client Script + Property Setter + أكواد المجموعات)"
+# من غير bench execute نهائيًا (بيفشل على أجهزة كتير بـNameError).
+# fix-item-codes.sh بيكتب على السايت بـfrappe.init + db مباشرة، ومكرّر بأمان،
+# وبيطبع تحقق واضح في الآخر. لو فشل، السكربت بيطلع بخطأ.
+ITEM_CODES_SH="$HERE/../fix-item-codes.sh"
+[ -f "$ITEM_CODES_SH" ] || ITEM_CODES_SH="$HERE/fix-item-codes.sh"
+if [ -f "$ITEM_CODES_SH" ]; then
+  bash "$ITEM_CODES_SH" "$SITE" "$BENCH_DIR" 2>&1 | tee /tmp/item_codes_step.log
+  grep -q 'IC_ITEM_CODE_REQD=0' /tmp/item_codes_step.log || die "التكويد الهرمي مش مكتمل — خانة كود الصنف لسه إلزامية (بص على المخرجات فوق)"
+  echo "  ✔ التكويد الهرمي اتظبط"
+else
+  die "مفيش fix-item-codes.sh جنب سكربت التخصيصات ($HERE) — نزّل نسخة كاملة من الريبو"
+fi
+
+say "3ج/7 ترتيب فورم الصنف (خانات ETA/إيزي أوردرز في قسم مقفول في الآخر)"
+LAYOUT_SH="$HERE/../fix-item-form-layout.sh"
+[ -f "$LAYOUT_SH" ] || LAYOUT_SH="$HERE/fix-item-form-layout.sh"
+if [ -f "$LAYOUT_SH" ]; then
+  bash "$LAYOUT_SH" "$SITE" "$BENCH_DIR" 2>&1 | tee /tmp/item_form_layout.log
+  grep -q 'IFL_OK=1' /tmp/item_form_layout.log || die "ترتيب فورم الصنف ما تأكدش (بص على المخرجات فوق)"
+  echo "  ✔ ترتيب الفورم اتظبط"
+else
+  echo "  ⚠ مفيش fix-item-form-layout.sh — اتخطّى ترتيب الفورم"
+fi
 
 
 say "4/7 build assets and clear cache"

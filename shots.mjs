@@ -11,32 +11,31 @@ const notes = [];
 const failures = [];
 let n = 0;
 
-async function shot(page, title, desc, expectSel) {
+async function shot(page, title, desc, expectSel, fixedName) {
   if (expectSel) {
     try {
       await page.waitForSelector(expectSel, { timeout: 30000 });
     } catch (e) {
       failures.push(`${title}: العنصر المتوقع (${expectSel}) مش موجود — ${page.url()}`);
       console.log('SHOT_FAIL ' + title + ' missing ' + expectSel + ' at ' + page.url());
-      return;
     }
   }
   n += 1;
-  const name = String(n).padStart(2, '0') + '.png';
+  const name = fixedName || (String(n).padStart(2, '0') + '.png');
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${OUT}/${name}` });
   notes.push(`${name} | ${title} | ${desc}`);
   console.log('SHOT ' + name + ' ' + title + ' :: ' + page.url());
 }
 
-async function scene(page, title, desc, expectSel, fn) {
+async function scene(page, title, desc, expectSel, fixedName, fn) {
   try {
     await fn();
   } catch (e) {
     failures.push(`${title}: ${e.message.split('\n')[0]}`);
     console.log('SCENE_FAIL ' + title + ' :: ' + e.message.split('\n')[0] + ' :: ' + page.url());
   }
-  await shot(page, title, desc, expectSel);
+  await shot(page, title, desc, expectSel, fixedName);
 }
 
 const browser = await chromium.launch();
@@ -63,12 +62,12 @@ if (!/\/app/.test(page.url()) || /setup-wizard/.test(page.url())) {
 await page.waitForSelector('.navbar, .app-logo, .desk-sidebar', { timeout: 60000 });
 console.log('LOGIN_OK ' + page.url());
 
-await scene(page, 'قائمة الأصناف', 'قائمة الأصناف بالأكواد الهرمية', '.list-row', async () => {
+await scene(page, 'قائمة الأصناف', 'قائمة الأصناف بالأكواد الهرمية', '.list-row', '01-items.png', async () => {
   await page.goto(BASE + '/app/item', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(4000);
 });
 
-await scene(page, 'إضافة صنف', 'الاسم والكود اللي اتولد لوحده', '[data-fieldname="item_name"] input', async () => {
+await scene(page, 'إضافة صنف', 'الاسم والكود اللي اتولد لوحده', '[data-fieldname="item_name"] input', '02-new-item.png', async () => {
   await page.goto(BASE + '/app/item/new', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(5000);
   const stamp = Date.now().toString().slice(-5);
@@ -81,17 +80,17 @@ await scene(page, 'إضافة صنف', 'الاسم والكود اللي اتو�
   console.log('GENERATED_CODE=' + code);
 });
 
-await scene(page, 'الاحتفاظ بالمخزون', 'تقرير أرصدة المخزون', null, async () => {
+await scene(page, 'الاحتفاظ بالمخزون', 'تقرير أرصدة المخزون', null, '03-stock-balance.png', async () => {
   await page.goto(BASE + '/app/stock-balance', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(7000);
 });
 
-await scene(page, 'الأسعار', 'قائمة أسعار الأصناف', '.list-row', async () => {
+await scene(page, 'الأسعار', 'قائمة أسعار الأصناف', null, '04-prices.png', async () => {
   await page.goto(BASE + '/app/item-price', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(6000);
 });
 
-await scene(page, 'استيراد البيانات', 'إضافة استيراد: مجموعة صنف + إدخال سجلات جديدة', '[data-fieldname="reference_doctype"] input', async () => {
+await scene(page, 'استيراد البيانات', 'إضافة استيراد: مجموعة صنف + إدخال سجلات جديدة', '[data-fieldname="reference_doctype"] input', '05-import-new.png', async () => {
   await page.goto(BASE + '/app/data-import/new', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(6000);
   const inp = page.locator('[data-fieldname="reference_doctype"] input').first();
@@ -111,15 +110,17 @@ await scene(page, 'استيراد البيانات', 'إضافة استيراد:
   await page.waitForTimeout(2000);
 });
 
-await scene(page, 'رفع ملف الفئات', 'ملف الفئات + مطابقة الأعمدة', 'input[type=file]', async () => {
+await scene(page, 'رفع ملف الفئات', 'ملف الفئات + مطابقة الأعمدة', 'input[type=file]', '06-import-upload.png', async () => {
   const save = page.getByRole('button', { name: /^حفظ$|^Save$/ }).first();
   if (await save.count()) { await save.click(); }
   await page.waitForTimeout(6000);
+  const attach = page.locator('button:has-text("إرفاق"), .attach-file-btn, [data-fieldname="import_file"] button, .btn-attach').first();
+  if (await attach.count()) { await attach.click(); await page.waitForTimeout(2000); }
   await page.setInputFiles('input[type=file]', process.env.GROUPS_CSV || '/tmp/groups.csv');
-  await page.waitForTimeout(10000);
+  await page.waitForTimeout(12000);
 });
 
-await scene(page, 'نتيجة الاستيراد', 'Success + لوج الأكواد اللي اتولدت', null, async () => {
+await scene(page, 'نتيجة الاستيراد', 'Success + لوج الأكواد اللي اتولدت', null, '07-import-result.png', async () => {
   const btn = page.getByRole('button', { name: /بدء الاستيراد|Start Import/i }).first();
   if (await btn.count()) { await btn.click(); }
   else { await page.getByText(/بدء الاستيراد|Start Import/i).first().click(); }
@@ -130,7 +131,7 @@ await scene(page, 'نتيجة الاستيراد', 'Success + لوج الأكو�
   }
 });
 
-await scene(page, 'قائمة الأصناف بعد الاستيراد', 'الأكواد الهرمية بعد الاستيراد', '.list-row', async () => {
+await scene(page, 'قائمة الأصناف بعد الاستيراد', 'الأكواد الهرمية بعد الاستيراد', '.list-row', '08-items-after.png', async () => {
   await page.goto(BASE + '/app/item', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(5000);
   await page.goto(BASE + '/app/item-group', { waitUntil: 'domcontentloaded' });

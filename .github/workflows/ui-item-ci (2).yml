@@ -9,6 +9,7 @@ on:
     paths:
       - 'customizations/item-codes/**'
       - 'ui-item-test.mjs'
+      - 'fix-item-codes.sh'
       - '.github/workflows/ui-item-ci.yml'
 
 concurrency:

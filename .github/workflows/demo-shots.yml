@@ -304,12 +304,31 @@ jobs:
           node shots.mjs
           ls -l demo-shots
 
-      - name: "٨) رفع اللقطات على الفرع"
+      - name: "٨) رفع اللقطات (مش بيفشّل التشغيل)"
+        if: always()
         run: |
-          set -eo pipefail
+          set +e
           cd "$GITHUB_WORKSPACE"
+          ls -l demo-shots || true
           git config user.name "demo-shots"
           git config user.email "demo-shots@users.noreply.github.com"
-          git add demo-shots
-          git commit -m "shots: لقطات شاشة عربية من تشغيل حقيقي (run ${{ github.run_id }})" || echo "لا يوجد تغيير"
-          git push
+          git add -f demo-shots
+          git commit -m "shots: لقطات عربية من تشغيل حقيقي (run ${{ github.run_id }})"
+          PUSH_OUT=$(git push origin HEAD:refs/heads/item-codes-v1 2>&1)
+          PRC=$?
+          {
+            echo "## رفع اللقطات"
+            echo "PUSH_RC=$PRC"
+            echo '```'
+            echo "$PUSH_OUT" | tail -15
+            echo '```'
+            ls -l demo-shots 2>/dev/null | head -15
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: "٩) أرشيف اللقطات"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-shots
+          path: demo-shots/
+          if-no-files-found: warn

@@ -380,6 +380,13 @@ if ! site_is_alive; then
 fi
 ok "السايت الجديد سليم وكل التطبيقات مركبة"
 
+# حذف السايت بيمسح مجلد النسخ الاحتياطية معاه — بنرجّع ملفات النسخ القديمة من نسخة الأمان
+mkdir -p "$BK_DIR"
+for _f in "$SAFETY_DIR"/*-database.sql.gz "$SAFETY_DIR"/*-files.tar "$SAFETY_DIR"/*-private-files.tar; do
+    if [ -f "$_f" ]; then cp -a "$_f" "$BK_DIR/" 2>/dev/null || true; fi
+done
+ok "ملفات النسخ الاحتياطية القديمة رجعت مكانها: $BK_DIR"
+
 
 echo "== ٥) إرجاع كلمة سر Administrator =="
 if [ -n "$ADMIN_PLAIN" ]; then

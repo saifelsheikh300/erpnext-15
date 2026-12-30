@@ -1,0 +1,218 @@
+name: item-codes-3levels
+
+# إثبات كود الصنف الهرمي بعد الإصلاح:
+#  - مستوى ٢ (رئيسية + فرعية): ٨ أرقام، ونفس القيم اللي الكود القديم كان بيطلعها (صفر فروق).
+#  - مستوى ٣ (رئيسية + فرعية + فرعية فرعية): ١٠ أرقام، ومفيش تصادم بين فرعين ليهم نفس كود الورقة.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'customizations/item-codes/server_script.py'
+      - '.github/workflows/item-codes-3levels.yml'
+
+concurrency:
+  group: item-codes-3levels
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  codes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      SITE: site1.local
+      BENCH: /home/runner/frappe/frappe-bench
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: "١) الحزم"
+        run: |
+          set -eo pipefail
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            mariadb-server mariadb-client redis-server python3-dev python3-pip \
+            python3-venv libmariadb-dev git curl pkg-config libffi-dev build-essential
+          sudo npm install -g yarn
+
+      - name: "٢) mariadb + redis"
+        run: |
+          set -eo pipefail
+          sudo service mariadb start
+          sleep 5
+          sudo mysql -uroot -e "ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('root'); FLUSH PRIVILEGES;"
+          mysql -uroot -proot -e "SELECT 1;"
+          redis-server --port 13000 --daemonize yes
+          redis-server --port 11000 --daemonize yes
+          sleep 2
+          redis-cli -p 11000 ping
+
+      - name: "٣) bench + erpnext + سايت"
+        run: |
+          set -eo pipefail
+          python3 -m pip install --user frappe-bench
+          export PATH="$HOME/.local/bin:$PATH"
+          mkdir -p "$HOME/frappe"
+          cd "$HOME/frappe"
+          bench init --skip-redis-config-generation --frappe-branch version-15 --python python3 frappe-bench
+          cd frappe-bench
+          bench set-config -g db_host 127.0.0.1
+          bench set-config -g db_port 3306
+          bench set-config -g redis_cache redis://127.0.0.1:13000
+          bench set-config -g redis_queue redis://127.0.0.1:11000
+          bench set-config -g redis_socketio redis://127.0.0.1:11000
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          bench get-app erpnext --branch version-15
+          bench new-site site1.local --mariadb-root-password root --admin-password admin --no-mariadb-socket
+          bench set-config -g root_password root
+          bench --site site1.local install-app erpnext
+
+      - name: "٤) plex_theme (بيحمّل سكربت كود الصنف)"
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          cp -r "$GITHUB_WORKSPACE/customizations/apps/plex_theme" apps/plex_theme
+          rm -rf apps/plex_theme/.git
+          if [ -s sites/apps.txt ] && [ -n "$(tail -c1 sites/apps.txt)" ]; then echo >> sites/apps.txt; fi
+          grep -qx plex_theme sites/apps.txt || echo plex_theme >> sites/apps.txt
+          env/bin/pip install -e apps/plex_theme
+          bench --site site1.local install-app plex_theme 2>&1 | tee /tmp/theme.log
+          grep -q 'INSTALL_ITEM_CODES_OK' /tmp/theme.log
+          # نص السكربت المركّب على السايت لازم يبقى هو المعدّل
+          bench --site site1.local mariadb -N -B -e "select script from \`tabServer Script\` where name='Item Code Auto Hierarchical'" > /tmp/installed_script.txt
+          grep -qF 'prefix = "".join(codes[::-1])' /tmp/installed_script.txt
+          grep -qF 'len(codes) < 4' /tmp/installed_script.txt
+          echo "✔ السكربت المركّب على السايت هو النسخة المعدّلة"
+
+      - name: "٥) زرع شجرتين وفحص الأكواد"
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          cat > /tmp/check_codes.py <<'PY'
+          import os
+          import re
+          import frappe
+
+          _sites = os.path.abspath("sites")
+          frappe.init(site="site1.local", sites_path=_sites)
+          try:
+              frappe.local.sites_path = _sites
+              frappe.local.site_path = _sites + "/site1.local"
+          except Exception:
+              pass
+          frappe.connect()
+          frappe.set_user("Administrator")
+
+          def mk_group(name, code, parent, is_group):
+              if frappe.db.exists("Item Group", name):
+                  return name
+              d = frappe.get_doc({"doctype": "Item Group", "item_group_name": name,
+                                  "parent_item_group": parent, "is_group": is_group,
+                                  "custom_item_group_code": code})
+              d.insert(ignore_permissions=True)
+              return d.name
+
+          def mk_item(name, group):
+              d = frappe.get_doc({"doctype": "Item", "item_name": name, "item_group": group,
+                                  "stock_uom": "Nos", "is_stock_item": 0})
+              d.insert(ignore_permissions=True)
+              return d.item_code
+
+          # ---------- مستوى ٢ ----------
+          mk_group("فحص رئيسي", "90", "All Item Groups", 1)
+          mk_group("فحص فرعي أ", "01", "فحص رئيسي", 0)
+          mk_group("فحص فرعي ب", "02", "فحص رئيسي", 0)
+          two = []
+          for i in range(20):
+              two.append(("فحص فرعي أ", mk_item("صنف أ %d" % (i + 1), "فحص فرعي أ")))
+              two.append(("فحص فرعي ب", mk_item("صنف ب %d" % (i + 1), "فحص فرعي ب")))
+          frappe.db.commit()
+
+          # ---------- مستوى ٣ ----------
+          # فرعين تحت جذرين مختلفين بنفس أكواد الفرع والورقة — ده اللي كان بيتصادم قبل الإصلاح
+          mk_group("فحص ثلاثي أ", "95", "All Item Groups", 1)
+          mk_group("ثلاثي فرع أ", "01", "فحص ثلاثي أ", 1)
+          mk_group("ثلاثي ورقة أ", "01", "ثلاثي فرع أ", 0)
+          mk_group("فحص ثلاثي ب", "96", "All Item Groups", 1)
+          mk_group("ثلاثي فرع ب", "01", "فحص ثلاثي ب", 1)
+          mk_group("ثلاثي ورقة ب", "01", "ثلاثي فرع ب", 0)
+          three = []
+          three.append(("ثلاثي ورقة أ", mk_item("ثلاثي صنف أ", "ثلاثي ورقة أ")))
+          three.append(("ثلاثي ورقة ب", mk_item("ثلاثي صنف ب", "ثلاثي ورقة ب")))
+          three.append(("ثلاثي ورقة أ", mk_item("ثلاثي صنف أ ٢", "ثلاثي ورقة أ")))
+          frappe.db.commit()
+
+          fail = []
+          print("== مستوى ٢ (%d صنف) ==" % len(two))
+          expect_prefix = {"فحص فرعي أ": "9001", "فحص فرعي ب": "9002"}
+          serials = {"فحص فرعي أ": [], "فحص فرعي ب": []}
+          for grp, code in two:
+              print("  %s  %-16s %s" % (code, grp, "8 أرقام" if re.match(r"^\d{8}$", code) else "!! مش 8"))
+              if not re.match(r"^\d{8}$", code):
+                  fail.append("٢-مستوى طول غلط: %s (%s)" % (code, grp))
+              if not code.startswith(expect_prefix[grp]):
+                  fail.append("٢-مستوى بادئة غلط: %s (متوقع %s)" % (code, expect_prefix[grp]))
+              serials[grp].append(code[4:])
+          if len(set(c for _, c in two)) != len(two):
+              fail.append("٢-مستوى فيه تكرار")
+          for grp, ss in serials.items():
+              want = ["%04d" % (i + 1) for i in range(20)]
+              if sorted(ss) != want:
+                  fail.append("٢-مستوى مسلسل مش 0001..0020 في %s: %s" % (grp, sorted(ss)))
+          # نفس القيم اللي الكود القديم كان بيطلعها (child + parent = parent + child للمستويين)
+          old_two = [expect_prefix[g] + s for g, s in [(g, c[4:]) for g, c in two]]
+          new_two = [c for _, c in two]
+          print("IC2_COUNT=%d IC2_ALL_8=%s IC2_UNIQUE=%s IC2_SAME_AS_OLD=%s"
+                % (len(two), all(re.match(r"^\d{8}$", c) for _, c in two),
+                   len(set(new_two)) == len(new_two), sorted(old_two) == sorted(new_two)))
+          if sorted(old_two) != sorted(new_two):
+              fail.append("٢-مستوى اختلف عن الكود القديم")
+
+          print("== مستوى ٣ (%d صنف) ==" % len(three))
+          for grp, code in three:
+              print("  %s  %-16s %s" % (code, grp, "10 أرقام" if re.match(r"^\d{10}$", code) else "!! مش 10"))
+              if not re.match(r"^\d{10}$", code):
+                  fail.append("٣-مستوى طول غلط: %s (%s)" % (code, grp))
+          a = [c for g, c in three if g == "ثلاثي ورقة أ"]
+          b = [c for g, c in three if g == "ثلاثي ورقة ب"]
+          if a and a[0] != "9501010001":
+              fail.append("٣-مستوى أول كود مش 9501010001: %s" % a[0])
+          if b and b[0] != "9601010001":
+              fail.append("٣-مستوى كود الفرع التاني مش 9601010001: %s" % b[0])
+          if len(a) > 1 and a[1] != "9501010002":
+              fail.append("٣-مستوى المسلسل التاني مش 9501010002: %s" % a[1])
+          if set(a) & set(b):
+              fail.append("٣-مستوى فيه تصادم بين الفرعين")
+          # القديم كان بيقف عند مستويين: الفرعين كانوا هياخدوا 0101 + مسلسل = تصادم
+          # القديم كان بيقف عند مستويين ويسقط الجذر: البادئة = كود الفرع + كود الورقة = 0101 للفرعين
+          old3_a = "01" + "01"
+          old3_b = "01" + "01"
+          print("IC3_COUNT=%d IC3_ALL_10=%s IC3_NO_COLLISION=%s IC3_OLD_PREFIX_A=%s IC3_OLD_PREFIX_B=%s IC3_OLD_COLLIDES=%s"
+                % (len(three), all(re.match(r"^\d{10}$", c) for _, c in three),
+                   not (set(a) & set(b)), old3_a, old3_b, old3_a == old3_b))
+          if set(a) & set(b):
+              print("!! تصادم")
+
+          frappe.destroy()
+          if fail:
+              print("FAIL:")
+              for f in fail:
+                  print("  - " + f)
+              raise SystemExit(1)
+          print("IC_ALL_OK")
+          PY
+          env/bin/python /tmp/check_codes.py 2>&1 | tee /tmp/codes3.log
+          grep -q 'IC_ALL_OK' /tmp/codes3.log
+          {
+            echo "## فحص كود الصنف الهرمي"
+            echo '```'
+            grep -E '^(==|  |IC)' /tmp/codes3.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

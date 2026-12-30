@@ -9,6 +9,7 @@ on:
   push:
     paths:
       - 'customizations/item-codes/server_script.py'
+      - 'customizations/apps/plex_theme/**'
       - 'customizations/item-codes/README.md'
       - 'fix-item-codes.sh'
       - '.github/workflows/item-codes-3levels.yml'

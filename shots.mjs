@@ -239,23 +239,56 @@ await scene(page, 'فتح المخزون', 'حركة استلام مخزون ل�
 
 // ٠٨ — تقرير رصيد المخزون بنتيجة فعلية للصنف
 await scene(page, 'رصيد المخزون', 'تقرير رصيد المخزون بنتيجة: الصنف والكمية والقيمة', null, '08-stock-balance.png', async () => {
-  await page.evaluate(([code]) => frappe.set_route('query-report', 'Stock Balance', {
-    company: frappe.defaults.get_default('company'),
-    from_date: frappe.datetime.year_start(),
-    to_date: frappe.datetime.get_today(),
-    item_code: code,
-  }), [ITEM_CODE]).catch(() => {});
+  await page.goto(BASE + '/app/query-report/Stock%20Balance', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(9000);
+  const info = await page.evaluate(async ([code]) => {
+    const out = [];
+    for (let i = 0; i < 40 && !(window.frappe && frappe.query_report); i += 1) {
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    if (!window.frappe || !frappe.query_report) return 'NO_REPORT_PAGE';
+    const set = (k, v) => { try { frappe.query_report.set_filter_value(k, v); } catch (e) { out.push('E:' + k); } };
+    const company = (frappe.defaults.get_default && frappe.defaults.get_default('company'))
+      || (frappe.boot && frappe.boot.sysdefaults && frappe.boot.sysdefaults.company) || '';
+    set('company', company);
+    set('from_date', frappe.datetime.year_start());
+    set('to_date', frappe.datetime.get_today());
+    set('item_code', code);
+    out.push('COMPANY=' + company + ' ITEM=' + code);
+    try { await frappe.query_report.refresh(); } catch (e) { out.push('REF_ERR:' + String(e).slice(0, 80)); }
+    return out.join(' ');
+  }, [ITEM_CODE]).catch((e) => 'ERR:' + e.message);
+  console.log('S08_FILTERS=' + info);
   await page.waitForTimeout(14000);
   let rows = await page.locator('.dt-row').count().catch(() => 0);
-  console.log('S08_ROWS_FIRST=' + rows);
-  if (!rows) {
-    await page.locator('.page-actions .btn-primary, .btn-primary').first().click().catch(() => {});
-    await page.waitForTimeout(12000);
+  let tableText = await page.locator('.dt-scrollable').first().innerText().catch(() => '');
+  console.log('S08_ROWS=' + rows + ' S08_TABLE=' + tableText.replace(/\s+/g, ' ').slice(0, 220));
+  if (!rows || !tableText.includes(ITEM_CODE)) {
+    // محاولة تانية: من غير فلتر الصنف — المخزن بس
+    const info2 = await page.evaluate(async () => {
+      try {
+        const out = [];
+        for (let i = 0; i < 40 && !(window.frappe && frappe.query_report); i += 1) {
+          await new Promise((r) => setTimeout(r, 500));
+        }
+        if (!window.frappe || !frappe.query_report) return 'NO_REPORT_PAGE';
+        const set = (k, v) => { try { frappe.query_report.set_filter_value(k, v); } catch (e) { out.push('E:' + k); } };
+        const company = (frappe.defaults.get_default && frappe.defaults.get_default('company'))
+          || (frappe.boot && frappe.boot.sysdefaults && frappe.boot.sysdefaults.company) || '';
+        set('company', company);
+        set('from_date', frappe.datetime.year_start());
+        set('to_date', frappe.datetime.get_today());
+        set('item_code', '');
+        await frappe.query_report.refresh();
+        return 'OK2';
+      } catch (e) { return 'ERR2:' + String(e).slice(0, 80); }
+    }).catch((e) => 'ERR2:' + e.message);
+    console.log('S08_FILTERS2=' + info2);
+    await page.waitForTimeout(14000);
     rows = await page.locator('.dt-row').count().catch(() => 0);
-    console.log('S08_ROWS_AFTER_CLICK=' + rows);
+    tableText = await page.locator('.dt-scrollable').first().innerText().catch(() => '');
+    console.log('S08_ROWS2=' + rows + ' S08_TABLE2=' + tableText.replace(/\s+/g, ' ').slice(0, 220));
   }
-  const tableText = await page.locator('.dt-scrollable').first().innerText().catch(() => '');
-  console.log('S08_TABLE=' + tableText.replace(/\s+/g, ' ').slice(0, 200));
   if (!rows || !tableText.includes(ITEM_CODE)) throw new Error('S08_NO_ROWS rows=' + rows);
 });
 

@@ -240,7 +240,34 @@ echo "== ٤ب) التأكد إن السايت رجع سليم فعلًا =="
 if site_is_alive; then
     ok "السايت سليم بعد إعادة التثبيت"
 else
-    bad "إعادة التثبيت رجعت نجاح والسايت مش سليم — برجّع النسخة الاحتياطية"
+    bad "إعادة التثبيت رجعت نجاح والسايت مش سليم — هبدأ التشخيص"
+    echo "---- آخر ٣٠ سطر من إعادة التثبيت ----"
+    echo "$REINSTALL_OUT" | tail -30
+    echo "---- نهاية سجل إعادة التثبيت ----"
+
+    # تشخيص: بنركّب التطبيقات واحد واحد على الداتابيز الفاضية لحد ما واحد يفشل،
+    # عشان نعرف اسم التطبيق وسبب فشله بالظبط بدل التخمين.
+    FAILED_APP=""
+    for a in $APPS_BEFORE; do
+        INST_OUT=$("$BENCH_BIN" --site "$SITE" install-app "$a" 2>&1)
+        INST_RC=$?
+        if [ $INST_RC -ne 0 ] || echo "$INST_OUT" | grep -qiE 'Traceback|Error|Exception'; then
+            FAILED_APP="$a"
+            bad "التطبيق اللي فشل بعد إعادة التثبيت: $a (كود $INST_RC)"
+            echo "$INST_OUT" | grep -iE 'Traceback|Error|Exception|No module|not found|does not exist' | head -12
+            echo "---- آخر ١٥ سطر ----"
+            echo "$INST_OUT" | tail -15
+            break
+        else
+            ok "اتركّب: $a"
+        fi
+    done
+    if [ -z "$FAILED_APP" ]; then
+        warn "كل التطبيقات اتركّبت واحد واحد من غير خطأ — يمكن المشكلة في ترتيب/تهيئة إعادة التثبيت نفسها"
+    fi
+
+    # الاسترجاع التلقائي: داتابيز + الملفات
+    bad "برجّع النسخة الاحتياطية: $BK_PATH"
     ARGS=(--site "$SITE" --force restore "$BK_PATH")
     for _kind in files private-files; do
         if [ "$_kind" = "files" ]; then _raw="${BK_FILES:-}"; else _raw="${BK_PRIV:-}"; fi
@@ -249,21 +276,25 @@ else
         if [ ! -f "$_p" ]; then _p="$BK_DIR/$(basename "$_raw")"; fi
         if [ -f "$_p" ]; then
             if [ "$_kind" = "files" ]; then ARGS+=(--with-public-files "$_p"); else ARGS+=(--with-private-files "$_p"); fi
+        else
+            warn "ملف غير موجود (هيترجع الداتابيز بس): $_p"
         fi
     done
-    set +e
-    "$BENCH_BIN" "${ARGS[@]}" 2>&1 | tee /tmp/factory_reset_recover.log | tail -8
+    "$BENCH_BIN" "${ARGS[@]}" 2>&1 | tee /tmp/factory_reset_recover.log | tail -20
     RESTORE_RC=${PIPESTATUS[0]}
-    set -e
     if [ "$RESTORE_RC" -ne 0 ]; then
-        bad "الاسترجاع التلقائي فشل — السايت محتاج recover-site.sh يدويًا (السجل: /tmp/factory_reset_recover.log)"
+        bad "الاسترجاع التلقائي فشل (كود $RESTORE_RC) — السايت محتاج recover-site.sh يدويًا (السجل: /tmp/factory_reset_recover.log)"
         exit 1
     fi
-    "$BENCH_BIN" --site "$SITE" migrate 2>&1 | tail -3
+    "$BENCH_BIN" --site "$SITE" migrate 2>&1 | tee -a /tmp/factory_reset_recover.log | tail -3
     "$BENCH_BIN" --site "$SITE" clear-cache >/dev/null 2>&1 || true
     if site_is_alive; then
-        ok "السايت رجع شغال بالنسخة الاحتياطية (التفريت ما اتمش)"
+        echo
+        ok "السايت رجع شغال بالنسخة الاحتياطية — البيانات زي ما كانت"
         bad "التفريت فشل واترجع — مفيش تغيير على بياناتك"
+        if [ -n "$FAILED_APP" ]; then
+            bad "سبب الفشل: التطبيق «$FAILED_APP» مش بيركب بعد إعادة التثبيت"
+        fi
         exit 2
     fi
     bad "السايت لسه مش سليم بعد الاسترجاع — شغّل recover-site.sh"

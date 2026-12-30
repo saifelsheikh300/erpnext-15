@@ -35,6 +35,28 @@ mkdir -p "$APP/restore_app/public/js"
 cp "$TMP/api.py" "$APP/restore_app/api.py"
 cp "$TMP/backups_fix.js" "$APP/restore_app/public/js/backups_fix.js"
 HOOKS="$APP/restore_app/hooks.py"
+# التحويل من السيرفر: نضيف الهوك جوه before_request الموجودة (مش بنعمل ليستة جديدة)
+if grep -q "redirect_backup_download" "$HOOKS" 2>/dev/null; then
+  ok "هوك التحويل موجود في hooks.py"
+else
+  "$BENCH_DIR/env/bin/python" - "$HOOKS" <<'PYHOOK'
+import sys
+
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+entry = '\t"restore_app.api.redirect_backup_download",\n'
+if "before_request = [" in s:
+    s = s.replace("before_request = [", "before_request = [\n" + entry, 1)
+else:
+    if s and not s.endswith("\n"):
+        s += "\n"
+    s += '\nbefore_request = [\n' + entry + ']\n'
+open(p, "w", encoding="utf-8").write(s)
+print("HOOK_ADDED")
+PYHOOK
+  ok "هوك التحويل اتضاف في before_request"
+fi
+
 if grep -q "backups_fix.js" "$HOOKS" 2>/dev/null; then
   ok "hooks.py فيه السطر خلاص"
 else
@@ -62,6 +84,27 @@ ok "migrate خلص"
 "$BENCH_BIN" --site "$SITE" clear-cache >/dev/null 2>&1 || true
 "$BENCH_BIN" restart >/dev/null 2>&1 || echo "   (restart محتاج sudo — اعمله بنفسك لو مطلوب)"
 ok "الكاش اتمسح"
+
+say "٤ب) التحقق من التحويل على السيرفر (من غير JS)"
+PORT=$("$BENCH_DIR/env/bin/python" - "$BENCH_DIR/sites/common_site_config.json" <<'PYPORT' 2>/dev/null
+import json, sys
+try:
+    c = json.load(open(sys.argv[1])) or {}
+except Exception:
+    c = {}
+print(c.get("webserver_port") or c.get("http_port") or 8000)
+PYPORT
+)
+[ -z "$PORT" ] && PORT=8000
+LATEST_FILE=$(ls -t "$BENCH_DIR/sites/$SITE/private/backups" 2>/dev/null | grep -m1 'database.sql.gz')
+if [ -n "$LATEST_FILE" ]; then
+  LOC=$(curl -s -o /dev/null -m 20 -w '%{http_code} %{redirect_url}' -H "Host: $SITE" "http://127.0.0.1:$PORT/backups/$LATEST_FILE")
+  echo "   /backups/$LATEST_FILE => $LOC"
+  case "$LOC" in
+    30*) ok "السيرفر بيحوّل على الـendpoint (كود ${LOC%% *})" ;;
+    *)   bad "مفيش تحويل من السيرفر (كود ${LOC%% *}) — الزرار لسه هيجيب الملف القديم" ;;
+  esac
+fi
 
 say "٥) التحقق: الملف اللي على القرص + الـendpoint"
 env/bin/python - "$SITE" "$BENCH_DIR" <<'PY'

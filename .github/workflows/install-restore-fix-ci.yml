@@ -16,7 +16,7 @@ on:
         default: "3"
 
 concurrency:
-  group: demo-shots-v1
+  group: install-restore-fix-ci-v1
   cancel-in-progress: true
 
 permissions:

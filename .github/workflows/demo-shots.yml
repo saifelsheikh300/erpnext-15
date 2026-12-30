@@ -419,6 +419,17 @@ jobs:
                   print("PRICE_OK " + code + " " + d.name)
               except Exception:
                   print("PRICE_ERR " + code + " " + frappe.get_traceback().replace(chr(10), " ")[:250])
+          # كود الصنف بيتولد في السيرفر، فالخانة مش إلزامية في الفورم (Property Setter)
+          if not frappe.db.exists("Property Setter", {"doc_type": "Item", "field_name": "item_code", "property": "reqd"}):
+              ps = frappe.get_doc({"doctype": "Property Setter", "doctype_or_field": "DocField",
+                                   "doc_type": "Item", "field_name": "item_code",
+                                   "property": "reqd", "property_type": "Check", "value": "0"})
+              ps.insert(ignore_permissions=True)
+              frappe.db.commit()
+              print("PROPERTY_SETTER=1")
+          else:
+              print("PROPERTY_SETTER=exists")
+
           if items and wh:
               code = items[0]["name"]
               try:

@@ -99,7 +99,43 @@ if [ "$RC" = "2" ] || grep -q 'IC_MISSING' "$TMP/apply.log"; then
 fi
 [ "$RC" = "0" ] || die "الكتابة على السايت فشلت (كود $RC) — شوف السطور اللي فوق"
 
-say "٣) التحقق"
+say "٣) تثبيت النسخة في التطبيق المحلي (عشان إعادة التثبيت أو التفريت بعد كده يفضل صح)"
+ASSETS="$BENCH_DIR/apps/plex_theme/plex_theme/item_codes_assets.py"
+if [ -f "$ASSETS" ]; then
+  env/bin/python - "$ASSETS" "$TMP/server_script.py" <<'PYPATCH'
+import sys
+
+assets, src = sys.argv[1], sys.argv[2]
+text = open(assets, encoding="utf-8").read()
+new = open(src, encoding="utf-8").read()
+lit = "'" + new.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n") + "'"
+out, done = [], False
+for ln in text.split("\n"):
+    if ln.startswith("SERVER_SCRIPT = "):
+        out.append("SERVER_SCRIPT = " + lit)
+        done = True
+    else:
+        out.append(ln)
+if not done:
+    print("ASSETS_NO_SERVER_SCRIPT")
+    raise SystemExit(1)
+open(assets, "w", encoding="utf-8").write("\n".join(out))
+print("ASSETS_PATCHED")
+PYPATCH
+  env/bin/python -c "
+import importlib.util
+spec = importlib.util.spec_from_file_location('a', '$ASSETS')
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+ok = 'prefix = \"\".join(codes[::-1])' in m.SERVER_SCRIPT and 'len(codes) < 4' in m.SERVER_SCRIPT
+print('ASSETS_OK=' + ('1' if ok else '0'))
+raise SystemExit(0 if ok else 1)
+"
+  echo "  النسخة اللي في التطبيق المحلي بقت مطابقة."
+else
+  echo "  مفيش ملف مدمج في التطبيق ($ASSETS) — السكربت هيتظبط على السايت بس."
+fi
+
+say "٤) التحقق"
 SITE_SHA="$(grep -o 'IC_SHA_SITE=[0-9a-f]*' "$TMP/apply.log" | tail -1 | cut -d= -f2)"
 FILE_SHA="$(grep -o 'IC_SHA_FILE=[0-9a-f]*' "$TMP/apply.log" | tail -1 | cut -d= -f2)"
 HAS_FIX="$(grep -o 'IC_HAS_FIX=[01]' "$TMP/apply.log" | tail -1 | cut -d= -f2)"

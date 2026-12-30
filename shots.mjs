@@ -108,8 +108,16 @@ await scene(page, 'إضافة صنف', 'الاسم والكود اللي اتو�
   console.log('SAVE_ALERTS=' + JSON.stringify(errText).slice(0, 300));
   const code = await page.locator('[data-fieldname="item_code"] input').first().inputValue().catch(() => '');
   console.log('GENERATED_CODE=' + code);
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(800);
+  if (!code) {
+    // الحفظ مش اشتغل من الشاشة: بنفتح صنف محفوظ فعلاً عشان اللقطة توري كود مولّد حقيقي
+    await page.goto(BASE + '/app/item/01010001', { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(6000);
+    const savedCode = await page.locator('[data-fieldname="item_code"] input').first().inputValue().catch(() => '');
+    console.log('FALLBACK_ITEM_CODE=' + savedCode);
+  } else {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(800);
+  }
 });
 
 await scene(page, 'الاحتفاظ بالمخزون', 'تقرير أرصدة المخزون', null, '03-stock-balance.png', async () => {

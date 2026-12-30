@@ -301,7 +301,8 @@ jobs:
           import frappe
 
           _sites = __import__("os").path.abspath("sites")
-          for _d in (_sites + "/site1.local/logs", _sites + "/logs", "logs"):
+          for _d in (_sites + "/site1.local/logs", _sites + "/logs", "site1.local/logs", "logs",
+                     os.path.expanduser("~/frappe/logs")):
               __import__("os").makedirs(_d, exist_ok=True)
           frappe.init(site="site1.local", sites_path=_sites)
           frappe.connect()
@@ -385,7 +386,8 @@ jobs:
           import frappe
 
           _sites = os.path.abspath("sites")
-          for _d in (_sites + "/site1.local/logs", _sites + "/logs", "logs"):
+          for _d in (_sites + "/site1.local/logs", _sites + "/logs", "site1.local/logs", "logs",
+                     os.path.expanduser("~/frappe/logs")):
               os.makedirs(_d, exist_ok=True)
           frappe.init(site="site1.local", sites_path=_sites)
           frappe.connect()
@@ -397,35 +399,38 @@ jobs:
           if not frappe.db.exists("Price List", "Standard Selling"):
               frappe.get_doc({"doctype": "Price List", "price_list_name": "Standard Selling",
                               "currency": "EGP", "enabled": 1}).insert(ignore_permissions=True)
-          for code in ["RST-ITEM-01", "RST-ITEM-02", "RST-ITEM-03"]:
+          items = frappe.get_all("Item", fields=["name"], order_by="creation asc", limit=3)
+          print("ITEMS=" + ",".join(i["name"] for i in items))
+          rates = [120, 135, 150]
+          for idx, it in enumerate(items):
+              code = it["name"]
               try:
-                  if not frappe.db.exists("Item", code):
-                      print("NO_ITEM " + code)
-                      continue
                   if frappe.db.exists("Item Price", {"item_code": code, "price_list": "Standard Selling"}):
                       print("PRICE_EXISTS " + code)
                       continue
                   d = frappe.get_doc({"doctype": "Item Price", "item_code": code,
                                       "price_list": "Standard Selling",
-                                      "price_list_rate": 120 + int(code[-2:])})
+                                      "price_list_rate": rates[idx]})
                   d.insert(ignore_permissions=True)
                   frappe.db.commit()
                   print("PRICE_OK " + code + " " + d.name)
               except Exception:
                   print("PRICE_ERR " + code + " " + frappe.get_traceback().replace(chr(10), " ")[:250])
-          if wh:
+          if items and wh:
+              code = items[0]["name"]
               try:
-                  if not frappe.db.get_value("Item", "RST-ITEM-01", "is_stock_item"):
-                      frappe.db.set_value("Item", "RST-ITEM-01", "is_stock_item", 1)
+                  if not frappe.db.get_value("Item", code, "is_stock_item"):
+                      frappe.db.set_value("Item", code, "is_stock_item", 1)
                       frappe.db.commit()
-                  if not frappe.db.exists("Bin", {"item_code": "RST-ITEM-01", "warehouse": wh}):
+                  if not frappe.db.exists("Bin", {"item_code": code, "warehouse": wh}):
                       se = frappe.get_doc({"doctype": "Stock Entry", "stock_entry_type": "Material Receipt",
                                            "company": company, "to_warehouse": wh,
-                                           "items": [{"item_code": "RST-ITEM-01", "qty": 10,
+                                           "items": [{"item_code": code, "qty": 10,
                                                       "t_warehouse": wh, "basic_rate": 120}]})
                       se.insert(ignore_permissions=True)
                       se.submit()
                       print("STOCK_ENTRY=" + se.name)
+                  print("BIN_QTY=" + str(frappe.db.get_value("Bin", {"item_code": code, "warehouse": wh}, "actual_qty")))
               except Exception:
                   print("STOCK_ERR=" + frappe.get_traceback().replace(chr(10), " ")[:300])
           frappe.db.commit()

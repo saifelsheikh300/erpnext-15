@@ -92,6 +92,20 @@ import sys
 import frappe
 
 sites_path, site, mode = sys.argv[1], sys.argv[2], sys.argv[3]
+import os
+
+for _d in (
+    sites_path,
+    os.path.join(sites_path, site),
+    os.path.join(sites_path, site, "logs"),
+    os.path.join(os.path.dirname(sites_path), site, "logs"),
+    os.path.join(os.path.dirname(sites_path), "logs"),
+    os.path.expanduser("~/frappe/logs"),
+):
+    try:
+        os.makedirs(_d, exist_ok=True)
+    except Exception:
+        pass
 frappe.init(site=site, sites_path=sites_path)
 frappe.connect()
 frappe.set_user("Administrator")
@@ -117,7 +131,9 @@ else:
     print("AUTHJSON=" + json.dumps(rows()))
 frappe.destroy()
 PYHELPER
-mkdir -p "$BENCH_DIR/logs" "$BENCH_DIR/sites/logs" "$BENCH_DIR/sites/$SITE/logs" "$(dirname "$BENCH_DIR")/logs" 2>/dev/null || true
+for _d in "$BENCH_DIR/logs" "$BENCH_DIR/sites/logs" "$BENCH_DIR/sites/$SITE/logs" "$BENCH_DIR/$SITE/logs" "$(dirname "$BENCH_DIR")/logs" "$HOME/frappe/logs" "$HOME/logs" "$SITE/logs" "logs"; do
+    mkdir -p "$_d" 2>/dev/null || true
+done
 BENCH_PY="$BENCH_DIR/env/bin/python"
 [ -x "$BENCH_PY" ] || BENCH_PY=python3
 "$BENCH_PY" "$HELPER" "$BENCH_DIR/sites" "$SITE" save > /tmp/admin_auth.out 2>&1

@@ -27,7 +27,7 @@ jobs:
         run: |
           set +e
           BENCH="$HOME/frappe/frappe-bench"
-          SITE=$(ls "$BENCH/sites" | grep -v -e assets -e apps.txt -e common_site_config.json | head -1)
+          SITE=$(ls "$BENCH/sites" | grep -v -e '^assets$' -e '^apps.txt$' -e '^apps.json$' -e '^common_site_config.json$' -e '^\.' | head -1)
           BASE="http://127.0.0.1:8000"
           CJ=/tmp/cj
           INSTPW=$(grep '^ADMINPASS=' "$HOME/erpnext-passwords.txt" 2>/dev/null | cut -d= -f2)
@@ -44,7 +44,7 @@ jobs:
           cat > /tmp/do_restore.sh <<'EOS'
           set -x
           BENCH="$HOME/frappe/frappe-bench"
-          SITE=$(ls "$BENCH/sites" | grep -v -e assets -e apps.txt -e common_site_config.json | head -1)
+          SITE=$(ls "$BENCH/sites" | grep -v -e '^assets$' -e '^apps.txt$' -e '^apps.json$' -e '^common_site_config.json$' -e '^\.' | head -1)
           cd "$BENCH"
           echo "=== 1) items before backup"
           bench --site "$SITE" mariadb -e "SELECT COUNT(*) AS items FROM tabItem;"

@@ -1,4 +1,4 @@
-# rev: 12 — مصفوفة التنزيل + فخ ١٠٩ بايت في private/files (set +e)
+# rev: 13 — after_request hook (شيل Content-Encoding) + تأكيد --compressed = القرص
 # rev: 5 — مجلد لوج إضافي قبل connect
 # rev: 4 — hooks.py سليم + فحص داخلي غير قاتل
 # rev: 3 — PIN على البرانش الصح + إصلاح frappe.init
@@ -167,6 +167,14 @@ jobs:
             echo "MATCH=$([ "$NEW_SHA" = "$ON_DISK_SHA" ] && echo 1 || echo 0)"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          PLAIN_OK=$(grep '^| plain' /tmp/matrix.md | awk -F'|' '{gsub(/ /,"",$9); print $9}')
+          COMP_OK=$(grep '^| compressed' /tmp/matrix.md | awk -F'|' '{gsub(/ /,"",$9); print $9}')
+          BROWSER_OK=$(grep '^| browser ' /tmp/matrix.md | awk -F'|' '{gsub(/ /,"",$9); print $9}')
+          echo "PLAIN_OK=$PLAIN_OK COMP_OK=$COMP_OK BROWSER_OK=$BROWSER_OK CE_GONE=$([ -z "${CE_AFTER:-}" ] && echo 1 || echo 0)"
+          [ "$PLAIN_OK" = "1" ] || exit 1
+          [ "$COMP_OK" = "1" ] || exit 1
+          [ "$BROWSER_OK" = "1" ] || exit 1
+          [ -z "${CE_AFTER:-}" ] || exit 1
           [ "$NATIVE_CODE" = "200" ] || exit 1
           [ "$NATIVE_SIZE" = "$ON_DISK_SIZE" ] || exit 1
           [ "$APP_CODE" = "200" ] || exit 1
@@ -209,6 +217,11 @@ jobs:
           DECOY=$(stat -c%s "sites/site1.local/private/files/$F")
           echo "DECOY_SIZE=$DECOY DECOY_NAME=$F"
           run_case plain
+          # فحص الهيدر بعد الهوك: مفيش Content-Encoding على /backups
+          CE_AFTER=$(curl -s -I -b /tmp/cj -H "Host: site1.local" "http://127.0.0.1:8000/backups/$F" | grep -i '^content-encoding:' | tr -d '\r' || true)
+          if [ -z "$CE_AFTER" ]; then echo "CE_GONE=1"; else echo "CE_GONE=0 ($CE_AFTER)"; fi
+          HOOKAFTER=$(grep -c "fix_backup_headers" apps/restore_app/restore_app/hooks.py 2>/dev/null || echo 0)
+          echo "AFTER_REQUEST_HOOK=$HOOKAFTER"
           run_case compressed --compressed
           run_case identity -H 'Accept-Encoding: identity'
           run_case browser -H "User-Agent: $UA" -H 'Accept: */*' -H 'Accept-Encoding: gzip, deflate, br'

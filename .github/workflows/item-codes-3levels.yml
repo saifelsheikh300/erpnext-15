@@ -8,6 +8,8 @@ on:
   push:
     paths:
       - 'customizations/item-codes/server_script.py'
+      - 'customizations/item-codes/README.md'
+      - 'fix-item-codes.sh'
       - '.github/workflows/item-codes-3levels.yml'
 
 concurrency:
@@ -26,6 +28,8 @@ jobs:
       BENCH: /home/runner/frappe/frappe-bench
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -216,3 +220,65 @@ jobs:
             grep -E '^(==|  |IC)' /tmp/codes3.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: "٦) ترقية سايت قديم بـ fix-item-codes.sh"
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          git -C "$GITHUB_WORKSPACE" show 582fc67a481ca4656e36d66e05c0091d5dd0e8cf^:customizations/item-codes/server_script.py > /tmp/old_script.py
+          grep -qF 'len(codes) < 2' /tmp/old_script.py
+          cat > /tmp/step6.py <<'PY'
+          import os
+          import sys
+          import frappe
+
+          _sites = os.path.abspath("sites")
+          frappe.init(site="site1.local", sites_path=_sites)
+          try:
+              frappe.local.sites_path = _sites
+              frappe.local.site_path = _sites + "/site1.local"
+          except Exception:
+              pass
+          frappe.connect()
+          frappe.set_user("Administrator")
+          NAME = "Item Code Auto Hierarchical"
+          mode = sys.argv[1]
+          if mode == "setold":
+              d = frappe.get_doc("Server Script", NAME)
+              d.script = open("/tmp/old_script.py", encoding="utf-8").read()
+              d.flags.ignore_permissions = True
+              d.save()
+              frappe.db.commit()
+              frappe.clear_cache()
+              got = frappe.db.get_value("Server Script", NAME, "script") or ""
+              print("OLD_ON_SITE=" + ("1" if "len(codes) < 2" in got else "0"))
+          elif mode == "mk":
+              grp = sys.argv[2]
+              d = frappe.get_doc({"doctype": "Item", "item_name": "ترقية " + grp,
+                                  "item_group": grp, "stock_uom": "Nos", "is_stock_item": 0})
+              d.insert(ignore_permissions=True)
+              frappe.db.commit()
+              print("CODE=" + d.item_code)
+          frappe.destroy()
+          PY
+          OUT=$(env/bin/python /tmp/step6.py setold)
+          echo "$OUT"
+          echo "$OUT" | grep -q 'OLD_ON_SITE=1'
+          A=$(env/bin/python /tmp/step6.py mk "ثلاثي ورقة أ" | sed -n 's/^CODE=//p')
+          echo "BEFORE_FIX=$A"
+          bash "$GITHUB_WORKSPACE/fix-item-codes.sh" site1.local "$HOME/frappe/frappe-bench" 2>&1 | tee /tmp/fic.log
+          grep -q 'السكربت اتحدّث على السايت' /tmp/fic.log
+          B=$(env/bin/python /tmp/step6.py mk "ثلاثي ورقة ب" | sed -n 's/^CODE=//p')
+          echo "AFTER_FIX=$B"
+          echo "$A" | grep -qE '^[0-9]{8}$'
+          echo "$B" | grep -qE '^[0-9]{10}$'
+          [ "$A" != "$B" ]
+          {
+            echo ""
+            echo "## الترقية على سايت قديم"
+            echo ""
+            echo "- كود صنف جديد والنسخة القديمة على السايت: \`$A\` (٨ أرقام — الجذر مسقوط)"
+            echo "- كود صنف جديد بعد fix-item-codes.sh: \`$B\` (١٠ أرقام — صح)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "IC_UPGRADE_OK"

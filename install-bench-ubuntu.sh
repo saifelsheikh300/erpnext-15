@@ -20121,7 +20121,12 @@ else
 fi
 
 # فحص النسخة الاحتياطية: ملف كامل + من غير Content-Encoding
-BK_FILE="$(ls -t "$BENCH_DIR/sites/$SITE/private/backups" 2>/dev/null | grep -m1 'database.sql.gz')"
+BK_FILE="$(ls -t "$BENCH_DIR/sites/$SITE/private/backups" 2>/dev/null | grep -m1 'database.sql.gz' || true)"
+if [ -z "$BK_FILE" ]; then
+  # مفيش نسخة لسه — بنعمل واحدة عشان الفحص يبقى حقيقي
+  ( cd "$BENCH_DIR" && bench --site "$SITE" backup > /tmp/backup_make.log 2>&1 ) || warn "إنشاء نسخة للفحص فشل (مش هيوقف)"
+  BK_FILE="$(ls -t "$BENCH_DIR/sites/$SITE/private/backups" 2>/dev/null | grep -m1 'database.sql.gz' || true)"
+fi
 if [ -n "$BK_FILE" ]; then
   BK_DISK=$(stat -c%s "$BENCH_DIR/sites/$SITE/private/backups/$BK_FILE" 2>/dev/null || echo 0)
   BK_CODE=$(curl -sL -o /tmp/bk_plain.bin -m 60 -w '%{http_code}' -H "Host: $SITE" "http://127.0.0.1:8000/backups/$BK_FILE")

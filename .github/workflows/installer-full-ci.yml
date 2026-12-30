@@ -56,6 +56,38 @@ jobs:
           echo "HTTP=$H" | tee -a /tmp/verify.log
           echo "=== COUNTS" | tee -a /tmp/verify.log
           bench --site "$SITE" mariadb -N -B -e "SELECT 'ITEMS', COUNT(*) FROM tabItem; SELECT 'GROUPS', COUNT(*) FROM tabItemGroup; SELECT 'SERVER_SCRIPT', COUNT(*) FROM \`tabServer Script\` WHERE name='Item Code Auto Hierarchical'; SELECT 'CLIENT_SCRIPT', COUNT(*) FROM \`tabClient Script\` WHERE name='Item Code Auto From Group'; SELECT 'LAYOUT_SECTION', COUNT(*) FROM \`tabCustom Field\` WHERE dt='Item' AND fieldname='custom_eo_eta_section'; SELECT 'RESTORE_APP', COUNT(*) FROM \`tabInstalled Application\` WHERE app_name='restore_app';" | tee -a /tmp/verify.log
+          echo "=== APP_PAGES" | tee -a /tmp/verify.log
+          A=$(curl -sL -o /dev/null -w '%{http_code}' -H "Host: $SITE" http://127.0.0.1:8000/app)
+          echo "APP_CODE=$A" | tee -a /tmp/verify.log
+          echo "=== BACKUP" | tee -a /tmp/verify.log
+          F=$(ls -t "$BENCH/sites/$SITE/private/backups" 2>/dev/null | grep -m1 'database.sql.gz')
+          DISK=$(stat -c%s "$BENCH/sites/$SITE/private/backups/$F" 2>/dev/null || echo 0)
+          curl -sL -o /tmp/v_plain.bin -m 60 -H "Host: $SITE" "http://127.0.0.1:8000/backups/$F" || true
+          curl -s --compressed -o /tmp/v_comp.bin -m 60 -H "Host: $SITE" "http://127.0.0.1:8000/backups/$F" || true
+          P=$(stat -c%s /tmp/v_plain.bin 2>/dev/null || echo 0)
+          C=$(stat -c%s /tmp/v_comp.bin 2>/dev/null || echo 0)
+          CE=$(curl -s -I -H "Host: $SITE" "http://127.0.0.1:8000/backups/$F" | grep -i '^content-encoding:' | tr -d '\r' || true)
+          PSHA=$(sha256sum /tmp/v_plain.bin | cut -d' ' -f1); CSHA=$(sha256sum /tmp/v_comp.bin | cut -d' ' -f1)
+          DSHA=$(sha256sum "$BENCH/sites/$SITE/private/backups/$F" | cut -d' ' -f1)
+          echo "BACKUP_FILE=$F DISK=$DISK PLAIN=$P COMPRESSED=$C CE=[${CE:-none}]" | tee -a /tmp/verify.log
+          echo "SHA_DISK=$DSHA" | tee -a /tmp/verify.log
+          echo "SHA_PLAIN=$PSHA" | tee -a /tmp/verify.log
+          echo "SHA_COMPRESSED=$CSHA" | tee -a /tmp/verify.log
+          [ "$P" = "$DISK" ] && echo "PLAIN_MATCH=1" | tee -a /tmp/verify.log || echo "PLAIN_MATCH=0" | tee -a /tmp/verify.log
+          [ "$C" = "$DISK" ] && echo "COMPRESSED_MATCH=1" | tee -a /tmp/verify.log || echo "COMPRESSED_MATCH=0" | tee -a /tmp/verify.log
+          [ -z "$CE" ] && echo "CE_GONE=1" | tee -a /tmp/verify.log || echo "CE_GONE=0" | tee -a /tmp/verify.log
+          echo "=== FORM_LAYOUT" | tee -a /tmp/verify.log
+          bash "$GITHUB_WORKSPACE/customizations/fix-item-form-layout.sh" "$SITE" "$BENCH" 2>&1 | grep -E 'IFL_OK|IFL_FIRST4_OK|IFL_SECTION_POS|IFL_MOVED_COUNT' | tee -a /tmp/verify.log
+          echo "=== ITEM_CODE" | tee -a /tmp/verify.log
+          cat > /tmp/mkitem.py <<'PYI'
+          import frappe
+          frappe.init(site="site1.local", sites_path="/home/runner/frappe/frappe-bench/sites")
+          frappe.connect(); frappe.set_user("Administrator")
+          d = frappe.get_doc({"doctype": "Item", "item_name": "صنف اختبار التكويد", "item_group": "أجبان", "stock_uom": "Nos", "is_stock_item": 0})
+          d.insert(ignore_permissions=True); frappe.db.commit()
+          print("NEW_ITEM_CODE=" + d.name)
+          PYI
+          env/bin/python /tmp/mkitem.py 2>&1 | grep NEW_ITEM_CODE | tee -a /tmp/verify.log
           {
             echo "## التحقق النهائي"
             echo '```'

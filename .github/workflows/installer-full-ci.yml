@@ -40,6 +40,19 @@ jobs:
             git push origin HEAD:item-codes-v1 && echo "INSTALLER_PUSHED=1"
           fi
 
+      - name: "حفظ لوج التحقق كـartifact"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-logs
+          path: |
+            /tmp/verify.log
+            /tmp/install.log
+            /tmp/backup_fix.log
+            /tmp/restore_fix.log
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: "تشغيل المثبّت من الأول لآخر محطة"
         env:
           DB_ROOT_PASSWORD: root

@@ -51,6 +51,15 @@ cd "$BENCH_DIR" || exit 1
 ok "bench: $BENCH_DIR"
 ok "الموقع: $SITE (هو الوحيد اللي هيتلمس)"
 
+# قائمة التطبيقات المركّبة قبل التفريت — أي تطبيق يغيب بعدها = فشل
+APPS_BEFORE=$("$BENCH_BIN" --site "$SITE" list-apps 2>/dev/null | tr '\n' ' ')
+APPS_BEFORE=$(echo "$APPS_BEFORE" | xargs)
+if [ -z "$APPS_BEFORE" ]; then
+    bad "مش قادر أقرأ قائمة التطبيقات — مش هكمل."
+    exit 1
+fi
+ok "التطبيقات قبل التفريت: $APPS_BEFORE"
+
 echo
 echo "== ٢) نسخة احتياطية كاملة قبل أي حاجة =="
 BK_DIR="$BENCH_DIR/sites/$SITE/private/backups"
@@ -63,6 +72,7 @@ if [ $BK_RC -ne 0 ]; then
 fi
 BK_DB=$(echo "$BK_OUT" | grep -oE '[^[:space:]]*-database\.sql\.gz' | tail -1)
 BK_FILES=$(echo "$BK_OUT" | grep -oE '[^[:space:]]*-files\.tar' | tail -1)
+BK_PRIV=$(echo "$BK_OUT" | grep -oE '[^[:space:]]*-private-files\.tar' | tail -1)
 BK_PATH=""
 for cand in "$BK_DB" "$BENCH_DIR/sites/$BK_DB"; do
     if [ -n "$cand" ] && [ -f "$cand" ]; then BK_PATH="$cand"; break; fi
@@ -199,6 +209,66 @@ if echo "$REINSTALL_OUT" | grep -qiE 'Traceback|Error:'; then
     exit 1
 fi
 ok "السايت اتعاد تثبيته"
+
+# التحقق الحقيقي: reinstall ممكن يرجع كود ٠ والسايت ناقص (DocTypes مش مركّبة).
+# لو ده حصل، بنرجّع النسخة الاحتياطية اللي أخدناها في الخطوة ٢ على طول.
+site_is_alive() {
+    local out doctypes ws items apps a
+    out=$("$BENCH_BIN" --site "$SITE" mariadb -N -B -e \
+        "select (select count(*) from tabDocType), (select count(*) from \`tabWebsite Settings\`), (select count(*) from tabItem)" 2>/dev/null | tail -1)
+    doctypes=$(echo "$out" | awk '{print $1}' | tr -dc '0-9')
+    ws=$(echo "$out" | awk '{print $2}' | tr -dc '0-9')
+    items=$(echo "$out" | awk '{print $3}' | tr -dc '0-9')
+    apps=$("$BENCH_BIN" --site "$SITE" list-apps 2>/dev/null | tr '\n' ' ')
+    echo "  DocTypes=$doctypes WebsiteSettings=$ws Items=$items Apps=$apps"
+    [ "${doctypes:-0}" -gt 100 ] || return 1
+    [ "${ws:-0}" -ge 1 ] || return 1
+    [ -n "$items" ] || return 1
+    MISSING_APPS=""
+    for a in $APPS_BEFORE; do
+        echo "$apps" | tr ' ' '\n' | grep -qx "$a" || MISSING_APPS="$MISSING_APPS $a"
+    done
+    if [ -n "$MISSING_APPS" ]; then
+        echo "  تطبيقات ناقصة بعد إعادة التثبيت:$MISSING_APPS"
+        return 1
+    fi
+    return 0
+}
+
+echo
+echo "== ٤ب) التأكد إن السايت رجع سليم فعلًا =="
+if site_is_alive; then
+    ok "السايت سليم بعد إعادة التثبيت"
+else
+    bad "إعادة التثبيت رجعت نجاح والسايت مش سليم — برجّع النسخة الاحتياطية"
+    ARGS=(--site "$SITE" --force restore "$BK_PATH")
+    for _kind in files private-files; do
+        if [ "$_kind" = "files" ]; then _raw="${BK_FILES:-}"; else _raw="${BK_PRIV:-}"; fi
+        [ -n "$_raw" ] || continue
+        _p="$_raw"
+        if [ ! -f "$_p" ]; then _p="$BK_DIR/$(basename "$_raw")"; fi
+        if [ -f "$_p" ]; then
+            if [ "$_kind" = "files" ]; then ARGS+=(--with-public-files "$_p"); else ARGS+=(--with-private-files "$_p"); fi
+        fi
+    done
+    set +e
+    "$BENCH_BIN" "${ARGS[@]}" 2>&1 | tee /tmp/factory_reset_recover.log | tail -8
+    RESTORE_RC=${PIPESTATUS[0]}
+    set -e
+    if [ "$RESTORE_RC" -ne 0 ]; then
+        bad "الاسترجاع التلقائي فشل — السايت محتاج recover-site.sh يدويًا (السجل: /tmp/factory_reset_recover.log)"
+        exit 1
+    fi
+    "$BENCH_BIN" --site "$SITE" migrate 2>&1 | tail -3
+    "$BENCH_BIN" --site "$SITE" clear-cache >/dev/null 2>&1 || true
+    if site_is_alive; then
+        ok "السايت رجع شغال بالنسخة الاحتياطية (التفريت ما اتمش)"
+        bad "التفريت فشل واترجع — مفيش تغيير على بياناتك"
+        exit 2
+    fi
+    bad "السايت لسه مش سليم بعد الاسترجاع — شغّل recover-site.sh"
+    exit 1
+fi
 
 echo
 echo "== ٥) إرجاع كلمة سر Administrator =="

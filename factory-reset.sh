@@ -139,9 +139,12 @@ BENCH_PY="$BENCH_DIR/env/bin/python"
 [ -x "$BENCH_PY" ] || BENCH_PY=python3
 "$BENCH_PY" "$HELPER" "$BENCH_DIR/sites" "$SITE" save > /tmp/admin_auth.out 2>&1
 AUTH_OUT=$(grep -o 'AUTHJSON=.*' /tmp/admin_auth.out 2>/dev/null | sed 's/^AUTHJSON=//')
-if [ -z "$AUTH_OUT" ]; then
+if [ -z "$AUTH_OUT" ] || ! printf '%s' "$AUTH_OUT" | python3 -c "import json,sys;json.load(sys.stdin)" 2>/dev/null; then
     bad "مش قادر أقرا صف Administrator من __Auth"
-    tail -6 /tmp/admin_auth.out
+    echo "  آخر اللوج:"
+    tail -12 /tmp/admin_auth.out
+    grep -E 'AUTH_TABLE=|TABUSER_HAS_PASSWORD=|AUTH_ERR=' /tmp/admin_auth.out | head -4
+    exit 1
 fi
 eval "$(printf '%s' "$AUTH_OUT" | python3 -c "
 import json,sys

@@ -1,0 +1,262 @@
+name: ui-item-ci
+
+# إثبات إنشاء صنف من الشاشة:
+#  ١) صنف من الفورم → الحفظ ينجح والكود يتولّد (سيرفر سكربت).
+#  ٢) صنف تاني بعد تعطيل سكربت الكلاينت عمدًا → الحفظ ينجح برضه والكود يتولّد.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'customizations/item-codes/**'
+      - 'ui-item-test.mjs'
+      - '.github/workflows/ui-item-ci.yml'
+
+concurrency:
+  group: ui-item-ci
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      SITE: site1.local
+      BENCH: /home/runner/frappe/frappe-bench
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: "١) الحزم"
+        run: |
+          set -eo pipefail
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            mariadb-server mariadb-client redis-server python3-dev python3-pip \
+            python3-venv libmariadb-dev git curl pkg-config libffi-dev build-essential
+          sudo npm install -g yarn
+
+      - name: "٢) mariadb + redis"
+        run: |
+          set -eo pipefail
+          sudo service mariadb start
+          sleep 5
+          sudo mysql -uroot -e "ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('root'); FLUSH PRIVILEGES;"
+          mysql -uroot -proot -e "SELECT 1;"
+          redis-server --port 13000 --daemonize yes
+          redis-server --port 11000 --daemonize yes
+          sleep 2
+          redis-cli -p 11000 ping
+
+      - name: "٣) bench + erpnext + سايت + plex_theme"
+        run: |
+          set -eo pipefail
+          python3 -m pip install --user frappe-bench
+          export PATH="$HOME/.local/bin:$PATH"
+          mkdir -p "$HOME/frappe" && cd "$HOME/frappe"
+          bench init --skip-redis-config-generation --frappe-branch version-15 --python python3 frappe-bench
+          cd frappe-bench
+          bench set-config -g db_host 127.0.0.1
+          bench set-config -g db_port 3306
+          bench set-config -g redis_cache redis://127.0.0.1:13000
+          bench set-config -g redis_queue redis://127.0.0.1:11000
+          bench set-config -g redis_socketio redis://127.0.0.1:11000
+          bench set-config -g root_password root
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          bench get-app erpnext --branch version-15
+          bench new-site site1.local --mariadb-root-password root --admin-password admin --no-mariadb-socket
+          bench --site site1.local install-app erpnext
+          cp -r "$GITHUB_WORKSPACE/customizations/apps/plex_theme" apps/plex_theme
+          rm -rf apps/plex_theme/.git
+          if [ -s sites/apps.txt ] && [ -n "$(tail -c1 sites/apps.txt)" ]; then echo >> sites/apps.txt; fi
+          grep -qx plex_theme sites/apps.txt || echo plex_theme >> sites/apps.txt
+          env/bin/pip install -e apps/plex_theme
+          bench --site site1.local install-app plex_theme
+
+      - name: "٤) تجهيز السايت (setup + فئات بأكواد)"
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          cat > /tmp/ui_prep.py <<'PY'
+          import os
+          import sys
+
+          import frappe
+
+          sites = os.path.abspath("sites")
+          for d in (sites + "/site1.local/logs", sites + "/logs", "site1.local/logs", "logs",
+                    os.path.expanduser("~/frappe/logs")):
+              os.makedirs(d, exist_ok=True)
+          frappe.init(site="site1.local", sites_path=sites)
+          try:
+              frappe.local.sites_path = sites
+              frappe.local.site_path = sites + "/site1.local"
+          except Exception:
+              pass
+          frappe.connect()
+          frappe.set_user("Administrator")
+          mode = sys.argv[1] if len(sys.argv) > 1 else "seed"
+
+          if mode == "setup":
+              args = {"language": "ar", "country": "Egypt", "timezone": "Africa/Cairo",
+                      "currency": "EGP", "company_name": "شركة سيف", "company_abbr": "SEIF",
+                      "chart_of_accounts": "Standard", "full_name": "Administrator",
+                      "email": "admin@example.com"}
+              try:
+                  from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
+                  setup_complete(args)
+              except Exception:
+                  print("SETUP_ERR")
+                  print(frappe.get_traceback())
+              if not frappe.is_setup_complete():
+                  frappe.db.set_value("Installed Application",
+                                      {"app_name": ("in", ["frappe", "erpnext"])},
+                                      "is_setup_complete", 1)
+                  frappe.db.set_single_value("System Settings", "setup_complete", 1)
+                  frappe.db.set_single_value("System Settings", "country", "Egypt")
+                  frappe.db.set_single_value("System Settings", "currency", "EGP")
+                  frappe.db.set_single_value("System Settings", "time_zone", "Africa/Cairo")
+                  frappe.db.set_single_value("System Settings", "language", "ar")
+                  frappe.db.commit()
+              print("IS_SETUP_COMPLETE=" + str(frappe.is_setup_complete()))
+
+          elif mode == "seed":
+              if not frappe.db.exists("UOM", "Nos"):
+                  frappe.get_doc({"doctype": "UOM", "uom_name": "Nos"}).insert(ignore_permissions=True)
+              if not frappe.db.exists("Item Group", "أغذية"):
+                  frappe.get_doc({"doctype": "Item Group", "item_group_name": "أغذية",
+                                  "parent_item_group": "All Item Groups", "is_group": 1,
+                                  "custom_item_group_code": "95"}).insert(ignore_permissions=True)
+              if not frappe.db.exists("Item Group", "أجبان"):
+                  frappe.get_doc({"doctype": "Item Group", "item_group_name": "أجبان",
+                                  "parent_item_group": "أغذية", "is_group": 0,
+                                  "custom_item_group_code": "01"}).insert(ignore_permissions=True)
+              try:
+                  if frappe.get_meta("Stock Settings").get_field("custom_item_code_mode"):
+                      frappe.db.set_single_value("Stock Settings", "custom_item_code_mode", "Hierarchical")
+              except Exception:
+                  print("MODE_FIELD_SKIP")
+              frappe.db.commit()
+              print("GROUPS=" + str(frappe.get_all("Item Group", pluck="name")))
+              print("CODES=" + str(frappe.get_all("Item Group",
+                                                  filters={"custom_item_group_code": ["!=", ""]},
+                                                  fields=["name", "custom_item_group_code"])))
+
+          elif mode == "meta":
+              f = frappe.get_meta("Item").get_field("item_code")
+              print("ITEM_CODE_REQD=" + str(f.reqd))
+              print("PROPERTY_SETTERS=" + str(frappe.get_all("Property Setter",
+                                                            filters={"doc_type": "Item", "field_name": "item_code"},
+                                                            fields=["property", "value"])))
+              print("SERVER_SCRIPTS=" + str(frappe.get_all("Server Script",
+                                                           filters={"reference_doctype": "Item"},
+                                                           fields=["name", "enabled", "doctype_event", "disabled"])))
+              print("CLIENT_SCRIPTS=" + str(frappe.get_all("Client Script", fields=["name", "enabled", "dt"])))
+
+          elif mode == "disable":
+              names = frappe.get_all("Client Script", filters={"dt": "Item"}, pluck="name")
+              for n in names:
+                  frappe.db.set_value("Client Script", n, "enabled", 0)
+              frappe.db.commit()
+              print("DISABLED=" + str(names))
+              print("CLIENT_SCRIPTS_NOW=" + str(frappe.get_all("Client Script", fields=["name", "enabled"])))
+
+          elif mode == "items":
+              print("ITEMS=" + str(frappe.get_all("Item",
+                                                  fields=["name", "item_code", "item_name", "item_group"])))
+
+          frappe.db.commit()
+          frappe.destroy()
+          PY
+          env/bin/python /tmp/ui_prep.py setup 2>&1 | tail -6
+          # الحقول المخصصة (كود المجموعة + وضع التكويد) والسكربتات بيعملها التطبيق
+          bench --site "$SITE" execute plex_theme.setup.install_item_codes 2>&1 | tail -6
+          env/bin/python /tmp/ui_prep.py seed 2>&1 | tail -6
+
+      - name: "٥) تركيب سكربتات الكود (نفس fix-item-codes.sh اللي بيتشحن)"
+        env:
+          IC_PIN: ${{ github.sha }}
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          bash "$GITHUB_WORKSPACE/fix-item-codes.sh" "$SITE" "$PWD" 2>&1 | tee /tmp/fix.log
+          grep -q 'IC_CLIENT_HAS_PREVIEW=1' /tmp/fix.log || { echo "CLIENT_SCRIPT_MISSING"; exit 1; }
+          env/bin/python /tmp/ui_prep.py meta 2>&1 | tee /tmp/meta.log
+          grep -q 'ITEM_CODE_REQD=0' /tmp/meta.log || { echo "ITEM_CODE_STILL_REQUIRED"; exit 1; }
+
+      - name: "٦) تشغيل السيرفر"
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          nohup bench serve --port 8000 > /tmp/serve.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf -o /dev/null http://127.0.0.1:8000/api/method/ping && break
+            sleep 3
+          done
+          curl -s -o /dev/null -w 'PING=%{http_code}\n' -H "Host: $SITE" http://127.0.0.1:8000/api/method/ping
+
+      - name: "٧أ) صنف من الشاشة — سكربت الكلاينت شغال"
+        run: |
+          set -eo pipefail
+          cd "$GITHUB_WORKSPACE"
+          npm init -y >/dev/null 2>&1 || true
+          npm i -D playwright@latest >/dev/null 2>&1
+          npx playwright install --with-deps chromium
+          UI_ITEM_NAME="جبنة رومي كيلو" UI_ITEM_GROUP="أجبان" node ui-item-test.mjs 2>&1 | tee /tmp/ui_a.log
+          SAVED=$(grep -o 'SAVED=[01]' /tmp/ui_a.log | head -1 | cut -d= -f2)
+          CODE=$(grep -o 'CODE_AFTER_SAVE=.*' /tmp/ui_a.log | head -1 | cut -d= -f2)
+          echo "A_SAVED=$SAVED A_CODE=$CODE"
+          [ "$SAVED" = "1" ] || { echo "A_SAVE_FAILED"; exit 1; }
+          echo "$CODE" | grep -qE '^9501[0-9]{4}$' || { echo "A_CODE_WRONG=$CODE"; exit 1; }
+          echo "A_OK" 
+
+      - name: "٧ب) صنف تاني بعد تعطيل سكربت الكلاينت عمدًا"
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          env/bin/python /tmp/ui_prep.py disable 2>&1 | tee /tmp/dis.log
+          grep -q 'CLIENT_SCRIPTS_NOW=[]' /tmp/dis.log || echo "WARN_STILL_ENABLED"
+          cd "$GITHUB_WORKSPACE"
+          UI_ITEM_NAME="جبنة بيضاء كيلو" UI_ITEM_GROUP="أجبان" node ui-item-test.mjs 2>&1 | tee /tmp/ui_b.log
+          SAVED=$(grep -o 'SAVED=[01]' /tmp/ui_b.log | head -1 | cut -d= -f2)
+          CODE=$(grep -o 'CODE_AFTER_SAVE=.*' /tmp/ui_b.log | head -1 | cut -d= -f2)
+          echo "B_SAVED=$SAVED B_CODE=$CODE"
+          [ "$SAVED" = "1" ] || { echo "B_SAVE_FAILED"; exit 1; }
+          echo "$CODE" | grep -qE '^9501[0-9]{4}$' || { echo "B_CODE_WRONG=$CODE"; exit 1; }
+
+      - name: "٨) التحقق من القاعدة"
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          env/bin/python /tmp/ui_prep.py items 2>&1 | tee /tmp/items.log
+          N=$(bench --site "$SITE" mariadb -N -B -e "select count(*) from tabItem where item_code regexp '^9501[0-9]{4}$'" | tr -dc '0-9')
+          N1=$(bench --site "$SITE" mariadb -N -B -e "select count(*) from tabItem where item_name='جبنة رومي كيلو' and item_code regexp '^9501[0-9]{4}$'" | tr -dc '0-9')
+          N2=$(bench --site "$SITE" mariadb -N -B -e "select count(*) from tabItem where item_name='جبنة بيضاء كيلو' and item_code regexp '^9501[0-9]{4}$'" | tr -dc '0-9')
+          echo "CODED_ITEMS=$N ITEM_A=$N1 ITEM_B=$N2"
+          {
+            echo ""
+            echo "## إنشاء صنف من الشاشة"
+            echo ""
+            echo "| الحالة | حفظ | الكود |"
+            echo "|---|---|---|"
+            echo "| سكربت الكلاينت شغال | $(grep -o 'SAVED=[01]' /tmp/ui_a.log | head -1) | $(grep -o 'CODE_AFTER_SAVE=.*' /tmp/ui_a.log | head -1 | cut -d= -f2) |"
+            echo "| سكربت الكلاينت متعطّل | $(grep -o 'SAVED=[01]' /tmp/ui_b.log | head -1) | $(grep -o 'CODE_AFTER_SAVE=.*' /tmp/ui_b.log | head -1 | cut -d= -f2) |"
+            echo ""
+            echo "أصناف بكود صحيح في القاعدة: $N"
+            echo ""
+            grep -E '^(ITEM_CODE_REQD|PROPERTY_SETTERS|SERVER_SCRIPTS)' /tmp/meta.log | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "${N:-0}" -ge 2 ] || { echo "DB_CODED_ITEMS_TOO_FEW=$N"; exit 1; }
+          [ "${N1:-0}" -ge 1 ] || { echo "ITEM_A_NOT_SAVED_WITH_CODE"; exit 1; }
+          [ "${N2:-0}" -ge 1 ] || { echo "ITEM_B_NOT_SAVED_WITH_CODE"; exit 1; }
+          echo "UI_ITEM_CI_OK"

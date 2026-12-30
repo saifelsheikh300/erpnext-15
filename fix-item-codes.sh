@@ -173,6 +173,31 @@ else:
                     "property": "hidden", "property_type": "Check", "value": "0"}).insert(ignore_permissions=True)
     print("IC_CODE_FIELD_SHOWN=created")
 
+# أي مجموعة أصناف من غير كود بنكوّدها لوحدنا (10، 11، 12...) — عشان الحفظ ما يترفضش
+try:
+    groups = frappe.get_all("Item Group",
+                            fields=["name", "custom_item_group_code", "lft"],
+                            order_by="lft asc")
+    used = set(g.custom_item_group_code for g in groups if g.custom_item_group_code)
+    nxt = 10
+    assigned = []
+    for g in groups:
+        if g.custom_item_group_code:
+            continue
+        while str(nxt) in used and nxt < 100:
+            nxt += 1
+        if nxt >= 100:
+            break
+        code = str(nxt)
+        used.add(code)
+        nxt += 1
+        frappe.db.set_value("Item Group", g.name, "custom_item_group_code", code)
+        assigned.append((g.name, code))
+    frappe.db.commit()
+    print("IC_GROUP_CODES_ASSIGNED=" + str(assigned))
+except Exception as e:
+    print("IC_GROUP_CODES_ERR=" + str(e))
+
 frappe.clear_cache(doctype="Item")
 print("IC_ITEM_CODE_REQD=" + str(frappe.get_meta("Item").get_field("item_code").reqd))
 print("IC_ITEM_CODE_HIDDEN=" + str(frappe.get_meta("Item").get_field("item_code").hidden))

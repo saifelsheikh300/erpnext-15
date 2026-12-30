@@ -175,6 +175,7 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           cd "$BENCH"
           bench build > /tmp/build.log 2>&1 || { echo "BUILD_FAIL"; tail -20 /tmp/build.log; }
+          bench set-config -g default_site "$SITE" >/dev/null 2>&1 || true
           bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
           pkill -f 'bench serve' 2>/dev/null || true
           nohup bench serve --port 8000 > /tmp/serve.log 2>&1 &

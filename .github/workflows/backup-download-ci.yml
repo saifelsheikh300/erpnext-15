@@ -1,4 +1,4 @@
-# rev: 6 — تحويل من السيرفر عبر before_request (من غير JS)
+# rev: 7 — v2: شيل هوك before_request خالص؛ frappe بيخدم /backups بنفسه (200 + حجم مطابق)
 # rev: 5 — مجلد لوج إضافي قبل connect
 # rev: 4 — hooks.py سليم + فحص داخلي غير قاتل
 # rev: 3 — PIN على البرانش الصح + إصلاح frappe.init
@@ -125,13 +125,26 @@ jobs:
             curl -fsS -o /dev/null -H "Host: site1.local" http://127.0.0.1:8000/api/method/ping && break
             sleep 3
           done
-          # التحقق من التحويل من السيرفر (من غير أي JS)
-          REDIR=$(curl -s -o /dev/null -m 20 -w '%{http_code} %{redirect_url}' -H "Host: site1.local" "http://127.0.0.1:8000/backups/$F")
-          echo "REDIRECT=$REDIR"
-          case "$REDIR" in 30*) echo "SERVER_REDIRECT=1" ;; *) echo "SERVER_REDIRECT=0" ;; esac
           curl -s -c /tmp/cj2 -H "Host: site1.local" -H 'Content-Type: application/json' \
             -d '{"usr":"Administrator","pwd":"admin"}' \
             "http://127.0.0.1:8000/api/method/login" -o /dev/null -w 'LOGIN_HTTP=%{http_code}\n'
+          # v2: frappe v15 بيخدم /backups/<file> بنفسه — لازم 200 وحجم = الملف على القرص
+          NATIVE=$(curl -s -b /tmp/cj2 -H "Host: site1.local" \
+            "http://127.0.0.1:8000/backups/$F" -o /tmp/native.bin \
+            -w '%{http_code} %{redirect_url} %{size_download}')
+          echo "NATIVE=$NATIVE"
+          NATIVE_CODE=$(echo "$NATIVE" | cut -d' ' -f1)
+          NATIVE_SIZE=$(stat -c%s /tmp/native.bin 2>/dev/null || echo 0)
+          if [ "$NATIVE_CODE" = "200" ]; then echo "NATIVE_200=1"; else echo "NATIVE_200=0"; fi
+          if [ "$NATIVE_SIZE" = "$ON_DISK_SIZE" ]; then echo "NATIVE_SIZE_MATCH=1"; else echo "NATIVE_SIZE_MATCH=0"; fi
+          APP_CODE=$(curl -s -o /dev/null -m 30 -w '%{http_code}' -H "Host: site1.local" "http://127.0.0.1:8000/app")
+          PING_CODE=$(curl -s -o /dev/null -m 30 -w '%{http_code}' -H "Host: site1.local" "http://127.0.0.1:8000/api/method/ping")
+          echo "APP_CODE=$APP_CODE PING_CODE=$PING_CODE"
+          if grep -q "redirect_backup_download" apps/restore_app/restore_app/hooks.py 2>/dev/null; then
+            echo "HOOK_GONE=0"
+          else
+            echo "HOOK_GONE=1"
+          fi
           curl -s -b /tmp/cj2 -H "Host: site1.local" \
             "http://127.0.0.1:8000/api/method/restore_app.api.download_backup?filename=$F" \
             -o /tmp/dl_new.bin -w 'NEW_HTTP=%{http_code} NEW_SIZE=%{size_download}\n'
@@ -139,17 +152,21 @@ jobs:
           echo "NEW_SHA=$NEW_SHA"
           if [ "$NEW_SHA" = "$ON_DISK_SHA" ]; then echo "MATCH=1"; else echo "MATCH=0"; fi
           {
-            echo "## إصلاح التنزيل"
+            echo "## إصلاح التنزيل (v2)"
             echo '```'
             grep -E 'LATEST=|ON_DISK=|SERVED_|API_IMPORT=|SHA256=' /tmp/fixdl.log | head -12
-            echo "NEW_SIZE=$(stat -c%s /tmp/dl_new.bin 2>/dev/null) ON_DISK_SIZE=$ON_DISK_SIZE"
-            echo "NEW_SHA=$NEW_SHA"
-            echo "ON_DISK_SHA=$ON_DISK_SHA"
+            echo "NATIVE=$NATIVE"
+            echo "NATIVE_SIZE=$NATIVE_SIZE ON_DISK_SIZE=$ON_DISK_SIZE"
+            echo "APP_CODE=$APP_CODE PING_CODE=$PING_CODE"
+            echo "NEW_SIZE=$(stat -c%s /tmp/dl_new.bin 2>/dev/null)"
             echo "MATCH=$([ "$NEW_SHA" = "$ON_DISK_SHA" ] && echo 1 || echo 0)"
-            echo "REDIRECT=$REDIR"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          [ "$NATIVE_CODE" = "200" ] || exit 1
+          [ "$NATIVE_SIZE" = "$ON_DISK_SIZE" ] || exit 1
+          [ "$APP_CODE" = "200" ] || exit 1
           [ "$NEW_SHA" = "$ON_DISK_SHA" ] || exit 1
+          if grep -q "redirect_backup_download" apps/restore_app/restore_app/hooks.py 2>/dev/null; then exit 1; fi
 
       - name: "٦) نسخة من الزرار جوه الواجهة (اختياري، تسجيل النتيجة)"
         if: always()

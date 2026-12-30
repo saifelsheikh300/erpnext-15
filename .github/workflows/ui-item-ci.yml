@@ -157,7 +157,10 @@ jobs:
               print("SERVER_SCRIPTS=" + str(frappe.get_all("Server Script",
                                                            filters={"reference_doctype": "Item"},
                                                            fields=["name", "disabled", "doctype_event"])))
-              print("CLIENT_SCRIPTS=" + str(frappe.get_all("Client Script", fields=["name", "enabled", "dt"])))
+              try:
+                  print("CLIENT_SCRIPTS=" + str(frappe.get_all("Client Script", fields=["name", "dt"])))
+              except Exception as e:
+                  print("CLIENT_SCRIPTS_ERR=" + str(e))
 
           elif mode == "disable":
               names = frappe.get_all("Client Script", filters={"dt": "Item"}, pluck="name")
@@ -165,7 +168,7 @@ jobs:
                   frappe.db.set_value("Client Script", n, "enabled", 0)
               frappe.db.commit()
               print("DISABLED=" + str(names))
-              print("CLIENT_SCRIPTS_NOW=" + str(frappe.get_all("Client Script", fields=["name", "enabled"])))
+              print("CLIENT_SCRIPTS_NOW=" + str(frappe.get_all("Client Script", fields=["name"])))
 
           elif mode == "items":
               print("ITEMS=" + str(frappe.get_all("Item",
@@ -190,6 +193,7 @@ jobs:
           grep -q 'IC_CLIENT_HAS_PREVIEW=1' /tmp/fix.log || { echo "CLIENT_SCRIPT_MISSING"; exit 1; }
           env/bin/python /tmp/ui_prep.py meta 2>&1 | tee /tmp/meta.log
           grep -q 'ITEM_CODE_REQD=0' /tmp/meta.log || { echo "ITEM_CODE_STILL_REQUIRED"; exit 1; }
+          grep -q 'IC_ITEM_CODE_REQD=0' /tmp/fix.log || { echo "FIX_SCRIPT_LEFT_REQD_ON"; exit 1; }
 
       - name: "٦) تشغيل السيرفر"
         run: |

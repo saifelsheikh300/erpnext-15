@@ -352,10 +352,12 @@ jobs:
           except Exception:
               print("DESTROY_WARN")
           PYSETUP
+          set +e
           env/bin/python /tmp/finish_setup.py > /tmp/setup.log 2>&1
           SETUP_RC=$?
+          set -e
           echo "SETUP_PY_RC=$SETUP_RC"
-          tail -10 /tmp/setup.log
+          tail -20 /tmp/setup.log
           grep -q "IS_SETUP_COMPLETE=True" /tmp/setup.log || { echo "SETUP_NOT_COMPLETE"; exit 1; }
           bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
           pkill -f 'bench serve' 2>/dev/null || true

@@ -83,11 +83,13 @@ jobs:
           import frappe
           frappe.init(site="site1.local", sites_path="/home/runner/frappe/frappe-bench/sites")
           frappe.connect(); frappe.set_user("Administrator")
-          d = frappe.get_doc({"doctype": "Item", "item_name": "صنف اختبار التكويد", "item_group": "أجبان", "stock_uom": "Nos", "is_stock_item": 0})
+          g = frappe.get_all("Item Group", filters={"is_group": 0}, pluck="name", limit=1)
+          g = g[0] if g else "All Item Groups"
+          d = frappe.get_doc({"doctype": "Item", "item_name": "صنف اختبار التكويد", "item_group": g, "stock_uom": "Nos", "is_stock_item": 0})
           d.insert(ignore_permissions=True); frappe.db.commit()
           print("NEW_ITEM_CODE=" + d.name)
           PYI
-          env/bin/python /tmp/mkitem.py 2>&1 | grep NEW_ITEM_CODE | tee -a /tmp/verify.log
+          cd "$BENCH" && env/bin/python /tmp/mkitem.py 2>&1 | tail -6 | tee -a /tmp/verify.log
           {
             echo "## التحقق النهائي"
             echo '```'

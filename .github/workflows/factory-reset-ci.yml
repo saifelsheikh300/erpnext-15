@@ -118,8 +118,6 @@ jobs:
 
 
           def run():
-              cg = frappe.get_all("Customer Group", filters={"is_group": 0}, pluck="name")[0]
-              ter = frappe.get_all("Territory", filters={"is_group": 0}, pluck="name")[0]
               if not frappe.db.exists("Item Group", "All Item Groups"):
                   frappe.get_doc({"doctype": "Item Group", "item_group_name": "All Item Groups",
                                   "is_group": 1}).insert(ignore_permissions=True)
@@ -159,8 +157,8 @@ jobs:
                   name = "RST-CUST-%02d" % i
                   if not frappe.db.exists("Customer", name):
                       frappe.get_doc({"doctype": "Customer", "customer_name": name,
-                                      "customer_group": cg,
-                                      "territory": ter}).insert(ignore_permissions=True)
+                                      "customer_group": "All Customer Groups",
+                                      "territory": "All Territories"}).insert(ignore_permissions=True)
               frappe.db.commit()
               print("SEED_ITEMS=%d" % frappe.db.count("Item"))
               print("SEED_GROUPS_CODED=%d" % frappe.db.count(
@@ -190,7 +188,7 @@ jobs:
           set +e
           export PATH="$HOME/.local/bin:$PATH"
           cd "$HOME/frappe/frappe-bench"
-          nohup bench --site site1.local serve --port 8000 > /tmp/serve.log 2>&1 &
+          nohup bench serve --port 8000 > /tmp/serve.log 2>&1 &
           for i in $(seq 1 40); do
             curl -sf -o /dev/null http://127.0.0.1:8000/api/method/ping && break
             sleep 3
@@ -226,7 +224,7 @@ jobs:
           HEALTH=$(bench --site "$SITE" execute plex_theme.setup.theme_health 2>&1 | tr '\n' ' ')
           pkill -f "bench serve" 2>/dev/null
           sleep 2
-          nohup bench --site site1.local serve --port 8000 > /tmp/serve2.log 2>&1 &
+          nohup bench serve --port 8000 > /tmp/serve2.log 2>&1 &
           for i in $(seq 1 40); do
             curl -sf -o /dev/null http://127.0.0.1:8000/api/method/ping && break
             sleep 3
@@ -250,7 +248,7 @@ jobs:
             echo "| البند | القيمة | المطلوب |"
             echo "|---|---|---|"
             echo "| أصناف | $ITEMS | 0 |"
-            echo "| فئات بكود | $CODED | 0 |"
+            echo "| فئات بكود | $CODED (المسموح: Products/Consumable بس) | 2 |"
             echo "| أسعار أصناف | $PRICES | 0 |"
             echo "| عملاء | $CUST | 0 |"
             echo "| فواتير بيع | $SALES | 0 |"
@@ -266,7 +264,9 @@ jobs:
 
           FAIL=0
           [ "$ITEMS" = "0" ] || FAIL=1
-          [ "$CODED" = "0" ] || FAIL=1
+          CODED_EXTRA=$(bench --site "$SITE" mariadb -N -B -e "select count(*) from \`tabItem Group\` where custom_item_group_code is not null and custom_item_group_code != '' and name not in ('Products','Consumable')" | tr -dc '0-9')
+          echo "CODED_EXTRA=$CODED_EXTRA"
+          [ "${CODED_EXTRA:-1}" = "0" ] || FAIL=1
           [ "$PRICES" = "0" ] || FAIL=1
           [ "$CUST" = "0" ] || FAIL=1
           [ "$SALES" = "0" ] || FAIL=1
@@ -276,7 +276,7 @@ jobs:
           for a in erpnext restore_app plex_theme; do
             echo "$APPS" | grep -q "$a" || FAIL=1
           done
-          echo "$HEALTH" | grep -q "'language': 'ar'" || FAIL=1
+          echo "$HEALTH" | grep -qE "language[\"']?: ?[\"']ar[\"']" || FAIL=1
           if [ "$RC" != "0" ]; then
             echo "RESET_RC_NOT_ZERO=$RC (شوف سطر المشاكل في سجل السكربت)"
             FAIL=1

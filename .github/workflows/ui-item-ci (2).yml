@@ -271,6 +271,7 @@ jobs:
           echo "C_SAVED=$SAVED C_CODE=$CODE"
           [ "$SAVED" = "1" ] || { echo "C_SAVE_FAILED"; exit 1; }
           [ -n "$CODE" ] || { echo "C_NO_CODE"; exit 1; }
+          cd "$HOME/frappe/frappe-bench"
           N=$(bench --site "$SITE" mariadb -N -B -e "select count(*) from tabItem where item_code='$CODE'" 2>/dev/null | tr -dc '0-9' || true)
           echo "C_ITEMS=$N"
           [ "${N:-0}" -ge 1 ] || { echo "C_NOT_SAVED_IN_DB"; exit 1; }

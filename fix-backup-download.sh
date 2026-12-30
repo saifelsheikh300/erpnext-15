@@ -111,7 +111,8 @@ if [ -n "$LATEST_FILE" ]; then
     5*)   die "السيرفر بيرمي 500 (كود ${LOC%% *}) — فيه اعتراض بيكسر الصفحة" ;;
     *)    die "رد غير متوقع (كود ${LOC%% *})" ;;
   esac
-  APP_CODE=$(curl -s -o /dev/null -m 30 -w '%{http_code}' -H "Host: $SITE" "http://127.0.0.1:$PORT/app")
+  # /app بيحوّل على /app/ أو /login — بنمشي مع التحويل ونتأكد إن النهاية 200
+  APP_CODE=$(curl -sL -o /dev/null -m 30 -w '%{http_code}' -H "Host: $SITE" "http://127.0.0.1:$PORT/app")
   PING_CODE=$(curl -s -o /dev/null -m 30 -w '%{http_code}' -H "Host: $SITE" "http://127.0.0.1:$PORT/api/method/ping")
   echo "   /app => $APP_CODE   /api/method/ping => $PING_CODE"
   [ "$APP_CODE" = "200" ] && ok "الموقع شغال (/app = 200)" || die "/app رجع $APP_CODE — الموقع واقف"

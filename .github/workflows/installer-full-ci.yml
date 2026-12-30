@@ -1,0 +1,64 @@
+name: installer-full-ci
+# تثبيت نضيف من الأول لآخر محطة باستخدام install-bench-ubuntu.sh نفسه اللي بيتشحن.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/installer-full-ci.yml'
+      - 'install-bench-ubuntu.sh'
+
+concurrency:
+  group: installer-full-ci
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  full:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: "تشغيل المثبّت من الأول لآخر محطة"
+        env:
+          DB_ROOT_PASSWORD: root
+          ADMIN_PASSWORD: admin
+        run: |
+          set +e
+          bash "$GITHUB_WORKSPACE/install-bench-ubuntu.sh" 2>&1 | tee /tmp/install.log
+          RC=${PIPESTATUS[0]}
+          echo "INSTALL_RC=$RC"
+          {
+            echo "## آخر ٢٠ سطر من اللوج"
+            echo '```'
+            tail -20 /tmp/install.log
+            echo '```'
+            echo "INSTALL_RC=$RC"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $RC
+
+      - name: "تحقق: التطبيقات + HTTP + الأصناف + السكربتات"
+        if: always()
+        run: |
+          set +e
+          export PATH="$HOME/.local/bin:$PATH"
+          BENCH="$HOME/frappe/frappe-bench"
+          SITE="site1.local"
+          echo "=== APPS" | tee /tmp/verify.log
+          cd "$BENCH" && bench --site "$SITE" list-apps | tee -a /tmp/verify.log
+          echo "=== HTTP" | tee -a /tmp/verify.log
+          for i in $(seq 1 20); do
+            H=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $SITE" http://127.0.0.1:8000/api/method/ping)
+            [ "$H" = "200" ] && break; sleep 6
+          done
+          echo "HTTP=$H" | tee -a /tmp/verify.log
+          echo "=== COUNTS" | tee -a /tmp/verify.log
+          bench --site "$SITE" mariadb -N -B -e "SELECT 'ITEMS', COUNT(*) FROM tabItem; SELECT 'GROUPS', COUNT(*) FROM tabItemGroup; SELECT 'SERVER_SCRIPT', COUNT(*) FROM \`tabServer Script\` WHERE name='Item Code Auto Hierarchical'; SELECT 'CLIENT_SCRIPT', COUNT(*) FROM \`tabClient Script\` WHERE name='Item Code Auto From Group'; SELECT 'LAYOUT_SECTION', COUNT(*) FROM \`tabCustom Field\` WHERE dt='Item' AND fieldname='custom_eo_eta_section'; SELECT 'RESTORE_APP', COUNT(*) FROM \`tabInstalled Application\` WHERE app_name='restore_app';" | tee -a /tmp/verify.log
+          {
+            echo "## التحقق النهائي"
+            echo '```'
+            cat /tmp/verify.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

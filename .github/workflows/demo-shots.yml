@@ -530,6 +530,26 @@ jobs:
           node shots.mjs
           ls -l demo-shots
 
+      - name: "٧ب) اختبار إنشاء صنف من الشاشة (client + server script)"
+        run: |
+          set -eo pipefail
+          cd "$GITHUB_WORKSPACE"
+          node ui-item-test.mjs 2>&1 | tee /tmp/ui_item.log
+          CODE=$(grep -o 'CODE_BEFORE_SAVE=.*' /tmp/ui_item.log | head -1 | cut -d= -f2)
+          CODE_AFTER=$(grep -o 'CODE_AFTER_SAVE=.*' /tmp/ui_item.log | head -1 | cut -d= -f2)
+          SAVED=$(grep -o 'SAVED=[01]' /tmp/ui_item.log | head -1 | cut -d= -f2)
+          echo "UI_CODE_BEFORE=$CODE UI_CODE_AFTER=$CODE_AFTER UI_SAVED=$SAVED"
+          echo "$CODE" | grep -qE '^[0-9]{8}$|^[0-9]{10}$'
+          [ "$SAVED" = "1" ]
+          [ "$CODE_AFTER" = "$CODE" ]
+          {
+            echo ""
+            echo "## إنشاء صنف من الشاشة"
+            echo ""
+            grep -E '^(CLIENT_SCRIPTS|CODE_BEFORE_SAVE|CODE_AFTER_SAVE|SAVED|GROUP_IN_FORM|PRIMARY_ACTION_TEXT|SAVE_MODAL)' /tmp/ui_item.log | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "UI_ITEM_OK"
+
       - name: "٨) رفع اللقطات (مش بيفشّل التشغيل)"
         if: always()
         run: |

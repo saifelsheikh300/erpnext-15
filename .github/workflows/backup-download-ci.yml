@@ -1,4 +1,4 @@
-# rev: 9 — v2ج: /app بيتابع التحويل (-L) و200، الزائر 403 على /backups طبيعي
+# rev: 10 — v3: مفيش JS خالص؛ فحص إن hooks مفيهوش backups_fix.js
 # rev: 5 — مجلد لوج إضافي قبل connect
 # rev: 4 — hooks.py سليم + فحص داخلي غير قاتل
 # rev: 3 — PIN على البرانش الصح + إصلاح frappe.init
@@ -145,6 +145,11 @@ jobs:
           else
             echo "HOOK_GONE=1"
           fi
+          if grep -q "backups_fix.js" apps/restore_app/restore_app/hooks.py 2>/dev/null; then
+            echo "JS_GONE=0"
+          else
+            echo "JS_GONE=1"
+          fi
           curl -s -b /tmp/cj2 -H "Host: site1.local" \
             "http://127.0.0.1:8000/api/method/restore_app.api.download_backup?filename=$F" \
             -o /tmp/dl_new.bin -w 'NEW_HTTP=%{http_code} NEW_SIZE=%{size_download}\n'
@@ -167,6 +172,7 @@ jobs:
           [ "$APP_CODE" = "200" ] || exit 1
           [ "$NEW_SHA" = "$ON_DISK_SHA" ] || exit 1
           if grep -q "redirect_backup_download" apps/restore_app/restore_app/hooks.py 2>/dev/null; then exit 1; fi
+          if grep -q "backups_fix.js" apps/restore_app/restore_app/hooks.py 2>/dev/null; then exit 1; fi
 
       - name: "٦) نسخة من الزرار جوه الواجهة (اختياري، تسجيل النتيجة)"
         if: always()

@@ -117,6 +117,7 @@ else:
     print("AUTHJSON=" + json.dumps(rows()))
 frappe.destroy()
 PYHELPER
+mkdir -p "$BENCH_DIR/logs" "$BENCH_DIR/sites/logs" "$BENCH_DIR/sites/$SITE/logs" 2>/dev/null || true
 BENCH_PY="$BENCH_DIR/env/bin/python"
 [ -x "$BENCH_PY" ] || BENCH_PY=python3
 "$BENCH_PY" "$HELPER" "$BENCH_DIR/sites" "$SITE" save > /tmp/admin_auth.out 2>&1

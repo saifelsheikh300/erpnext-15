@@ -431,6 +431,7 @@ jobs:
                   )
                   if not fy:
                       frappe.get_doc({"doctype": "Fiscal Year",
+                                      "year": "%d" % today.year,
                                       "year_start_date": "%d-01-01" % today.year,
                                       "year_end_date": "%d-12-31" % today.year}).insert(ignore_permissions=True)
                       frappe.db.commit()
@@ -444,9 +445,14 @@ jobs:
                           d.is_stock_item = 1
                           d.flags.ignore_permissions = True
                           d.save()
+                          frappe.db.commit()
+                          if not frappe.db.get_value("Item", it["name"], "is_stock_item"):
+                              frappe.db.set_value("Item", it["name"], "is_stock_item", 1, update_modified=False)
+                              frappe.db.commit()
                   frappe.db.commit()
                   frappe.clear_cache(doctype="Item")
                   print("STOCK_ITEMS_OK")
+                  print("STOCK_FLAGS=" + str([frappe.db.get_value("Item", it["name"], "is_stock_item") for it in items]))
                   if not frappe.db.exists("Bin", {"item_code": code, "warehouse": wh}):
                       se = frappe.get_doc({"doctype": "Stock Entry", "stock_entry_type": "Material Receipt",
                                            "company": company, "to_warehouse": wh,

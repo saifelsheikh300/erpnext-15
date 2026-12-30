@@ -203,6 +203,28 @@ try:
 except Exception as e:
     print("IC_GROUP_CODES_ERR=" + str(e))
 
+# تعريب خانة «Maintain Stock» — الترجمة الرسمية «منتج يخزن» ومش مفهومة، بنخليها «الاحتفاظ بالمخزون»
+try:
+    tr_name = frappe.db.get_value("Translation",
+                                   {"language": "ar", "source_text": "Maintain Stock"}, "name")
+    tr_val = frappe.db.get_value("Translation",
+                                 {"language": "ar", "source_text": "Maintain Stock"},
+                                 "translated_text") if tr_name else None
+    if tr_val == "الاحتفاظ بالمخزون":
+        print("IC_TRANSLATION=exists_ok")
+    elif tr_name:
+        frappe.db.set_value("Translation", tr_name, "translated_text", "الاحتفاظ بالمخزون")
+        frappe.db.commit()
+        print("IC_TRANSLATION=fixed")
+    else:
+        frappe.get_doc({"doctype": "Translation", "language": "ar",
+                        "source_text": "Maintain Stock",
+                        "translated_text": "الاحتفاظ بالمخزون"}).insert(ignore_permissions=True)
+        frappe.db.commit()
+        print("IC_TRANSLATION=created")
+except Exception as e:
+    print("IC_TRANSLATION_ERR=" + str(e))
+
 frappe.clear_cache(doctype="Item")
 print("IC_ITEM_CODE_REQD=" + str(frappe.get_meta("Item").get_field("item_code").reqd))
 print("IC_ITEM_CODE_HIDDEN=" + str(frappe.get_meta("Item").get_field("item_code").hidden))
@@ -290,6 +312,11 @@ DIS="$(grep -o 'IC_DISABLED=[0-9]*' "$TMP/apply.log" | tail -1 | cut -d= -f2)"
 [ "$DIS" = "0" ] || die "السكربت متوقف (disabled) على السايت"
 CLIENT_OK="$(grep -o 'IC_CLIENT_HAS_PREVIEW=[01]' "$TMP/apply.log" | tail -1 | cut -d= -f2)"
 [ "$CLIENT_OK" = "1" ] || die "سكربت الكلاينت (Item Code Auto From Group) مش متظبط على السايت"
+TR_OK="$(grep -o 'IC_TRANSLATION=[a-z_]*' "$TMP/apply.log" | tail -1 | cut -d= -f2)"
+case "$TR_OK" in
+  created|fixed|exists_ok) ;;
+  *) die "تعريب خانة الاحتفاظ بالمخزون مش متظبط (IC_TRANSLATION=$TR_OK)" ;;
+esac
 
 if grep -q 'IC_ALREADY_OK' "$TMP/apply.log"; then
   echo "  السكربت كان محدّث خلاص — مفيش تغيير."

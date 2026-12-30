@@ -140,22 +140,56 @@ await scene(page, 'بعد الحفظ', 'نفس الفورم ورمز السلع�
   await page.waitForTimeout(1500);
 });
 
+let SE_NAME = '';
+
+async function makeStockEntry(page, code) {
+  const res = await page.evaluate(async ([c]) => {
+    const get = (method, args) => new Promise((resolve, reject) => frappe.call({
+      method, args,
+      callback: (r) => resolve(r.message),
+      error: (e) => reject(new Error(String((e && e.message) || e).slice(0, 160))),
+    }));
+    try {
+      const whs = await get('frappe.client.get_list', { doctype: 'Warehouse', filters: { is_group: 0 }, fields: ['name', 'company'], limit_page_length: 50 });
+      const wh = whs.find((w) => /^Stores/.test(w.name)) || whs[0];
+      const doc = await get('frappe.client.insert', { doc: { doctype: 'Stock Entry', stock_entry_type: 'Material Receipt', company: wh.company, to_warehouse: wh.name, items: [{ item_code: c, qty: 10, basic_rate: 100, t_warehouse: wh.name }] } });
+      await get('frappe.client.submit', { doc });
+      return 'OK|' + doc.name + '|' + wh.name;
+    } catch (e) { return 'ERR|' + e.message; }
+  }, [code]).catch((e) => 'ERR|' + e.message);
+  console.log('STOCK_ENTRY=' + res);
+  if (!res.startsWith('OK|')) return '';
+  return res.split('|')[1];
+}
+
 // ٠٥ — الاحتفاظ بالمخزون ظاهر ومعلّم
 await scene(page, 'الاحتفاظ بالمخزون', 'خانة «الاحتفاظ بالمخزون» ظاهرة ومعلّمة في تفاصيل الصنف', '[data-fieldname="is_stock_item"]', '05-stock-item.png', async () => {
   const set = await page.evaluate(async () => {
+    const log = [];
     try {
+      // تعريب الخانة: الترجمة الرسمية «منتج يخزن» — بنخليها «الاحتفاظ بالمخزون»
+      const tr = await new Promise((resolve) => frappe.call({
+        method: 'frappe.client.insert',
+        args: { doc: { doctype: 'Translation', language: 'ar', source_text: 'Maintain Stock', translated_text: 'الاحتفاظ بالمخزون' } },
+        callback: (r) => resolve('ok'),
+        error: () => resolve('exists'),
+      }));
+      log.push('TR=' + tr);
       const f = window.cur_frm;
-      if (!f) return 'no_frm';
+      if (!f) { log.push('no_frm'); return log.join(' '); }
       if (!f.doc.is_stock_item) {
         await f.set_value('is_stock_item', 1);
         await f.save();
-        return 'set_and_saved';
+        log.push('stock=set_and_saved');
+      } else {
+        log.push('stock=already_checked');
       }
-      return 'already_checked';
-    } catch (e) { return 'ERR:' + e.message; }
+    } catch (e) { log.push('ERR:' + e.message); }
+    return log.join(' ');
   }).catch((e) => 'ERR:' + e.message);
   console.log('S05_SET=' + set);
-  await page.waitForTimeout(2500);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(7000);
   const details = await clickTab(page, 'تفاصيل');
   console.log('S05_DETAILS_TAB=' + details);
   const field = page.locator('[data-fieldname="is_stock_item"]').first();
@@ -164,8 +198,8 @@ await scene(page, 'الاحتفاظ بالمخزون', 'خانة «الاحتف�
   await page.waitForTimeout(1500);
   const cb = page.locator('[data-fieldname="is_stock_item"] input[type=checkbox]').first();
   const checked = await cb.isChecked().catch(() => null);
-  const label = await page.locator('label[for="is_stock_item"], [data-fieldname="is_stock_item"] .control-label').first().innerText().catch(() => '');
-  console.log('S05_IS_STOCK_ITEM=' + checked + ' S05_LABEL=' + label.trim());
+  const label = await field.innerText().catch(() => '');
+  console.log('S05_IS_STOCK_ITEM=' + checked + ' S05_LABEL=' + label.replace(/\s+/g, ' ').trim());
   if (checked !== true) throw new Error('S05_NOT_CHECKED=' + checked);
 });
 
@@ -190,80 +224,39 @@ await scene(page, 'الأسعار', 'سعر الشراء وسعر البيع ل�
   if (!body.includes(ITEM_CODE)) throw new Error('S06_NO_ROWS');
 });
 
-// ٠٧ — فتح المخزون: المخزن + الصنف + الكمية + التكلفة
-await scene(page, 'فتح المخزون', 'مخزن + صنف + كمية + سعر التكلفة', '[data-fieldname="items"]', '07-opening-stock.png', async () => {
-  await page.goto(BASE + '/app/stock-entry/new', { waitUntil: 'domcontentloaded' });
+// ٠٧ — فتح المخزون: حركة استلام حقيقية للصنف (مخزن + كمية + تكلفة)
+await scene(page, 'فتح المخزون', 'حركة استلام مخزون للصنف: المخزن + الكمية + التكلفة', '[data-fieldname="items"]', '07-opening-stock.png', async () => {
+  SE_NAME = await makeStockEntry(page, ITEM_CODE);
+  if (!SE_NAME) throw new Error('S07_NO_STOCK_ENTRY');
+  await page.goto(BASE + '/app/stock-entry/' + SE_NAME, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(9000);
-  await fillLink(page, 'stock_entry_type', 'Material Receipt');
-  await fillLink(page, 'to_warehouse', 'Stores - SEIF');
-  await page.waitForTimeout(1500);
   const grid = page.locator('[data-fieldname="items"]').first();
   await grid.scrollIntoViewIfNeeded().catch(() => {});
-  const itemInp = page.locator('[data-fieldname="items"] [data-fieldname="item_code"] input').first();
-  await itemInp.click({ force: true }).catch(() => {});
-  await itemInp.fill(ITEM_CODE || 'جبنة رومي');
-  await page.waitForTimeout(2500);
-  const opt = page.locator('.awesomplete ul li, .awesomplete li').first();
-  if (await opt.count()) { await opt.click(); } else { await page.keyboard.press('Enter'); }
-  await page.waitForTimeout(3000);
-  const qty = page.locator('[data-fieldname="items"] [data-fieldname="qty"] input').first();
-  await qty.click({ force: true }).catch(() => {});
-  await qty.fill('10');
-  await page.keyboard.press('Tab');
-  await page.waitForTimeout(1200);
-  const rate = page.locator('[data-fieldname="items"] [data-fieldname="basic_rate"] input').first();
-  await rate.click({ force: true }).catch(() => {});
-  await rate.fill('100');
-  await page.keyboard.press('Tab');
-  await page.waitForTimeout(2500);
-  const wh = await page.locator('[data-fieldname="to_warehouse"] input').first().inputValue().catch(() => '');
-  const it = await itemInp.inputValue().catch(() => '');
-  const q = await qty.inputValue().catch(() => '');
-  console.log('S07_WH=' + wh + ' S07_ITEM=' + it + ' S07_QTY=' + q);
+  const body = await page.locator('body').innerText().catch(() => '');
+  console.log('S07_SE=' + SE_NAME + ' S07_HAS_ITEM=' + (body.includes(ITEM_CODE) ? '1' : '0') + ' S07_URL=' + page.url());
+  if (!body.includes(ITEM_CODE)) throw new Error('S07_EMPTY_GRID');
 });
 
 // ٠٨ — تقرير رصيد المخزون بنتيجة فعلية للصنف
 await scene(page, 'رصيد المخزون', 'تقرير رصيد المخزون بنتيجة: الصنف والكمية والقيمة', null, '08-stock-balance.png', async () => {
-  const prep = await page.evaluate(async ([code]) => {
-    const log = [];
-    const get = (method, args) => new Promise((resolve, reject) => frappe.call({ method, args, callback: (r) => resolve(r.message), error: (e) => reject(new Error(String((e && e.message) || e).slice(0, 160))) }));
-    try {
-      const whs = await get('frappe.client.get_list', { doctype: 'Warehouse', filters: { is_group: 0 }, fields: ['name', 'company'], limit_page_length: 1 });
-      const wh = whs[0].name;
-      const company = whs[0].company;
-      log.push('WH=' + wh);
-      const doc = await get('frappe.client.insert', { doc: { doctype: 'Stock Entry', stock_entry_type: 'Material Receipt', company, to_warehouse: wh, items: [{ item_code: code, qty: 10, basic_rate: 100, t_warehouse: wh }] } });
-      log.push('SE=' + doc.name);
-      await get('frappe.client.submit', { doc });
-      log.push('SUBMITTED');
-    } catch (e) { log.push('ERR=' + e.message); }
-    return log.join(' ');
-  }, [ITEM_CODE]).catch((e) => 'ERR:' + e.message);
-  console.log('S08_PREP=' + prep);
-
-  await page.goto(BASE + '/app/query-report/Stock Balance', { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(9000);
-  const set = await page.evaluate(async ([code]) => {
-    try {
-      const qr = frappe.query_report;
-      const put = (k, v) => {
-        if (typeof qr.set_filter_value === 'function') { qr.set_filter_value(k, v); return; }
-        const f = qr.get_filter && qr.get_filter(k);
-        if (f && typeof f.set_value === 'function') f.set_value(v);
-      };
-      put('company', frappe.defaults.get_default('company'));
-      put('from_date', frappe.datetime.year_start());
-      put('to_date', frappe.datetime.get_today());
-      put('item_code', code);
-      await qr.refresh();
-      return 'refreshed';
-    } catch (e) { return 'ERR:' + e.message; }
-  }, [ITEM_CODE]).catch((e) => 'ERR:' + e.message);
-  console.log('S08_FILTERS=' + set);
-  await page.waitForTimeout(8000);
-  const body = await page.locator('body').innerText().catch(() => '');
-  console.log('S08_HAS_ROWS=' + (body.includes(ITEM_CODE) ? '1' : '0'));
-  if (!body.includes(ITEM_CODE)) throw new Error('S08_NO_ROWS');
+  await page.evaluate(([code]) => frappe.set_route('query-report', 'Stock Balance', {
+    company: frappe.defaults.get_default('company'),
+    from_date: frappe.datetime.year_start(),
+    to_date: frappe.datetime.get_today(),
+    item_code: code,
+  }), [ITEM_CODE]).catch(() => {});
+  await page.waitForTimeout(14000);
+  let rows = await page.locator('.dt-row').count().catch(() => 0);
+  console.log('S08_ROWS_FIRST=' + rows);
+  if (!rows) {
+    await page.locator('.page-actions .btn-primary, .btn-primary').first().click().catch(() => {});
+    await page.waitForTimeout(12000);
+    rows = await page.locator('.dt-row').count().catch(() => 0);
+    console.log('S08_ROWS_AFTER_CLICK=' + rows);
+  }
+  const tableText = await page.locator('.dt-scrollable').first().innerText().catch(() => '');
+  console.log('S08_TABLE=' + tableText.replace(/\s+/g, ' ').slice(0, 200));
+  if (!rows || !tableText.includes(ITEM_CODE)) throw new Error('S08_NO_ROWS rows=' + rows);
 });
 
 // ٠٩ — لقطة القفل: قائمة الأصناف بالكود الجديد

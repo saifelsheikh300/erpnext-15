@@ -243,7 +243,7 @@ HEALTH=$("$BENCH_BIN" --site "$SITE" execute plex_theme.setup.theme_health 2>&1 
 
 PORT=$("$BENCH_DIR/env/bin/python" -c 'import json;print((json.load(open("sites/common_site_config.json")) or {}).get("webserver_port") or 8000)' 2>/dev/null)
 [ -z "$PORT" ] && PORT=8000
-HTTP=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "http://127.0.0.1:$PORT/api/method/ping" 2>/dev/null)
+HTTP=$(curl -s -o /dev/null -m 10 -w '%{http_code}' -H "Host: $SITE" "http://127.0.0.1:$PORT/api/method/ping" 2>/dev/null)
 
 echo
 echo "== التقرير =="

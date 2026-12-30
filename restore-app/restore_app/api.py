@@ -65,3 +65,25 @@ def download_backup(filename=None):
     frappe.local.response.type = "download"
     frappe.local.response.display_content_as = "attachment"
     frappe.local.response.content_type = "application/gzip"
+
+
+def redirect_backup_download():
+    """هوك before_request: أي طلب على /backups/<file> يتحوّل على الـendpoint بتاعنا.
+
+    كده التحويل من السيرفر مش من المتصفح — مفيش اعتماد على JS ولا كاش.
+    """
+    try:
+        path = frappe.local.request.path or ""
+    except Exception:
+        return
+    if not path.startswith("/backups/"):
+        return
+    name = path.split("/backups/", 1)[1]
+    if not name:
+        return
+    from urllib.parse import quote
+
+    frappe.local.flags.redirect_location = (
+        "/api/method/restore_app.api.download_backup?filename=" + quote(name)
+    )
+    raise frappe.Redirect

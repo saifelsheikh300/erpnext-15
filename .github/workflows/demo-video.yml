@@ -1,0 +1,81 @@
+name: demo-video
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/demo-video.yml'
+concurrency:
+  group: demo-video
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: "install"
+        env:
+          DB_ROOT_PASSWORD: root
+        run: |
+          set +e
+          bash "$GITHUB_WORKSPACE/install-bench-ubuntu.sh" > /tmp/install.log 2>&1
+          echo "INSTALL_RC=$?"
+          tail -8 /tmp/install.log
+
+      - name: "seed"
+        run: |
+          set +e
+          BENCH="$HOME/frappe/frappe-bench"
+          SITE=$(ls "$BENCH/sites" | grep -v -e '^assets$' -e '^apps.txt$' -e '^apps.json$' -e '^common_site_config.json$' -e '^\.' | head -1)
+          echo "SITE=$SITE"
+          INSTPW=$(grep '^ADMINPASS=' "$HOME/erpnext-passwords.txt" | cut -d= -f2)
+          echo "DEMO_PW=$INSTPW" >> "$GITHUB_ENV"
+          BASE="http://127.0.0.1:8000"
+          CJ=/tmp/cj
+          curl -s -c $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -d "{\"usr\":\"Administrator\",\"pwd\":\"$INSTPW\"}" "$BASE/api/method/login" -o /dev/null -w 'LOGIN=%{http_code}\n'
+          post() { curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST "$BASE/api/resource/$1" -d "$2" -o /dev/null -w "%{http_code}"; }
+          echo "G_ROOT=$(post 'Item%20Group' '{"item_group_name":"سيف - مجموعات","parent_item_group":"All Item Groups","is_group":1}')"
+          echo "G_05=$(post 'Item%20Group' '{"item_group_name":"مواد غذائية","parent_item_group":"سيف - مجموعات","is_group":0}')"
+          echo "G_01=$(post 'Item%20Group' '{"item_group_name":"البان واجبان","parent_item_group":"سيف - مجموعات","is_group":0}')"
+          i=0
+          for row in "01010001|جبنة رومي كيلو|البان واجبان|Kg" "01010002|جبنة بيضا كيلو|البان واجبان|Kg" "01010003|لبن جاموس لتر|البان واجبان|Litre" "01010004|زبدة بلدي كيلو|البان واجبان|Kg" "01010005|قشطة كيلو|البان واجبان|Kg" "05010001|ارز مصري كيلو|مواد غذائية|Kg" "05010002|سكر كيلو|مواد غذائية|Kg" "05010003|مكرونة كيلو|مواد غذائية|Kg" "05010004|زيت عافية لتر|مواد غذائية|Litre" "05010005|شاي العروسة علبة|مواد غذائية|Nos"; do
+            IFS='|' read -r code name grp uom <<< "$row"
+            echo "ITEM $code=$(post Item "{\"item_code\":\"$code\",\"item_name\":\"$name\",\"item_group\":\"$grp\",\"stock_uom\":\"$uom\",\"is_stock_item\":1}")"
+          done
+          echo "ITEMS=$(cd "$BENCH" && bench --site "$SITE" mariadb -e 'SELECT COUNT(*) AS items FROM tabItem;' 2>/dev/null | tail -2 | head -1 | tr -d '[:space:]')"
+          echo "SITE_NAME=$SITE" >> "$GITHUB_ENV"
+          echo "BASE_URL=$BASE" >> "$GITHUB_ENV"
+
+      - name: "record video and shots"
+        run: |
+          set +e
+          cd "$GITHUB_WORKSPACE"
+          npm i -g playwright@1.49.1 >/dev/null 2>&1 || npm i playwright@1.49.1 >/dev/null 2>&1
+          npx playwright install --with-deps chromium >/tmp/pw.log 2>&1
+          mkdir -p demo-artifacts
+          echo "Y29uc3QgeyBjaHJvbWl1bSB9ID0gcmVxdWlyZSgncGxheXdyaWdodCcpOwooYXN5bmMgKCkgPT4gewogIGNvbnN0IEJBU0UgPSBwcm9jZXNzLmVudi5CQVNFX1VSTCB8fCAnaHR0cDovLzEyNy4wLjAuMTo4MDAwJzsKICBjb25zdCBTSVRFID0gcHJvY2Vzcy5lbnYuU0lURV9OQU1FOwogIGNvbnN0IFBXID0gcHJvY2Vzcy5lbnYuREVNT19QVzsKICBjb25zdCBicm93c2VyID0gYXdhaXQgY2hyb21pdW0ubGF1bmNoKHthcmdzOiBbJy0tbm8tc2FuZGJveCddfSk7CiAgY29uc3QgY3R4ID0gYXdhaXQgYnJvd3Nlci5uZXdDb250ZXh0KHt2aWV3cG9ydDp7d2lkdGg6MTkyMCxoZWlnaHQ6MTA4MH0sIHJlY29yZFZpZGVvOntkaXI6Jy90bXAvdmlkJywgc2l6ZTp7d2lkdGg6MTkyMCxoZWlnaHQ6MTA4MH19LCBleHRyYUhUVFBIZWFkZXJzOnsnSG9zdCc6IFNJVEV9LCBsb2NhbGU6J2FyLUVHJ30pOwogIGNvbnN0IHBhZ2UgPSBhd2FpdCBjdHgubmV3UGFnZSgpOwogIHBhZ2Uuc2V0RGVmYXVsdFRpbWVvdXQoMzAwMDApOwogIGNvbnN0IHNob3QgPSBhc3luYyAobikgPT4geyBhd2FpdCBwYWdlLnNjcmVlbnNob3Qoe3BhdGg6ICcvdG1wL3Nob3RzLycgKyBuICsgJy5wbmcnfSk7IGNvbnNvbGUubG9nKCdTSE9UICcgKyBuKTsgfTsKICB0cnkgewogICAgYXdhaXQgcGFnZS5nb3RvKEJBU0UgKyAnL2xvZ2luJywge3dhaXRVbnRpbDonZG9tY29udGVudGxvYWRlZCd9KTsKICAgIGF3YWl0IHBhZ2Uud2FpdEZvclRpbWVvdXQoMjUwMCk7CiAgICBhd2FpdCBzaG90KCcwMS1sb2dpbicpOwogICAgYXdhaXQgcGFnZS5maWxsKCcjbG9naW5fZW1haWwnLCdBZG1pbmlzdHJhdG9yJyk7CiAgICBhd2FpdCBwYWdlLmZpbGwoJyNsb2dpbl9wYXNzd29yZCcsIFBXKTsKICAgIGF3YWl0IHBhZ2UuY2xpY2soJ2J1dHRvbi5idG4tcHJpbWFyeScpOwogICAgYXdhaXQgcGFnZS53YWl0Rm9yVGltZW91dCg2MDAwKTsKICAgIGF3YWl0IHNob3QoJzAyLWFmdGVyLWxvZ2luJyk7CiAgICBhd2FpdCBwYWdlLmdvdG8oQkFTRSArICcvYXBwL2l0ZW0tZ3JvdXAnLCB7d2FpdFVudGlsOidkb21jb250ZW50bG9hZGVkJ30pOwogICAgYXdhaXQgcGFnZS53YWl0Rm9yVGltZW91dCg1MDAwKTsKICAgIGF3YWl0IHNob3QoJzAzLWl0ZW0tZ3JvdXBzJyk7CiAgICBhd2FpdCBwYWdlLmdvdG8oQkFTRSArICcvYXBwL2l0ZW0nLCB7d2FpdFVudGlsOidkb21jb250ZW50bG9hZGVkJ30pOwogICAgYXdhaXQgcGFnZS53YWl0Rm9yVGltZW91dCg2MDAwKTsKICAgIGF3YWl0IHNob3QoJzA0LWl0ZW1zLWxpc3QnKTsKICAgIGF3YWl0IHBhZ2UuZ290byhCQVNFICsgJy9hcHAvaXRlbS1ncm91cC9uZXcnLCB7d2FpdFVudGlsOidkb21jb250ZW50bG9hZGVkJ30pOwogICAgYXdhaXQgcGFnZS53YWl0Rm9yVGltZW91dCg1MDAwKTsKICAgIGF3YWl0IHNob3QoJzA1LW5ldy1ncm91cC1mb3JtJyk7CiAgICBjb25zdCBnbmFtZSA9IHBhZ2UubG9jYXRvcignaW5wdXRbZGF0YS1maWVsZG5hbWU9Iml0ZW1fZ3JvdXBfbmFtZSJdJykuZmlyc3QoKTsKICAgIGF3YWl0IGduYW1lLmNsaWNrKCk7IGF3YWl0IGduYW1lLmZpbGwoJ9mF2YjYp9ivINi62LDYp9im2YrYqSDYrNin2YHYqScpOwogICAgYXdhaXQgcGFnZS53YWl0Rm9yVGltZW91dCgxMjAwKTsKICAgIGNvbnN0IHBnID0gcGFnZS5sb2NhdG9yKCdpbnB1dFtkYXRhLWZpZWxkbmFtZT0icGFyZW50X2l0ZW1fZ3JvdXAiXScpLmZpcnN0KCk7CiAgICBhd2FpdCBwZy5jbGljaygpOyBhd2FpdCBwZy5maWxsKCfYs9mK2YEgLSDZhdis2YXZiNi52KfYqicpOwogICAgYXdhaXQgcGFnZS53YWl0Rm9yVGltZW91dCgyMDAwKTsKICAgIGF3YWl0IHBhZ2Uua2V5Ym9hcmQucHJlc3MoJ0VudGVyJyk7CiAgICBhd2FpdCBwYWdlLndhaXRGb3JUaW1lb3V0KDE1MDApOwogICAgYXdhaXQgc2hvdCgnMDYtZ3JvdXAtZmlsbGVkJyk7CiAgICBjb25zdCBzYXZlID0gcGFnZS5sb2NhdG9yKCdidXR0b25bZGF0YS1sYWJlbD0iU2F2ZSJdLCBidXR0b24ucHJpbWFyeS1hY3Rpb24nKS5maXJzdCgpOwogICAgYXdhaXQgc2F2ZS5jbGljaygpOwogICAgYXdhaXQgcGFnZS53YWl0Rm9yVGltZW91dCg1MDAwKTsKICAgIGF3YWl0IHNob3QoJzA3LWdyb3VwLXNhdmVkJyk7CiAgICBhd2FpdCBwYWdlLmdvdG8oQkFTRSArICcvYXBwL2l0ZW0tZ3JvdXAnLCB7d2FpdFVudGlsOidkb21jb250ZW50bG9hZGVkJ30pOwogICAgYXdhaXQgcGFnZS53YWl0Rm9yVGltZW91dCg1MDAwKTsKICAgIGF3YWl0IHNob3QoJzA4LWdyb3Vwcy1saXN0Jyk7CiAgICBhd2FpdCBwYWdlLmdvdG8oQkFTRSArICcvYXBwL2l0ZW0vbmV3Jywge3dhaXRVbnRpbDonZG9tY29udGVudGxvYWRlZCd9KTsKICAgIGF3YWl0IHBhZ2Uud2FpdEZvclRpbWVvdXQoNTAwMCk7CiAgICBhd2FpdCBzaG90KCcwOS1uZXctaXRlbScpOwogICAgY29uc3QgaWcgPSBwYWdlLmxvY2F0b3IoJ2lucHV0W2RhdGEtZmllbGRuYW1lPSJpdGVtX2dyb3VwIl0nKS5maXJzdCgpOwogICAgYXdhaXQgaWcuY2xpY2soKTsgYXdhaXQgaWcuZmlsbCgn2YXZiNin2K8g2LrYsNin2KbZitipJyk7CiAgICBhd2FpdCBwYWdlLndhaXRGb3JUaW1lb3V0KDIwMDApOwogICAgYXdhaXQgcGFnZS5rZXlib2FyZC5wcmVzcygnRW50ZXInKTsKICAgIGF3YWl0IHBhZ2Uud2FpdEZvclRpbWVvdXQoMTUwMCk7CiAgICBhd2FpdCBzaG90KCcxMC1pdGVtLWdyb3VwLXBpY2tlZCcpOwogICAgY29uc29sZS5sb2coJ1ZJREVPX0RPTkUnKTsKICB9IGNhdGNoIChlKSB7CiAgICBjb25zb2xlLmxvZygnRVJSICcgKyBlLm1lc3NhZ2UpOwogICAgYXdhaXQgcGFnZS5zY3JlZW5zaG90KHtwYXRoOicvdG1wL3Nob3RzLzk5LWVycm9yLnBuZyd9KS5jYXRjaCgoKT0+e30pOwogIH0KICBhd2FpdCBjdHguY2xvc2UoKTsKICBhd2FpdCBicm93c2VyLmNsb3NlKCk7Cn0pKCk7Cg==" | base64 -d > /tmp/rec.js
+          mkdir -p /tmp/shots /tmp/vid
+          NODE_PATH=$(npm root -g) node /tmp/rec.js 2>&1 | tail -30
+          ls -l /tmp/shots /tmp/vid
+          cp /tmp/shots/*.png demo-artifacts/ 2>/dev/null
+          cp /tmp/vid/*.webm demo-artifacts/item-groups-recording.webm 2>/dev/null
+          ls -lh demo-artifacts | head -20
+          git config user.name saifelsheikh300
+          git config user.email saifelsheikh300@users.noreply.github.com
+          git add -f demo-artifacts
+          git commit -m "demo artifacts: screenshots and recording" || true
+          git push origin HEAD:item-codes-v1 || true
+
+      - name: "summary"
+        if: always()
+        run: |
+          {
+            echo "### demo video"
+            echo '```'
+            ls -lh demo-artifacts 2>/dev/null | head -20
+            tail -20 /tmp/install.log 2>/dev/null
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

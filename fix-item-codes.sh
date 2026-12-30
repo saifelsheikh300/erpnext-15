@@ -135,15 +135,28 @@ if js_path and os.path.exists(js_path):
     print("IC_CLIENT_HAS_PREVIEW=" + ("1" if "shrh_preview_code" in (frappe.db.get_value("Client Script", CLIENT_NAME, "script") or "") else "0"))
 
 # كود الصنف بيتولد في السيرفر، فخانة الكود مش إلزامية في الفورم
-if not frappe.db.exists("Property Setter", {"doc_type": "Item", "field_name": "item_code", "property": "reqd"}):
+# لازم item_code يبقى مش إلزامي — ولو فيه Property Setter موجود بقيمة 1 بنصلحه
+ps_name = frappe.db.get_value("Property Setter", {"doc_type": "Item", "field_name": "item_code",
+                                                  "property": "reqd"}, "name")
+if ps_name:
+    ps = frappe.get_doc("Property Setter", ps_name)
+    if str(ps.value) != "0":
+        ps.value = "0"
+        ps.flags.ignore_permissions = True
+        ps.save()
+        frappe.db.commit()
+        print("IC_PROPERTY_SETTER_FIXED=1")
+    else:
+        print("IC_PROPERTY_SETTER=exists_ok")
+else:
     ps = frappe.get_doc({"doctype": "Property Setter", "doctype_or_field": "DocField",
                          "doc_type": "Item", "field_name": "item_code",
                          "property": "reqd", "property_type": "Check", "value": "0"})
     ps.insert(ignore_permissions=True)
     frappe.db.commit()
     print("IC_PROPERTY_SETTER=1")
-else:
-    print("IC_PROPERTY_SETTER=exists")
+frappe.clear_cache(doctype="Item")
+print("IC_ITEM_CODE_REQD=" + str(frappe.get_meta("Item").get_field("item_code").reqd))
 
 frappe.clear_cache()
 got = (frappe.db.get_value("Server Script", NAME, "script") or "").strip()

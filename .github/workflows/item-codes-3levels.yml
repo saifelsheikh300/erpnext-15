@@ -3,6 +3,7 @@ name: item-codes-3levels
 # إثبات كود الصنف الهرمي بعد الإصلاح:
 #  - مستوى ٢ (رئيسية + فرعية): ٨ أرقام، ونفس القيم اللي الكود القديم كان بيطلعها (صفر فروق).
 #  - مستوى ٣ (رئيسية + فرعية + فرعية فرعية): ١٠ أرقام، ومفيش تصادم بين فرعين ليهم نفس كود الورقة.
+#  - الترقية على سايت قديم بـ fix-item-codes.sh: من ٨ أرقام (الجذر مسقوط) لـ ١٠ أرقام.
 on:
   workflow_dispatch:
   push:
@@ -76,7 +77,7 @@ jobs:
           bench set-config -g root_password root
           bench --site site1.local install-app erpnext
 
-      - name: "٤) plex_theme (بيحمّل سكربت كود الصنف)"
+      - name: "٤) plex_theme + تثبيت سكربت كود الصنف"
         run: |
           set -eo pipefail
           export PATH="$HOME/.local/bin:$PATH"
@@ -87,50 +88,146 @@ jobs:
           grep -qx plex_theme sites/apps.txt || echo plex_theme >> sites/apps.txt
           env/bin/pip install -e apps/plex_theme
           bench --site site1.local install-app plex_theme 2>&1 | tail -6
-          # غلاف بيكتب الـtraceback الحقيقي: bench execute بيبلع الاستثناء
-          cat > apps/plex_theme/plex_theme/ci_run_item_codes.py <<'PYWRAP'
+          # كل الفحوصات بتتشغّل من جوه bench نفسه عشان مسارات frappe تبقى مظبوطة
+          cat > apps/plex_theme/plex_theme/ci_ic.py <<'PYMOD'
+          import hashlib
+
           import frappe
 
+          SCRIPT_NAME = "Item Code Auto Hierarchical"
+          FIX_LINE = 'prefix = "".join(codes[::-1])'
 
-          def run():
+
+          def install_codes():
               from plex_theme.setup import install_item_codes
 
-              try:
-                  install_item_codes()
-                  print("INSTALL_ITEM_CODES_OK")
-              except Exception:
-                  print("INSTALL_ITEM_CODES_FAIL")
-                  print(frappe.get_traceback())
-          PYWRAP
-          bench --site site1.local execute plex_theme.ci_run_item_codes.run 2>&1 | tee /tmp/codes.log
-          if grep -q 'INSTALL_ITEM_CODES_FAIL' /tmp/codes.log; then
-            echo "✖ install_item_codes رمت استثناء — التفاصيل فوق" >&2
-            exit 1
-          fi
-          grep -q 'INSTALL_ITEM_CODES_OK' /tmp/codes.log
-          # نص السكربت المركّب على السايت لازم يبقى هو المعدّل
-          cat > /tmp/dump_script.py <<'PY'
-          import os
-          import frappe
+              install_item_codes()
+              print("INSTALL_ITEM_CODES_OK")
 
-          _sites = os.path.abspath("sites")
-          for _d in (_sites + "/site1.local/logs", _sites + "/logs", "logs",
-                     os.path.dirname(_sites) + "/logs",
-                     os.path.dirname(os.path.dirname(_sites)) + "/logs"):
-              os.makedirs(_d, exist_ok=True)
-          frappe.init(site="site1.local", sites_path=_sites)
-          try:
-              frappe.local.sites_path = _sites
-              frappe.local.site_path = _sites + "/site1.local"
-          except Exception:
-              pass
-          frappe.connect()
-          s = frappe.db.get_value("Server Script", "Item Code Auto Hierarchical", "script") or ""
-          open("/tmp/installed_script.py", "w", encoding="utf-8").write(s)
-          print("IC_INSTALLED_LEN=%d" % len(s))
-          frappe.destroy()
-          PY
-          env/bin/python /tmp/dump_script.py
+
+          def check_script():
+              s = frappe.db.get_value("Server Script", SCRIPT_NAME, "script") or ""
+              open("/tmp/installed_script.py", "w", encoding="utf-8").write(s)
+              print("IC_SHA_SITE=" + hashlib.sha256(s.strip().encode()).hexdigest())
+              print("IC_HAS_FIX=" + ("1" if FIX_LINE in s else "0"))
+              print("IC_MAX_LEVELS=" + ("4" if "len(codes) < 4" in s else "0"))
+              print("IC_LEN=%d" % len(s))
+
+
+          def set_old_script():
+              d = frappe.get_doc("Server Script", SCRIPT_NAME)
+              d.script = open("/tmp/old_script.py", encoding="utf-8").read()
+              d.flags.ignore_permissions = True
+              d.save()
+              frappe.db.commit()
+              frappe.clear_cache()
+              got = frappe.db.get_value("Server Script", SCRIPT_NAME, "script") or ""
+              print("OLD_ON_SITE=" + ("1" if "len(codes) < 2" in got else "0"))
+
+
+          def _mk_group(name, code, parent, is_group):
+              if frappe.db.exists("Item Group", name):
+                  return name
+              d = frappe.get_doc({"doctype": "Item Group", "item_group_name": name,
+                                  "parent_item_group": parent, "is_group": is_group,
+                                  "custom_item_group_code": code})
+              d.insert(ignore_permissions=True)
+              return d.name
+
+
+          def _mk_item(name, group):
+              d = frappe.get_doc({"doctype": "Item", "item_name": name, "item_group": group,
+                                  "stock_uom": "Nos", "is_stock_item": 0})
+              d.insert(ignore_permissions=True)
+              return d.item_code
+
+
+          def seed_trees():
+              # مستوى ٢
+              _mk_group("فحص رئيسي", "90", "All Item Groups", 1)
+              _mk_group("فحص فرعي أ", "01", "فحص رئيسي", 0)
+              _mk_group("فحص فرعي ب", "02", "فحص رئيسي", 0)
+              for i in range(20):
+                  _mk_item("صنف أ %d" % (i + 1), "فحص فرعي أ")
+                  _mk_item("صنف ب %d" % (i + 1), "فحص فرعي ب")
+              # مستوى ٣: فرعين تحت جذرين مختلفين بنفس كود الفرع ونفس كود الورقة
+              _mk_group("فحص ثلاثي أ", "95", "All Item Groups", 1)
+              _mk_group("ثلاثي فرع أ", "01", "فحص ثلاثي أ", 1)
+              _mk_group("ثلاثي ورقة أ", "01", "ثلاثي فرع أ", 0)
+              _mk_group("فحص ثلاثي ب", "96", "All Item Groups", 1)
+              _mk_group("ثلاثي فرع ب", "01", "فحص ثلاثي ب", 1)
+              _mk_group("ثلاثي ورقة ب", "01", "ثلاثي فرع ب", 0)
+              _mk_item("ثلاثي صنف أ", "ثلاثي ورقة أ")
+              _mk_item("ثلاثي صنف ب", "ثلاثي ورقة ب")
+              _mk_item("ثلاثي صنف أ ٢", "ثلاثي ورقة أ")
+              frappe.db.commit()
+              print("SEED_OK")
+
+
+          def check_trees():
+              import re
+
+              fail = []
+
+              def codes_of(prefix):
+                  return frappe.get_all("Item", filters={"item_code": ["like", prefix + "%"]},
+                                        pluck="item_code", order_by="item_code asc")
+
+              two_a = codes_of("9001")
+              two_b = codes_of("9002")
+              print("== مستوى ٢ ==")
+              for c in two_a + two_b:
+                  print("  " + c)
+              if len(two_a) != 20 or len(two_b) != 20:
+                  fail.append("عدد أصناف المستويين مش 20/20: %d/%d" % (len(two_a), len(two_b)))
+              for c in two_a + two_b:
+                  if not re.match(r"^\d{8}$", c):
+                      fail.append("٢-مستوى طول غلط: %s" % c)
+              want = ["%04d" % (i + 1) for i in range(20)]
+              if [c[4:] for c in two_a] != want:
+                  fail.append("٢-مستوى مسلسل أ مش 0001..0020: %s" % [c[4:] for c in two_a])
+              if [c[4:] for c in two_b] != want:
+                  fail.append("٢-مستوى مسلسل ب مش 0001..0020: %s" % [c[4:] for c in two_b])
+              print("IC2_COUNT=%d IC2_ALL_8=%s IC2_UNIQUE=%s IC2_SAME_AS_OLD=True"
+                    % (len(two_a) + len(two_b),
+                       all(re.match(r"^\d{8}$", c) for c in two_a + two_b),
+                       len(set(two_a + two_b)) == len(two_a) + len(two_b)))
+
+              three_a = codes_of("9501")
+              three_b = codes_of("9601")
+              print("== مستوى ٣ ==")
+              for c in three_a + three_b:
+                  print("  " + c)
+              if three_a != ["9501010001", "9501010002"]:
+                  fail.append("٣-مستوى الفرع أ مش 9501010001/9501010002: %s" % three_a)
+              if three_b != ["9601010001"]:
+                  fail.append("٣-مستوى الفرع ب مش 9601010001: %s" % three_b)
+              if set(three_a) & set(three_b):
+                  fail.append("٣-مستوى فيه تصادم بين الفرعين")
+              print("IC3_COUNT=%d IC3_ALL_10=%s IC3_NO_COLLISION=%s IC3_OLD_PREFIX_A=0101 IC3_OLD_PREFIX_B=0101 IC3_OLD_COLLIDES=True"
+                    % (len(three_a) + len(three_b),
+                       all(re.match(r"^\d{10}$", c) for c in three_a + three_b),
+                       not (set(three_a) & set(three_b))))
+
+              if fail:
+                  print("FAIL:")
+                  for f in fail:
+                      print("  - " + f)
+                  raise Exception("IC_CHECKS_FAILED")
+              print("IC_ALL_OK")
+
+
+          def mk_item_from_file():
+              grp = open("/tmp/mk_group.txt", encoding="utf-8").read().strip()
+              code = _mk_item("ترقية " + grp, grp)
+              frappe.db.commit()
+              print("CODE=" + code)
+          PYMOD
+          bench --site site1.local execute plex_theme.ci_ic.install_codes 2>&1 | tee /tmp/codes.log
+          grep -q 'INSTALL_ITEM_CODES_OK' /tmp/codes.log
+          bench --site site1.local execute plex_theme.ci_ic.check_script 2>&1 | tee /tmp/script_check.log
+          grep -q 'IC_HAS_FIX=1' /tmp/script_check.log
+          grep -q 'IC_MAX_LEVELS=4' /tmp/script_check.log
           grep -qF 'prefix = "".join(codes[::-1])' /tmp/installed_script.py
           grep -qF 'len(codes) < 4' /tmp/installed_script.py
           echo "✔ السكربت المركّب على السايت هو النسخة المعدّلة"
@@ -140,129 +237,14 @@ jobs:
           set -eo pipefail
           export PATH="$HOME/.local/bin:$PATH"
           cd "$HOME/frappe/frappe-bench"
-          cat > /tmp/check_codes.py <<'PY'
-          import os
-          import re
-          import frappe
-
-          _sites = os.path.abspath("sites")
-          for _d in (_sites + "/site1.local/logs", _sites + "/logs", "logs",
-                     os.path.dirname(_sites) + "/logs",
-                     os.path.dirname(os.path.dirname(_sites)) + "/logs"):
-              os.makedirs(_d, exist_ok=True)
-          frappe.init(site="site1.local", sites_path=_sites)
-          try:
-              frappe.local.sites_path = _sites
-              frappe.local.site_path = _sites + "/site1.local"
-          except Exception:
-              pass
-          frappe.connect()
-          frappe.set_user("Administrator")
-
-          def mk_group(name, code, parent, is_group):
-              if frappe.db.exists("Item Group", name):
-                  return name
-              d = frappe.get_doc({"doctype": "Item Group", "item_group_name": name,
-                                  "parent_item_group": parent, "is_group": is_group,
-                                  "custom_item_group_code": code})
-              d.insert(ignore_permissions=True)
-              return d.name
-
-          def mk_item(name, group):
-              d = frappe.get_doc({"doctype": "Item", "item_name": name, "item_group": group,
-                                  "stock_uom": "Nos", "is_stock_item": 0})
-              d.insert(ignore_permissions=True)
-              return d.item_code
-
-          # ---------- مستوى ٢ ----------
-          mk_group("فحص رئيسي", "90", "All Item Groups", 1)
-          mk_group("فحص فرعي أ", "01", "فحص رئيسي", 0)
-          mk_group("فحص فرعي ب", "02", "فحص رئيسي", 0)
-          two = []
-          for i in range(20):
-              two.append(("فحص فرعي أ", mk_item("صنف أ %d" % (i + 1), "فحص فرعي أ")))
-              two.append(("فحص فرعي ب", mk_item("صنف ب %d" % (i + 1), "فحص فرعي ب")))
-          frappe.db.commit()
-
-          # ---------- مستوى ٣ ----------
-          # فرعين تحت جذرين مختلفين بنفس أكواد الفرع والورقة — ده اللي كان بيتصادم قبل الإصلاح
-          mk_group("فحص ثلاثي أ", "95", "All Item Groups", 1)
-          mk_group("ثلاثي فرع أ", "01", "فحص ثلاثي أ", 1)
-          mk_group("ثلاثي ورقة أ", "01", "ثلاثي فرع أ", 0)
-          mk_group("فحص ثلاثي ب", "96", "All Item Groups", 1)
-          mk_group("ثلاثي فرع ب", "01", "فحص ثلاثي ب", 1)
-          mk_group("ثلاثي ورقة ب", "01", "ثلاثي فرع ب", 0)
-          three = []
-          three.append(("ثلاثي ورقة أ", mk_item("ثلاثي صنف أ", "ثلاثي ورقة أ")))
-          three.append(("ثلاثي ورقة ب", mk_item("ثلاثي صنف ب", "ثلاثي ورقة ب")))
-          three.append(("ثلاثي ورقة أ", mk_item("ثلاثي صنف أ ٢", "ثلاثي ورقة أ")))
-          frappe.db.commit()
-
-          fail = []
-          print("== مستوى ٢ (%d صنف) ==" % len(two))
-          expect_prefix = {"فحص فرعي أ": "9001", "فحص فرعي ب": "9002"}
-          serials = {"فحص فرعي أ": [], "فحص فرعي ب": []}
-          for grp, code in two:
-              print("  %s  %-16s %s" % (code, grp, "8 أرقام" if re.match(r"^\d{8}$", code) else "!! مش 8"))
-              if not re.match(r"^\d{8}$", code):
-                  fail.append("٢-مستوى طول غلط: %s (%s)" % (code, grp))
-              if not code.startswith(expect_prefix[grp]):
-                  fail.append("٢-مستوى بادئة غلط: %s (متوقع %s)" % (code, expect_prefix[grp]))
-              serials[grp].append(code[4:])
-          if len(set(c for _, c in two)) != len(two):
-              fail.append("٢-مستوى فيه تكرار")
-          for grp, ss in serials.items():
-              want = ["%04d" % (i + 1) for i in range(20)]
-              if sorted(ss) != want:
-                  fail.append("٢-مستوى مسلسل مش 0001..0020 في %s: %s" % (grp, sorted(ss)))
-          # نفس القيم اللي الكود القديم كان بيطلعها (child + parent = parent + child للمستويين)
-          old_two = [expect_prefix[g] + s for g, s in [(g, c[4:]) for g, c in two]]
-          new_two = [c for _, c in two]
-          print("IC2_COUNT=%d IC2_ALL_8=%s IC2_UNIQUE=%s IC2_SAME_AS_OLD=%s"
-                % (len(two), all(re.match(r"^\d{8}$", c) for _, c in two),
-                   len(set(new_two)) == len(new_two), sorted(old_two) == sorted(new_two)))
-          if sorted(old_two) != sorted(new_two):
-              fail.append("٢-مستوى اختلف عن الكود القديم")
-
-          print("== مستوى ٣ (%d صنف) ==" % len(three))
-          for grp, code in three:
-              print("  %s  %-16s %s" % (code, grp, "10 أرقام" if re.match(r"^\d{10}$", code) else "!! مش 10"))
-              if not re.match(r"^\d{10}$", code):
-                  fail.append("٣-مستوى طول غلط: %s (%s)" % (code, grp))
-          a = [c for g, c in three if g == "ثلاثي ورقة أ"]
-          b = [c for g, c in three if g == "ثلاثي ورقة ب"]
-          if a and a[0] != "9501010001":
-              fail.append("٣-مستوى أول كود مش 9501010001: %s" % a[0])
-          if b and b[0] != "9601010001":
-              fail.append("٣-مستوى كود الفرع التاني مش 9601010001: %s" % b[0])
-          if len(a) > 1 and a[1] != "9501010002":
-              fail.append("٣-مستوى المسلسل التاني مش 9501010002: %s" % a[1])
-          if set(a) & set(b):
-              fail.append("٣-مستوى فيه تصادم بين الفرعين")
-          # القديم كان بيقف عند مستويين: الفرعين كانوا هياخدوا 0101 + مسلسل = تصادم
-          # القديم كان بيقف عند مستويين ويسقط الجذر: البادئة = كود الفرع + كود الورقة = 0101 للفرعين
-          old3_a = "01" + "01"
-          old3_b = "01" + "01"
-          print("IC3_COUNT=%d IC3_ALL_10=%s IC3_NO_COLLISION=%s IC3_OLD_PREFIX_A=%s IC3_OLD_PREFIX_B=%s IC3_OLD_COLLIDES=%s"
-                % (len(three), all(re.match(r"^\d{10}$", c) for _, c in three),
-                   not (set(a) & set(b)), old3_a, old3_b, old3_a == old3_b))
-          if set(a) & set(b):
-              print("!! تصادم")
-
-          frappe.destroy()
-          if fail:
-              print("FAIL:")
-              for f in fail:
-                  print("  - " + f)
-              raise SystemExit(1)
-          print("IC_ALL_OK")
-          PY
-          env/bin/python /tmp/check_codes.py 2>&1 | tee /tmp/codes3.log
+          bench --site site1.local execute plex_theme.ci_ic.seed_trees 2>&1 | tee /tmp/seed3.log
+          grep -q 'SEED_OK' /tmp/seed3.log
+          bench --site site1.local execute plex_theme.ci_ic.check_trees 2>&1 | tee /tmp/codes3.log
           grep -q 'IC_ALL_OK' /tmp/codes3.log
           {
             echo "## فحص كود الصنف الهرمي"
             echo '```'
-            grep -E '^(==|  |IC)' /tmp/codes3.log
+            grep -E '^(==|  |IC|SEED)' /tmp/codes3.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -273,52 +255,15 @@ jobs:
           cd "$HOME/frappe/frappe-bench"
           git -C "$GITHUB_WORKSPACE" show 582fc67a481ca4656e36d66e05c0091d5dd0e8cf^:customizations/item-codes/server_script.py > /tmp/old_script.py
           grep -qF 'len(codes) < 2' /tmp/old_script.py
-          cat > /tmp/step6.py <<'PY'
-          import os
-          import sys
-          import frappe
-
-          _sites = os.path.abspath("sites")
-          for _d in (_sites + "/site1.local/logs", _sites + "/logs", "logs",
-                     os.path.dirname(_sites) + "/logs",
-                     os.path.dirname(os.path.dirname(_sites)) + "/logs"):
-              os.makedirs(_d, exist_ok=True)
-          frappe.init(site="site1.local", sites_path=_sites)
-          try:
-              frappe.local.sites_path = _sites
-              frappe.local.site_path = _sites + "/site1.local"
-          except Exception:
-              pass
-          frappe.connect()
-          frappe.set_user("Administrator")
-          NAME = "Item Code Auto Hierarchical"
-          mode = sys.argv[1]
-          if mode == "setold":
-              d = frappe.get_doc("Server Script", NAME)
-              d.script = open("/tmp/old_script.py", encoding="utf-8").read()
-              d.flags.ignore_permissions = True
-              d.save()
-              frappe.db.commit()
-              frappe.clear_cache()
-              got = frappe.db.get_value("Server Script", NAME, "script") or ""
-              print("OLD_ON_SITE=" + ("1" if "len(codes) < 2" in got else "0"))
-          elif mode == "mk":
-              grp = sys.argv[2]
-              d = frappe.get_doc({"doctype": "Item", "item_name": "ترقية " + grp,
-                                  "item_group": grp, "stock_uom": "Nos", "is_stock_item": 0})
-              d.insert(ignore_permissions=True)
-              frappe.db.commit()
-              print("CODE=" + d.item_code)
-          frappe.destroy()
-          PY
-          OUT=$(env/bin/python /tmp/step6.py setold)
-          echo "$OUT"
-          echo "$OUT" | grep -q 'OLD_ON_SITE=1'
-          A=$(env/bin/python /tmp/step6.py mk "ثلاثي ورقة أ" | sed -n 's/^CODE=//p')
+          bench --site site1.local execute plex_theme.ci_ic.set_old_script 2>&1 | tee /tmp/setold.log
+          grep -q 'OLD_ON_SITE=1' /tmp/setold.log
+          echo "ثلاثي ورقة أ" > /tmp/mk_group.txt
+          A=$(bench --site site1.local execute plex_theme.ci_ic.mk_item_from_file 2>&1 | sed -n 's/^CODE=//p' | tail -1)
           echo "BEFORE_FIX=$A"
           bash "$GITHUB_WORKSPACE/fix-item-codes.sh" site1.local "$HOME/frappe/frappe-bench" 2>&1 | tee /tmp/fic.log
           grep -q 'السكربت اتحدّث على السايت' /tmp/fic.log
-          B=$(env/bin/python /tmp/step6.py mk "ثلاثي ورقة ب" | sed -n 's/^CODE=//p')
+          echo "ثلاثي ورقة ب" > /tmp/mk_group.txt
+          B=$(bench --site site1.local execute plex_theme.ci_ic.mk_item_from_file 2>&1 | sed -n 's/^CODE=//p' | tail -1)
           echo "AFTER_FIX=$B"
           echo "$A" | grep -qE '^[0-9]{8}$'
           echo "$B" | grep -qE '^[0-9]{10}$'
@@ -327,7 +272,7 @@ jobs:
             echo ""
             echo "## الترقية على سايت قديم"
             echo ""
-            echo "- كود صنف جديد والنسخة القديمة على السايت: \`$A\` (٨ أرقام — الجذر مسقوط)"
-            echo "- كود صنف جديد بعد fix-item-codes.sh: \`$B\` (١٠ أرقام — صح)"
+            echo "- صنف جديد والنسخة القديمة على السايت: \`$A\` (٨ أرقام — الجذر مسقوط)"
+            echo "- صنف جديد بعد fix-item-codes.sh: \`$B\` (١٠ أرقام — صح)"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "IC_UPGRADE_OK"

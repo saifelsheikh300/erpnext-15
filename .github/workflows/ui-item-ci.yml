@@ -175,6 +175,8 @@ jobs:
           frappe.destroy()
           PY
           env/bin/python /tmp/ui_prep.py setup 2>&1 | tail -6
+          # الحقول المخصصة (كود المجموعة + وضع التكويد) والسكربتات بيعملها التطبيق
+          bench --site "$SITE" execute plex_theme.setup.install_item_codes 2>&1 | tail -6
           env/bin/python /tmp/ui_prep.py seed 2>&1 | tail -6
 
       - name: "٥) تركيب سكربتات الكود (نفس fix-item-codes.sh اللي بيتشحن)"

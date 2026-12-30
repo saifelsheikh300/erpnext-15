@@ -58,14 +58,14 @@ import sys
 import frappe
 
 site, path = sys.argv[1], sys.argv[2]
+bench = sys.argv[3] if len(sys.argv) > 3 else os.getcwd()
 src = open(path, encoding="utf-8").read()
-sites = os.path.abspath("sites")
-frappe.init(site=site, sites_path=sites)
-try:
-    frappe.local.sites_path = sites
-    frappe.local.site_path = sites + "/" + site
-except Exception:
-    pass
+sites = os.path.join(os.path.abspath(bench), "sites")
+for _d in (os.path.join(sites, site, "logs"), os.path.join(sites, "logs"),
+           os.path.join(os.path.abspath(bench), "logs"),
+           os.path.expanduser("~/frappe/logs")):
+    os.makedirs(_d, exist_ok=True)
+frappe.init(site=site, sites_path=sites, site_path=os.path.join(sites, site))
 frappe.connect()
 frappe.set_user("Administrator")
 
@@ -242,7 +242,7 @@ PY
 say "٢) الكتابة على السايت"
 cd "$BENCH_DIR"
 set +e
-env/bin/python "$TMP/apply.py" "$SITE" "$TMP/server_script.py" "$TMP/client_script_item.js" 2>&1 | tee "$TMP/apply.log"
+env/bin/python "$TMP/apply.py" "$SITE" "$TMP/server_script.py" "$TMP/client_script_item.js" "$BENCH_DIR" 2>&1 | tee "$TMP/apply.log"
 RC="${PIPESTATUS[0]}"
 set -e
 if [ "$RC" = "2" ] || grep -q 'IC_MISSING' "$TMP/apply.log"; then

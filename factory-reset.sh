@@ -55,7 +55,7 @@ ok "bench: $BENCH_DIR"
 ok "الموقع: $SITE (هو الوحيد اللي هيتلمس)"
 
 # قائمة التطبيقات المركّبة قبل التفريت — أي تطبيق يغيب بعدها = فشل
-APPS_BEFORE=$("$BENCH_BIN" --site "$SITE" list-apps 2>/dev/null | tr '\n' ' ')
+APPS_BEFORE=$("$BENCH_BIN" --site "$SITE" list-apps 2>/dev/null | awk '{print $1}' | tr '\n' ' ')
 APPS_BEFORE=$(echo "$APPS_BEFORE" | xargs)
 if [ -z "$APPS_BEFORE" ]; then
     bad "مش قادر أقرأ قائمة التطبيقات — مش هكمل."
@@ -217,7 +217,7 @@ site_exists() { [ -f "$BENCH_DIR/sites/$SITE/site_config.json" ]; }
 site_is_alive() {
     local out doctypes ws items apps a
     out=$("$BENCH_BIN" --site "$SITE" mariadb -N -B -e \
-        "select (select count(*) from tabDocType), (select count(*) from \`tabWebsite Settings\`), (select count(*) from tabItem)" 2>/tmp/sia_err.txt | tail -1)
+        "select (select count(*) from tabDocType), (select count(*) from tabUser), (select count(*) from tabItem)" 2>/tmp/sia_err.txt | tail -1)
     if [ -z "$out" ]; then
         echo "  استعلام الداتابيز رجع فاضي — رسالة mariadb:"
         tail -3 /tmp/sia_err.txt 2>/dev/null | sed 's/^/    /'
@@ -226,7 +226,7 @@ site_is_alive() {
     ws=$(echo "$out" | awk '{print $2}' | tr -dc '0-9')
     items=$(echo "$out" | awk '{print $3}' | tr -dc '0-9')
     apps=$("$BENCH_BIN" --site "$SITE" list-apps 2>/dev/null | cut -d' ' -f1 | tr '\n' ' ')
-    echo "  DocTypes=$doctypes WebsiteSettings=$ws Items=$items Apps=$apps"
+    echo "  DocTypes=$doctypes Users=$ws Items=$items Apps=$apps"
     [ "${doctypes:-0}" -gt 100 ] || return 1
     [ "${ws:-0}" -ge 1 ] || return 1
     [ -n "$items" ] || return 1

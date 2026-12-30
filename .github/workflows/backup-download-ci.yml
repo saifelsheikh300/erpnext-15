@@ -1,0 +1,111 @@
+name: backup-download-ci
+# بيثبت السايت + restore_app، بيعمل نسخة احتياطية، وبعدين بينزّل النسخة من نفس
+# الـendpoint اللي زرار «تنزيل نسخة احتياطية» بيناديه (/backups/<file>) ويطبع
+# كود الرد وحجمه وأول ٣٠٠ بايت — عشان نعرف الـ١٠٩ بايت دي إيه.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/backup-download-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  dl:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SITE: site1.local
+      BENCH: /home/runner/frappe/frappe-bench
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: "١) الحزم"
+        run: |
+          set -eo pipefail
+          sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+            mariadb-server mariadb-client redis-server python3-dev python3-pip python3-venv \
+            libmariadb-dev git curl pkg-config libffi-dev build-essential
+          sudo npm install -g yarn
+
+      - name: "٢) mariadb + redis"
+        run: |
+          set -eo pipefail
+          sudo service mariadb start; sleep 5
+          sudo mysql -uroot -e "ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('root'); FLUSH PRIVILEGES;"
+          redis-server --port 13000 --daemonize yes
+          redis-server --port 11000 --daemonize yes
+          sleep 2; redis-cli -p 11000 ping
+
+      - name: "٣) bench + erpnext + سايت + restore_app"
+        run: |
+          set -eo pipefail
+          python3 -m pip install --user frappe-bench
+          export PATH="$HOME/.local/bin:$PATH"
+          mkdir -p "$HOME/frappe"; cd "$HOME/frappe"
+          bench init --skip-redis-config-generation --frappe-branch version-15 --python python3 frappe-bench
+          cd frappe-bench
+          bench set-config -g db_host 127.0.0.1
+          bench set-config -g db_port 3306
+          bench set-config -g redis_cache redis://127.0.0.1:13000
+          bench set-config -g redis_queue redis://127.0.0.1:11000
+          bench set-config -g redis_socketio redis://127.0.0.1:11000
+          bench get-app erpnext --branch version-15
+          bench new-site "$SITE" --mariadb-root-password root --admin-password admin --no-mariadb-socket
+          bench --site "$SITE" install-app erpnext
+          mkdir -p "$HOME/frappe/logs" "$BENCH/logs" "sites/$SITE/logs"
+          cp -r "$GITHUB_WORKSPACE/restore-app" /tmp/restore-app
+          rm -rf /tmp/restore-app/.git
+          ( cd /tmp/restore-app && git init -q && git add -A && git -c user.email=ci@example.com -c user.name=ci commit -qm init )
+          bench get-app /tmp/restore-app
+          bench --site "$SITE" install-app restore_app
+          bench --site "$SITE" migrate 2>&1 | tail -3
+          echo "APPS=$(bench --site "$SITE" list-apps | tr '\n' ' ')"
+
+      - name: "٤) نسخة احتياطية + serve"
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$BENCH"
+          bench --site "$SITE" backup --with-files 2>&1 | tail -6
+          ls -l "sites/$SITE/private/backups" | tail -6
+          bench set-config -g default_site "$SITE" >/dev/null 2>&1
+          nohup bench serve --port 8000 > /tmp/serve.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl -fsS -o /dev/null -H "Host: $SITE" http://127.0.0.1:8000/api/method/ping && break
+            sleep 3
+          done
+
+      - name: "٥) تنزيل النسخة من نفس الـendpoint"
+        run: |
+          set -uo pipefail
+          cd "$HOME/frappe/frappe-bench"
+          F=$(ls -t "sites/$SITE/private/backups" | grep -m1 'database.sql.gz')
+          echo "FILE=$F"
+          echo "ON_DISK=$(stat -c%s "sites/$SITE/private/backups/$F")"
+          # تسجيل دخول Administrator والحصول على كوكي
+          curl -s -c /tmp/cj -H "Host: $SITE" -H 'Content-Type: application/json' \
+            -d '{"usr":"Administrator","pwd":"admin"}' \
+            "http://127.0.0.1:8000/api/method/login" -o /tmp/login.json -w 'LOGIN_HTTP=%{http_code}\n'
+          head -c 200 /tmp/login.json; echo
+          # نفس اللي الزرار بيعمله
+          curl -s -b /tmp/cj -H "Host: $SITE" \
+            "http://127.0.0.1:8000/backups/$F" -o /tmp/dl.bin \
+            -w 'DL_HTTP=%{http_code} DL_SIZE=%{size_download} DL_TYPE=%{content_type}\n'
+          echo "--- أول ٣٠٠ بايت من الرد:"
+          head -c 300 /tmp/dl.bin | cat -v; echo
+          if file /tmp/dl.bin | grep -qi gzip; then echo "DL_IS_GZIP=1"; else echo "DL_IS_GZIP=0"; fi
+          # كمان: نفس التنزيل من غير كوكي (عشان نشوف رد الضيف)
+          curl -s -H "Host: $SITE" "http://127.0.0.1:8000/backups/$F" -o /tmp/dl2.bin \
+            -w 'GUEST_HTTP=%{http_code} GUEST_SIZE=%{size_download}\n'
+          head -c 200 /tmp/dl2.bin | cat -v; echo
+
+      - name: "٦) نسخة من الزرار جوه الواجهة (اختياري، تسجيل النتيجة)"
+        if: always()
+        run: |
+          echo "## نتيجة التنزيل" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "FILE=$F" >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"

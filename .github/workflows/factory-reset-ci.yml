@@ -108,6 +108,67 @@ jobs:
           bench --site site1.local migrate 2>&1 | tail -5
           echo "apps: $(bench --site site1.local list-apps | tr '\n' ' ')"
 
+      - name: ٥ب) باقي تطبيقات جهاز سيف (١٠ تطبيقات زي الأصل)
+        run: |
+          set +e
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          mkdir -p /tmp/apps
+          INSTALLED=""
+          FAILED=""
+          one_app() {
+            NAME=$1; SRC=$2
+            if bench --site site1.local list-apps | grep -qx "$NAME"; then
+              INSTALLED="$INSTALLED $NAME"; return 0
+            fi
+            rm -rf "/tmp/apps/$NAME"
+            cp -r "$SRC" "/tmp/apps/$NAME"
+            rm -rf "/tmp/apps/$NAME/.git"
+            ( cd "/tmp/apps/$NAME" && git init -q && git add -A \
+              && git -c user.email=ci@example.com -c user.name=ci commit -qm init ) >/dev/null 2>&1
+            if ! bench get-app "/tmp/apps/$NAME" > "/tmp/get_$NAME.log" 2>&1; then
+              rm -rf "apps/$NAME"; cp -r "/tmp/apps/$NAME" "apps/$NAME"
+              grep -qx "$NAME" sites/apps.txt || printf '\n%s\n' "$NAME" >> sites/apps.txt
+              env/bin/pip install -e "apps/$NAME" >> "/tmp/get_$NAME.log" 2>&1
+            fi
+            if bench --site site1.local install-app "$NAME" > "/tmp/inst_$NAME.log" 2>&1; then
+              INSTALLED="$INSTALLED $NAME"
+            else
+              FAILED="$FAILED $NAME"
+              echo "---- فشل تثبيت $NAME ----"
+              tail -15 "/tmp/inst_$NAME.log"
+            fi
+          }
+          one_app eo_bridge "$GITHUB_WORKSPACE/eo_bridge"
+          one_app eo_theme "$GITHUB_WORKSPACE/eo_theme"
+          one_app accounting_extras "$GITHUB_WORKSPACE/customizations/apps/accounting_extras"
+          one_app shipping_custody "$GITHUB_WORKSPACE/customizations/apps/shipping_custody"
+          one_app eta_compliance "$GITHUB_WORKSPACE/customizations/apps/eta_compliance"
+          if ! bench --site site1.local list-apps | grep -qx hrms; then
+            bench get-app hrms --branch version-15 > /tmp/get_hrms.log 2>&1 \
+              || tail -10 /tmp/get_hrms.log
+            if bench --site site1.local install-app hrms > /tmp/inst_hrms.log 2>&1; then
+              INSTALLED="$INSTALLED hrms"
+            else
+              FAILED="$FAILED hrms"; tail -15 /tmp/inst_hrms.log
+            fi
+          else
+            INSTALLED="$INSTALLED hrms"
+          fi
+          bench --site site1.local migrate > /tmp/migrate_all.log 2>&1 || tail -15 /tmp/migrate_all.log
+          echo "INSTALLED_EXTRA=$INSTALLED"
+          echo "FAILED_EXTRA=$FAILED"
+          echo "APPS_NOW=$(bench --site site1.local list-apps | tr '\n' ' ')"
+          {
+            echo ""
+            echo "## تطبيقات التجربة"
+            echo ""
+            echo "- اتركّب: \`$INSTALLED\`"
+            echo "- فشل: \`${FAILED:-لا شيء}\`"
+            echo "- القائمة: \`$(bench --site site1.local list-apps | tr '\n' ' ')\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+
       - name: ٦) داتا حقيقية (فئات بأكواد + أصناف + أسعار + عملاء)
         run: |
           set -eo pipefail
@@ -289,4 +350,93 @@ jobs:
             exit 0
           fi
           echo "✖ التفريت مش مطابق" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 1
+
+      - name: "١٠) اختبار الفشل — تطبيق بيفشل بعد إعادة التثبيت، لازم السايت يرجع شغال"
+        run: |
+          set +e
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          SITE=site1.local
+
+          # ١) داتا تاني بعد التفريت الناجح
+          bench --site $SITE execute plex_theme.ci_seed_reset.run > /tmp/seed2.log 2>&1
+          tail -3 /tmp/seed2.log
+          ITEMS_SEED=$(bench --site $SITE mariadb -N -B -e 'select count(*) from tabItem' | tr -dc '0-9')
+          echo "ITEMS_SEED=$ITEMS_SEED"
+
+          # ٢) تطبيق بيفشل في after_install تاني مرة بس (أول تثبيت ينجح)
+          rm -rf apps/zz_broken_app /tmp/zz_broken_app
+          mkdir -p apps/zz_broken_app/zz_broken_app
+          cat > apps/zz_broken_app/zz_broken_app/hooks.py <<'PYH'
+          app_name = "zz_broken_app"
+          app_title = "ZZ Broken"
+          after_install = "zz_broken_app.tasks.after_install"
+          PYH
+          cat > apps/zz_broken_app/zz_broken_app/tasks.py <<'PYT'
+          import os
+
+
+          def after_install():
+              marker = "/tmp/zz_broken_app_once"
+              if os.path.exists(marker):
+                  raise Exception("ZZ_BROKEN_APP: فشل متعمد في after_install")
+              open(marker, "w").write("1")
+          PYT
+          cat > apps/zz_broken_app/zz_broken_app/__init__.py <<'PYI'
+          __version__ = "0.0.1"
+          PYI
+          cat > apps/zz_broken_app/pyproject.toml <<'PYP'
+          [project]
+          name = "zz_broken_app"
+          version = "0.0.1"
+          PYP
+          grep -qx zz_broken_app sites/apps.txt || printf '\nzz_broken_app\n' >> sites/apps.txt
+          env/bin/pip install -e apps/zz_broken_app > /tmp/zz_pip.log 2>&1 || tail -5 /tmp/zz_pip.log
+          bench --site $SITE install-app zz_broken_app > /tmp/zz_install.log 2>&1
+          echo "ZZ_FIRST_INSTALL_RC=$?"
+          bench --site $SITE backup --with-files > /tmp/bk2.log 2>&1
+          echo "APPS_BEFORE_RESET=$(bench --site $SITE list-apps | tr '\n' ' ')"
+
+          # ٣) التفريت — المفروض يفشل ويرجّع النسخة
+          bash factory-reset.sh > /tmp/reset2.log 2>&1
+          RC2=$?
+          echo "RESET2_RC=$RC2"
+          grep -E "✖|✔|تطبيقات ناقصة|برجّع|اترجع" /tmp/reset2.log | tail -20
+
+          # ٤) التحقق: السايت شغال والأصناف رجعت والتطبيقات موجودة
+          DOCS=$(bench --site $SITE mariadb -N -B -e 'select count(*) from tabDocType' | tr -dc '0-9')
+          WS=$(bench --site $SITE mariadb -N -B -e 'select count(*) from `tabWebsite Settings`' | tr -dc '0-9')
+          ITEMS_AFTER=$(bench --site $SITE mariadb -N -B -e 'select count(*) from tabItem' | tr -dc '0-9')
+          APPS_AFTER=$(bench --site $SITE list-apps | tr '\n' ' ')
+          echo "AFTER_FAILURE: DOCTYPES=$DOCS WEBSITE_SETTINGS=$WS ITEMS=$ITEMS_AFTER"
+          echo "APPS_AFTER=$APPS_AFTER"
+          {
+            echo ""
+            echo "## اختبار الفشل (تطبيق بيفشل بعد إعادة التثبيت)"
+            echo ""
+            echo "| البند | القيمة |"
+            echo "|---|---|"
+            echo "| كود خروج السكربت | $RC2 (المطلوب 2 = اترجع) |"
+            echo "| DocTypes بعد الفشل | $DOCS |"
+            echo "| Website Settings | $WS |"
+            echo "| أصناف قبل التفريت | $ITEMS_SEED |"
+            echo "| أصناف بعد الاسترجاع | $ITEMS_AFTER |"
+            echo "| التطبيقات | \`$APPS_AFTER\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          FAIL=0
+          [ "$RC2" = "2" ] || FAIL=1
+          [ "${DOCS:-0}" -gt 100 ] || FAIL=1
+          [ "${WS:-0}" -ge 1 ] || FAIL=1
+          [ "$ITEMS_AFTER" = "$ITEMS_SEED" ] || FAIL=1
+          echo "$APPS_AFTER" | grep -q erpnext || FAIL=1
+          echo "$APPS_AFTER" | grep -q plex_theme || FAIL=1
+          grep -q "التفريت فشل واترجع" /tmp/reset2.log || FAIL=1
+          if [ "$FAIL" = "0" ]; then
+            echo "RECOVER_ON_FAILURE_OK" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "RECOVER_ON_FAILURE_FAILED" | tee -a "$GITHUB_STEP_SUMMARY"
+          tail -40 /tmp/reset2.log
           exit 1

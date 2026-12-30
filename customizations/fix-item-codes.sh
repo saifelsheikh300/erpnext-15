@@ -61,8 +61,11 @@ site, path = sys.argv[1], sys.argv[2]
 bench = sys.argv[4] if len(sys.argv) > 4 else os.getcwd()
 src = open(path, encoding="utf-8").read()
 sites = os.path.join(os.path.abspath(bench), "sites")
+# مجلدات اللوج: بنعملها لكل المسارات المحتملة عشان frappe.makedirs يشتغل مهما كان cwd
 for _d in (os.path.join(sites, site, "logs"), os.path.join(sites, "logs"),
+           os.path.join(os.path.abspath(bench), site, "logs"),
            os.path.join(os.path.abspath(bench), "logs"),
+           os.path.join(os.path.abspath(bench), "sites", site, "logs"),
            os.path.expanduser("~/frappe/logs")):
     os.makedirs(_d, exist_ok=True)
 frappe.init(site=site, sites_path=sites)

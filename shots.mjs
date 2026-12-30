@@ -83,6 +83,11 @@ await scene(page, 'إضافة صنف', 'الاسم والكود اللي اتو�
     await page.keyboard.press('Enter');
     await page.waitForTimeout(1200);
   }
+  const uom = page.locator('[data-fieldname="stock_uom"] input').first();
+  if (await uom.count()) {
+    const cur = await uom.inputValue().catch(() => '');
+    if (!cur) { await uom.fill('Nos'); await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(800); }
+  }
   const saveBtn = page.getByRole('button', { name: /^حفظ$|^Save$/ }).first();
   if (await saveBtn.count()) { await saveBtn.click(); }
   else { await page.keyboard.press('Control+s'); }

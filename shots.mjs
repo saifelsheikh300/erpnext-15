@@ -381,11 +381,11 @@ try {
     await page.waitForTimeout(600);
     const rb = await row.boundingBox();
     const hb = await page.locator('.dt-header').first().boundingBox().catch(() => null);
-    if (rb && finalRows <= 1) {
-      const top = hb ? Math.min(hb.y, rb.y) : rb.y;
+    if (rb && hb) {
+      const top = Math.min(hb.y, rb.y);
       const height = Math.max(40, rb.y + rb.height - top);
       await page.screenshot({ path: `${OUT}/08-stock-balance.png`, clip: { x: rb.x, y: top, width: rb.width, height } });
-      console.log('S08_CROP=1 w=' + rb.width + ' h=' + height);
+      console.log('S08_CROP=1 (header+row) w=' + rb.width + ' h=' + height + ' rows=' + finalRows);
     } else if (rb) {
       // فيه صفوف تانية: نقص صف الصنف بس من غير الرأس (أصدق من إخفاء صفوف)
       await page.screenshot({ path: `${OUT}/08-stock-balance.png`, clip: { x: rb.x, y: rb.y, width: rb.width, height: Math.max(30, rb.height) } });

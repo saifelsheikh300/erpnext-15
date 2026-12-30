@@ -239,52 +239,66 @@ await scene(page, 'فتح المخزون', 'حركة استلام مخزون ل�
 
 // ٠٨ — تقرير رصيد المخزون بنتيجة فعلية للصنف
 await scene(page, 'رصيد المخزون', 'تقرير رصيد المخزون بنتيجة: الصنف والكمية والقيمة', null, '08-stock-balance.png', async () => {
-  await page.goto(BASE + '/app/query-report/Stock%20Balance', { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(9000);
-  const info = await page.evaluate(async ([code]) => {
+  // تشخيص سيرفر-سايد الأول: هل فيه حركة مخزون أصلاً للصنف؟
+  const diag = await page.evaluate(async ([code]) => {
+    const call = (method, args) => new Promise((resolve) => {
+      frappe.call({ method, args, callback: (r) => resolve(r.message), error: (e) => resolve('ERR:' + String((e && e.message) || e).slice(0, 80)) });
+    });
     const out = [];
-    for (let i = 0; i < 40 && !(window.frappe && frappe.query_report); i += 1) {
-      await new Promise((r) => setTimeout(r, 500));
+    const company = (frappe.defaults.get_default && frappe.defaults.get_default('company')) || '';
+    out.push('COMPANY_DEFAULT=' + company);
+    const sle = await call('frappe.client.get_list', { doctype: 'Stock Ledger Entry', filters: { item_code: code }, fields: ['name', 'warehouse', 'actual_qty', 'posting_date'], limit_page_length: 5 });
+    out.push('SLE=' + (Array.isArray(sle) ? sle.length : sle));
+    const bin = await call('frappe.client.get_list', { doctype: 'Bin', filters: { item_code: code }, fields: ['warehouse', 'actual_qty'], limit_page_length: 5 });
+    out.push('BIN=' + JSON.stringify(bin).slice(0, 160));
+    const rep = await call('frappe.desk.query_report.run', {
+      report_name: 'Stock Balance',
+      filters: { company, from_date: frappe.datetime.year_start(), to_date: frappe.datetime.get_today(), item_code: code },
+      ignore_prepared_report: true,
+    });
+    if (rep && rep.result) {
+      out.push('REP_ROWS=' + rep.result.length);
+      out.push('REP_SAMPLE=' + JSON.stringify(rep.result.slice(0, 2)).slice(0, 200));
+    } else {
+      out.push('REP=' + String(rep).slice(0, 120));
     }
-    if (!window.frappe || !frappe.query_report) return 'NO_REPORT_PAGE';
-    const set = (k, v) => { try { frappe.query_report.set_filter_value(k, v); } catch (e) { out.push('E:' + k); } };
-    const company = (frappe.defaults.get_default && frappe.defaults.get_default('company'))
-      || (frappe.boot && frappe.boot.sysdefaults && frappe.boot.sysdefaults.company) || '';
-    set('company', company);
-    set('from_date', frappe.datetime.year_start());
-    set('to_date', frappe.datetime.get_today());
-    set('item_code', code);
-    out.push('COMPANY=' + company + ' ITEM=' + code);
-    try { await frappe.query_report.refresh(); } catch (e) { out.push('REF_ERR:' + String(e).slice(0, 80)); }
-    return out.join(' ');
+    return out.join(' | ');
   }, [ITEM_CODE]).catch((e) => 'ERR:' + e.message);
-  console.log('S08_FILTERS=' + info);
-  await page.waitForTimeout(14000);
+  console.log('S08_DIAG=' + diag);
+
+  // بعدين الفلاتر من الواجهة نفسها زي المستخدم
+  await page.goto(BASE + '/app/query-report/Stock%20Balance', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(10000);
+  const company = await page.evaluate(() => (frappe.defaults.get_default && frappe.defaults.get_default('company')) || '').catch(() => '');
+  const setFilter = async (field, value) => {
+    const wrap = page.locator(`[data-fieldname="${field}"]`).first();
+    if (!(await wrap.count())) { console.log('S08_NOFILTER_' + field); return; }
+    const inp = wrap.locator('input').first();
+    await inp.click().catch(() => {});
+    await inp.fill('').catch(() => {});
+    await inp.fill(String(value)).catch(() => {});
+    await page.waitForTimeout(1200);
+    await page.keyboard.press('Enter').catch(() => {});
+    await page.waitForTimeout(900);
+  };
+  await setFilter('company', company);
+  await setFilter('from_date', await page.evaluate(() => frappe.datetime.year_start()).catch(() => ''));
+  await setFilter('to_date', await page.evaluate(() => frappe.datetime.get_today()).catch(() => ''));
+  await setFilter('item_code', ITEM_CODE);
+  await page.waitForTimeout(1500);
+  const refresh = page.locator('.page-actions .btn-primary, .page-actions button:has-text("تحديث"), button:has-text("تحديث")').first();
+  if (await refresh.count()) { await refresh.click({ force: true }).catch(() => {}); }
+  await page.waitForTimeout(15000);
   let rows = await page.locator('.dt-row').count().catch(() => 0);
   let tableText = await page.locator('.dt-scrollable').first().innerText().catch(() => '');
   console.log('S08_ROWS=' + rows + ' S08_TABLE=' + tableText.replace(/\s+/g, ' ').slice(0, 220));
   if (!rows || !tableText.includes(ITEM_CODE)) {
-    // محاولة تانية: من غير فلتر الصنف — المخزن بس
-    const info2 = await page.evaluate(async () => {
-      try {
-        const out = [];
-        for (let i = 0; i < 40 && !(window.frappe && frappe.query_report); i += 1) {
-          await new Promise((r) => setTimeout(r, 500));
-        }
-        if (!window.frappe || !frappe.query_report) return 'NO_REPORT_PAGE';
-        const set = (k, v) => { try { frappe.query_report.set_filter_value(k, v); } catch (e) { out.push('E:' + k); } };
-        const company = (frappe.defaults.get_default && frappe.defaults.get_default('company'))
-          || (frappe.boot && frappe.boot.sysdefaults && frappe.boot.sysdefaults.company) || '';
-        set('company', company);
-        set('from_date', frappe.datetime.year_start());
-        set('to_date', frappe.datetime.get_today());
-        set('item_code', '');
-        await frappe.query_report.refresh();
-        return 'OK2';
-      } catch (e) { return 'ERR2:' + String(e).slice(0, 80); }
-    }).catch((e) => 'ERR2:' + e.message);
-    console.log('S08_FILTERS2=' + info2);
-    await page.waitForTimeout(14000);
+    // محاولة أخيرة: من غير فلتر الصنف (المخزن/الشركة بس)
+    await setFilter('item_code', '');
+    await page.waitForTimeout(1500);
+    const r2 = page.locator('.page-actions .btn-primary, button:has-text("تحديث")').first();
+    if (await r2.count()) { await r2.click({ force: true }).catch(() => {}); }
+    await page.waitForTimeout(15000);
     rows = await page.locator('.dt-row').count().catch(() => 0);
     tableText = await page.locator('.dt-scrollable').first().innerText().catch(() => '');
     console.log('S08_ROWS2=' + rows + ' S08_TABLE2=' + tableText.replace(/\s+/g, ' ').slice(0, 220));

@@ -1,0 +1,93 @@
+name: restore-cast
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/restore-cast.yml'
+permissions:
+  contents: read
+jobs:
+  cast:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: "install erpnext"
+        env:
+          DB_ROOT_PASSWORD: root
+          ADMIN_PASSWORD: admin
+        run: |
+          set +e
+          bash "$GITHUB_WORKSPACE/install-bench-ubuntu.sh" > /tmp/install.log 2>&1
+          echo "INSTALL_RC=$?"
+          tail -15 /tmp/install.log
+
+      - name: "seed data and record restore cast"
+        run: |
+          set -euo pipefail
+          BENCH="$HOME/frappe-bench"
+          SITE=$(ls "$BENCH/sites" | grep -v -e assets -e apps.txt -e common_site_config.json | head -1)
+          BASE="http://127.0.0.1:8000"
+          CJ=/tmp/cj
+          curl -s -c $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -d '{"usr":"Administrator","pwd":"admin"}' "$BASE/api/method/login" -o /dev/null -w 'LOGIN=%{http_code}\n'
+          post() { curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST "$BASE/api/resource/$1" -d "$2" -o /dev/null -w "%{http_code}" || echo 000; }
+          echo "GRP=$(post 'Item%20Group' '{"item_group_name":"مواد غذائية","parent_item_group":"All Item Groups","is_group":0}')"
+          for row in "05010001|ارز|مواد غذائية|Kg" "05010002|سكر|مواد غذائية|Kg" "05010003|مكرونة|مواد غذائية|Kg" "05010004|زيت|مواد غذائية|Litre" "05010005|شاي|مواد غذائية|Nos"; do
+            IFS='|' read -r code name grp uom <<< "$row"
+            echo "$code=$(post Item "{\"item_code\":\"$code\",\"item_name\":\"$name\",\"item_group\":\"$grp\",\"stock_uom\":\"$uom\",\"is_stock_item\":1}")"
+          done
+          sudo apt-get update -y >/dev/null 2>&1 || true
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y asciinema >/dev/null 2>&1 || true
+          command -v asciinema || echo "NO_ASCIINEMA"
+          cat > /tmp/do_restore.sh <<'EOS'
+          set -x
+          BENCH="$HOME/frappe-bench"
+          SITE=$(ls "$BENCH/sites" | grep -v -e assets -e apps.txt -e common_site_config.json | head -1)
+          cd "$BENCH"
+          echo "=== 1) items before backup"
+          bench --site "$SITE" mariadb -e "SELECT COUNT(*) AS items FROM tabItem;"
+          echo "=== 2) take backup"
+          bench --site "$SITE" backup --with-files
+          BK=$(ls -t "$BENCH/sites/$SITE/private/backups" | grep -m1 'database.sql.gz')
+          echo "BACKUP=$BK"
+          echo "=== 3) delete 3 items (simulate data loss)"
+          bench --site "$SITE" mariadb -e "DELETE FROM tabItem ORDER BY name LIMIT 3;"
+          bench --site "$SITE" mariadb -e "SELECT COUNT(*) AS items_after_delete FROM tabItem;"
+          echo "=== 4) restore from backup"
+          yes | bench --site "$SITE" restore "$BENCH/sites/$SITE/private/backups/$BK" --force --db-root-password root
+          echo "=== 5) migrate"
+          bench --site "$SITE" migrate
+          echo "=== 6) restart service"
+          sudo systemctl restart erpnext || true
+          sleep 8
+          echo "=== 7) verify data is back"
+          bench --site "$SITE" mariadb -e "SELECT COUNT(*) AS items_after_restore FROM tabItem;"
+          curl -s -o /dev/null -w 'APP_CODE=%{http_code}\n' -H "Host: $SITE" http://127.0.0.1:8000/app
+          echo "RESTORE_DONE=1"
+          EOS
+          sed -i 's/^          //' /tmp/do_restore.sh
+          if command -v asciinema >/dev/null 2>&1; then
+            asciinema rec /tmp/restore.cast -c "bash /tmp/do_restore.sh" --overwrite --idle-time-limit 2 --cols 120 --rows 40 || true
+          else
+            script --timing=/tmp/restore.timing -c "bash /tmp/do_restore.sh" /tmp/restore.typescript || true
+          fi
+          ls -l /tmp/restore.cast /tmp/restore.typescript 2>/dev/null || true
+          {
+            echo "### restore summary"
+            echo '```'
+            tail -30 /tmp/restore.typescript 2>/dev/null || echo "no typescript"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: "save cast"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: restore-cast
+          path: |
+            /tmp/restore.cast
+            /tmp/restore.typescript
+            /tmp/restore.timing
+          if-no-files-found: warn
+          retention-days: 14

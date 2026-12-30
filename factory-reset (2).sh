@@ -166,18 +166,19 @@ elif [ -n "$N_HASH" ]; then
     PASSWORD_MODE="snapshot"
     ok "كلمة السر محفوظة كـhash في __Auth (هيرجع نفس الصف بعد التفريت)"
 else
-    PASSWORD_MODE="none"
-    warn "مفيش صف Administrator في __Auth — هكمل من غير حفظ الباسورد."
-    warn "بعد التفريت لو الدخول مش شغال: bench --site $SITE set-admin-password"
+    PASSWORD_MODE="new"
+    ADMIN_PLAIN=$(python3 -c "import secrets,string;print(''.join(secrets.choice(string.ascii_letters+string.digits) for _ in range(14)))")
+    warn "مفيش صف Administrator في __Auth — هيتحط باسورد جديد بعد التفريت."
+    warn "الباسورد الجديد للـAdministrator: $ADMIN_PLAIN"
 fi
 
 echo "== ٤) إعادة تثبيت السايت (بيانات فاضية، نفس التطبيقات) =="
 APPS_BEFORE=$("$BENCH_BIN" --site "$SITE" list-apps 2>/dev/null | cut -d' ' -f1 | tr '\n' ' ')
 say "التطبيقات قبل: $APPS_BEFORE"
-if "$BENCH_BIN" --site "$SITE" reinstall --help 2>&1 | grep -q -- '--yes'; then
-    REINSTALL_OUT=$("$BENCH_BIN" --site "$SITE" reinstall --yes 2>&1)
+if "$BENCH_BIN" --site "$SITE" reinstall --help 2>&1 | grep -q -- '--admin-password'; then
+    REINSTALL_OUT=$("$BENCH_BIN" --site "$SITE" reinstall --yes --admin-password "$ADMIN_PLAIN" 2>&1)
 else
-    REINSTALL_OUT=$(printf 'y\ny\ny\n' | "$BENCH_BIN" --site "$SITE" reinstall 2>&1)
+    REINSTALL_OUT=$(printf 'y\n%s\n%s\n' "$ADMIN_PLAIN" "$ADMIN_PLAIN" | "$BENCH_BIN" --site "$SITE" reinstall 2>&1)
 fi
 REINSTALL_RC=$?
 if [ $REINSTALL_RC -ne 0 ]; then
@@ -201,8 +202,8 @@ if [ -n "$ADMIN_PLAIN" ]; then
         bad "كلمة السر متغيرتش زي ما هي — راجعها بنفسك"
     fi
     ok "كلمة السر رجعت زي ما كانت"
-elif [ "${PASSWORD_MODE:-none}" = "none" ]; then
-    warn "الباسورد مالوش snapshot — سايبه زي ما هو. لو الدخول مش شغال: bench --site $SITE set-admin-password"
+elif [ "${PASSWORD_MODE:-none}" = "new" ]; then
+    ok "الباسورد الجديد اتحط وقت التفريت — اكتبه من التقرير فوق"
 else
     BENCH_PY="$BENCH_DIR/env/bin/python"
     [ -x "$BENCH_PY" ] || BENCH_PY=python3

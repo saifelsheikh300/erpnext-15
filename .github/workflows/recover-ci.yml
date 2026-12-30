@@ -123,10 +123,11 @@ jobs:
           set -eo pipefail
           export PATH="$HOME/.local/bin:$PATH"
           cd "$HOME/frappe/frappe-bench"
-          bench --site site1.local mariadb -e 'SET FOREIGN_KEY_CHECKS=0; TRUNCATE `tabDocType`; TRUNCATE `tabWebsite Settings`; SET FOREIGN_KEY_CHECKS=1;' 2>&1 | tail -3
-          DOCS=$(bench --site site1.local mariadb -N -B -e 'select count(*) from tabDocType' | tr -dc '0-9')
-          echo "DOCTYPES_AFTER_BREAK=$DOCS"
-          [ "$DOCS" = "0" ]
+          bench --site site1.local mariadb -e 'RENAME TABLE `tabDocType` TO `tabDocType_broken`' 2>&1 | tail -2 || true
+          bench --site site1.local mariadb -e 'RENAME TABLE `tabWebsite Settings` TO `tabWebsiteSettings_broken`' 2>&1 | tail -2 || true
+          DOCS=$(bench --site site1.local mariadb -N -B -e 'select count(*) from tabDocType' 2>/dev/null | tr -dc '0-9')
+          echo "DOCTYPES_AFTER_BREAK=[$DOCS]"
+          [ -z "$DOCS" ] || [ "$DOCS" = "0" ]
 
       - name: "٧) recover-site.sh"
         run: |

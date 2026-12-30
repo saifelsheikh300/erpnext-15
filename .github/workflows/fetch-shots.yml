@@ -10,19 +10,19 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: "تنزيل artifact اللقطات من تشغيل 52646237985"
+      - name: "تنزيل artifact اللقطات من تشغيل 52692232989"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eo pipefail
-          gh run download 52646237985 -n demo-shots -D demo-shots || gh run download 52646237985 -D demo-shots
-          ls -l demo-shots
+          gh run download 52692232989 -n demo-shots-52692232989 -D demo-shots/52692232989 || gh run download 52692232989 -D demo-shots/52692232989
+          ls -lR demo-shots | head -40
       - name: "رفع اللقطات على الفرع"
         run: |
           set -eo pipefail
           git config user.name shots
           git config user.email shots@users.noreply.github.com
           git add -f demo-shots
-          git commit -m "shots: لقطات عربية من تشغيل 52646237985" || echo "لا تغيير"
+          git commit -m "shots: لقطات عربية من تشغيل 52692232989" || echo "لا تغيير"
           git pull --rebase origin item-codes-v1 || true
           git push origin HEAD:item-codes-v1

@@ -1,3 +1,4 @@
+# تحقق نهائي 2026-12-30: مثبّت مسترجع (v6) + إصلاح Content-Encoding في send_private_file
 name: installer-full-ci
 # تثبيت نضيف من الأول لآخر محطة باستخدام install-bench-ubuntu.sh نفسه اللي بيتشحن.
 on:

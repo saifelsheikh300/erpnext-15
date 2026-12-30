@@ -91,6 +91,21 @@ jobs:
           bench --site site1.local install-app restore_app
           echo "apps: $(bench --site site1.local list-apps | tr '\n' ' ')"
 
+      - name: "٣ج) تشغيل السايت (زي ما هو على جهاز سيف)"
+        run: |
+          set +e
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          bench set-config -g default_site site1.local >/dev/null 2>&1
+          pkill -f "bench serve" 2>/dev/null || true
+          sleep 1
+          nohup bench serve --port 8000 > /tmp/serve0.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl -fsS -o /dev/null -H "Host: site1.local" http://127.0.0.1:8000/api/method/ping && break
+            sleep 3
+          done
+          echo "PRE_HTTP=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: site1.local" http://127.0.0.1:8000/api/method/ping)"
+
       - name: "٤) install-restore-fix.sh (الأمر الواحد اللي هيتشغل على جهاز سيف)"
         run: |
           set +e

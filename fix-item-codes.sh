@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# تحديث سكربت كود الصنف الهرمي على سايت ERPNext شغال.
+# بيثبت نسخة customizations/item-codes/server_script.py من نفس الكوميت، من غير ما يلمس
+# أي صنف أو فئة موجودة. الأصناف القديمة بتحتفظ بكودها، والجديد بس هو اللي بياخد القواعد الجديدة.
+#
+# الاستخدام:  bash fix-item-codes.sh [اسم السايت] [مسار البنش]
+set -euo pipefail
+
+SITE="${1:-}"
+BENCH_DIR="${2:-$HOME/frappe/frappe-bench}"
+PIN="${IC_PIN:-582fc67a481ca4656e36d66e05c0091d5dd0e8cf}"
+RAW="https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/${PIN}/customizations/item-codes/server_script.py"
+LOCAL_PY="${SERVER_SCRIPT_PY:-}"
+
+say() { printf '\n==> %s\n' "$*"; }
+die() { printf '\n[FAILED] %s\n' "$*" >&2; exit 1; }
+
+say "٠) فحص المكان"
+[ -d "$BENCH_DIR" ] || die "مفيش بنش في $BENCH_DIR — باسب المسار الصح: bash fix-item-codes.sh <site> /path/to/frappe-bench"
+[ -x "$BENCH_DIR/env/bin/python" ] || die "مفيش $BENCH_DIR/env/bin/python"
+if [ -z "$SITE" ]; then
+  SITE="$(ls "$BENCH_DIR"/sites/*/site_config.json 2>/dev/null | head -1 | xargs -r dirname | xargs -r basename || true)"
+fi
+[ -n "$SITE" ] || die "معرفتش اسم السايت — باسبه: bash fix-item-codes.sh <site>"
+[ -f "$BENCH_DIR/sites/$SITE/site_config.json" ] || die "السايت $SITE مش موجود في $BENCH_DIR/sites"
+echo "  البنش: $BENCH_DIR"
+echo "  السايت: $SITE"
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+say "١) تجهيز السكربت المعدّل"
+if [ -n "$LOCAL_PY" ] && [ -f "$LOCAL_PY" ]; then
+  cp "$LOCAL_PY" "$TMP/server_script.py"
+  echo "  من ملف محلي: $LOCAL_PY"
+else
+  command -v curl >/dev/null 2>&1 || die "محتاج curl عشان ينزّل السكربت"
+  curl -fsSL "$RAW" -o "$TMP/server_script.py" || die "تنزيل السكربت من الكوميت $PIN فشل"
+  echo "  من الكوميت: $PIN"
+fi
+grep -qF 'prefix = "".join(codes[::-1])' "$TMP/server_script.py" || die "الملف اللي اتجهّز مش النسخة المعدّلة (مفيش codes[::-1])"
+grep -qF 'len(codes) < 4' "$TMP/server_script.py" || die "الملف اللي اتجهّز لسه بيقف عند مستويين"
+echo "  بصمة الملف: $(sha256sum "$TMP/server_script.py" | cut -d' ' -f1)"
+
+cat > "$TMP/apply.py" <<'PY'
+import hashlib
+import os
+import sys
+
+import frappe
+
+site, path = sys.argv[1], sys.argv[2]
+src = open(path, encoding="utf-8").read()
+sites = os.path.abspath("sites")
+frappe.init(site=site, sites_path=sites)
+try:
+    frappe.local.sites_path = sites
+    frappe.local.site_path = sites + "/" + site
+except Exception:
+    pass
+frappe.connect()
+frappe.set_user("Administrator")
+
+NAME = "Item Code Auto Hierarchical"
+if not frappe.db.exists("Server Script", NAME):
+    print("IC_MISSING")
+    raise SystemExit(2)
+
+doc = frappe.get_doc("Server Script", NAME)
+old = (doc.script or "").strip()
+if old == src.strip():
+    print("IC_ALREADY_OK")
+else:
+    doc.script = src
+    doc.disabled = 0
+    doc.flags.ignore_permissions = True
+    doc.save()
+    frappe.db.commit()
+    print("IC_UPDATED")
+
+frappe.clear_cache()
+got = (frappe.db.get_value("Server Script", NAME, "script") or "").strip()
+print("IC_SHA_SITE=" + hashlib.sha256(got.encode()).hexdigest())
+print("IC_SHA_FILE=" + hashlib.sha256(src.strip().encode()).hexdigest())
+print("IC_HAS_FIX=" + ("1" if 'prefix = "".join(codes[::-1])' in got else "0"))
+print("IC_MAX_LEVELS=" + ("4" if "len(codes) < 4" in got else "0"))
+print("IC_DISABLED=" + str(frappe.db.get_value("Server Script", NAME, "disabled") or 0))
+frappe.destroy()
+PY
+
+say "٢) الكتابة على السايت"
+cd "$BENCH_DIR"
+set +e
+env/bin/python "$TMP/apply.py" "$SITE" "$TMP/server_script.py" 2>&1 | tee "$TMP/apply.log"
+RC="${PIPESTATUS[0]}"
+set -e
+if [ "$RC" = "2" ] || grep -q 'IC_MISSING' "$TMP/apply.log"; then
+  die "مفيش Server Script باسم «Item Code Auto Hierarchical» على السايت — ده تثبيت جديد، ركّب التخصيصات بـ customizations/install_customizations.sh"
+fi
+[ "$RC" = "0" ] || die "الكتابة على السايت فشلت (كود $RC) — شوف السطور اللي فوق"
+
+say "٣) التحقق"
+SITE_SHA="$(grep -o 'IC_SHA_SITE=[0-9a-f]*' "$TMP/apply.log" | tail -1 | cut -d= -f2)"
+FILE_SHA="$(grep -o 'IC_SHA_FILE=[0-9a-f]*' "$TMP/apply.log" | tail -1 | cut -d= -f2)"
+HAS_FIX="$(grep -o 'IC_HAS_FIX=[01]' "$TMP/apply.log" | tail -1 | cut -d= -f2)"
+MAX_LV="$(grep -o 'IC_MAX_LEVELS=[0-9]*' "$TMP/apply.log" | tail -1 | cut -d= -f2)"
+DIS="$(grep -o 'IC_DISABLED=[0-9]*' "$TMP/apply.log" | tail -1 | cut -d= -f2)"
+[ -n "$SITE_SHA" ] || die "مقدرتش أقرا بصمة السكربت من السايت"
+[ "$SITE_SHA" = "$FILE_SHA" ] || die "السكربت اللي على السايت مش مطابق للملف ($SITE_SHA ≠ $FILE_SHA)"
+[ "$HAS_FIX" = "1" ] || die "السكربت اللي على السايت لسه من غير الإصلاح"
+[ "$MAX_LV" = "4" ] || die "السكربت اللي على السايت لسه بيقف عند مستويين"
+[ "$DIS" = "0" ] || die "السكربت متوقف (disabled) على السايت"
+
+if grep -q 'IC_ALREADY_OK' "$TMP/apply.log"; then
+  echo "  السكربت كان محدّث خلاص — مفيش تغيير."
+else
+  echo "  السكربت اتحدّث على السايت."
+fi
+
+say "تم"
+cat <<'MSG'
+  القاعدة اللي بقت شغالة للأصناف الجديدة:
+    - فئتين (رئيسية + فرعية): كود من ٨ أرقام  = 2 + 2 + 4
+    - ٣ فئات (رئيسية + فرعية + فرعية فرعية): كود من ١٠ أرقام = 2 + 2 + 2 + 4
+    - البادئة دايمًا من الجذر للورقة، والمسلسل ٤ أرقام بيغطي كل الأصناف اللي ليها نفس البادئة.
+  الأصناف الموجودة قبل كده محتفظة بكودها زي ما هو — الإصلاح بيمس الأصناف الجديدة بس.
+MSG

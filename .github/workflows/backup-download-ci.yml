@@ -1,4 +1,4 @@
-# rev: 7 — v2: شيل هوك before_request خالص؛ frappe بيخدم /backups بنفسه (200 + حجم مطابق)
+# rev: 8 — v2ب: الزائر بياخد 403 (طبيعي)، والـ200 بيتأكد بجلسة Administrator
 # rev: 5 — مجلد لوج إضافي قبل connect
 # rev: 4 — hooks.py سليم + فحص داخلي غير قاتل
 # rev: 3 — PIN على البرانش الصح + إصلاح frappe.init

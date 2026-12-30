@@ -345,9 +345,16 @@ jobs:
           print("IS_SETUP_COMPLETE=" + str(frappe.is_setup_complete()))
           print("COMPANIES=" + str(frappe.get_all("Company", pluck="name")))
           frappe.db.commit()
-          frappe.destroy()
+          try:
+              frappe.destroy()
+          except Exception:
+              print("DESTROY_WARN")
           PYSETUP
-          env/bin/python /tmp/finish_setup.py 2>&1 | tail -5
+          env/bin/python /tmp/finish_setup.py > /tmp/setup.log 2>&1
+          SETUP_RC=$?
+          echo "SETUP_PY_RC=$SETUP_RC"
+          tail -10 /tmp/setup.log
+          grep -q "IS_SETUP_COMPLETE=True" /tmp/setup.log || { echo "SETUP_NOT_COMPLETE"; exit 1; }
           bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
           pkill -f 'bench serve' 2>/dev/null; sleep 2
           nohup bench serve --port 8000 > /tmp/serve.log 2>&1 &

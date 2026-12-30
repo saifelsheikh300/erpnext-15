@@ -1,4 +1,4 @@
-# rev: 11 — مصفوفة طلبات التنزيل: هيدرز متصفح + ضغط + Range + HEAD
+# rev: 12 — مصفوفة التنزيل + فخ ١٠٩ بايت في private/files (set +e)
 # rev: 5 — مجلد لوج إضافي قبل connect
 # rev: 4 — hooks.py سليم + فحص داخلي غير قاتل
 # rev: 3 — PIN على البرانش الصح + إصلاح frappe.init
@@ -177,7 +177,7 @@ jobs:
       - name: "٧) مصفوفة طلبات التنزيل (هيدرز متصفح + ضغط + Range)"
         if: always()
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           cd "$HOME/frappe/frappe-bench"
           F=$(ls -t "sites/site1.local/private/backups" 2>/dev/null | grep -m1 'database.sql.gz')
           ON_DISK=$(stat -c%s "sites/site1.local/private/backups/$F" 2>/dev/null || echo 0)
@@ -194,15 +194,20 @@ jobs:
               -w '%{http_code}|%{size_download}' "http://127.0.0.1:8000/backups/$F")
             code=$(echo "$res" | cut -d'|' -f1)
             size=$(echo "$res" | cut -d'|' -f2)
-            cl=$(grep -i '^content-length:' "$hdr" | tail -1 | tr -d '\r' | awk '{print $2}')
-            ce=$(grep -i '^content-encoding:' "$hdr" | tail -1 | tr -d '\r' | awk '{print $2}')
-            te=$(grep -i '^transfer-encoding:' "$hdr" | tail -1 | tr -d '\r' | awk '{print $2}')
-            ar=$(grep -i '^accept-ranges:' "$hdr" | tail -1 | tr -d '\r' | awk '{print $2}')
+            cl=$(grep -i '^content-length:' "$hdr" | tail -1 | tr -d '\r' | awk '{print $2}') || true
+            ce=$(grep -i '^content-encoding:' "$hdr" | tail -1 | tr -d '\r' | awk '{print $2}') || true
+            te=$(grep -i '^transfer-encoding:' "$hdr" | tail -1 | tr -d '\r' | awk '{print $2}') || true
+            ar=$(grep -i '^accept-ranges:' "$hdr" | tail -1 | tr -d '\r' | awk '{print $2}') || true
             sh=$(sha256sum "$out" 2>/dev/null | cut -d' ' -f1)
             dsh=$(sha256sum "sites/site1.local/private/backups/$F" 2>/dev/null | cut -d' ' -f1)
             same=0; [ "$sh" = "$dsh" ] && same=1
             echo "| $name | $code | $size | ${cl:-none} | ${ce:-none} | ${te:-none} | ${ar:-none} | $same |" >> /tmp/matrix.md
           }
+          # فخ: ملف ١٠٩ بايت بنفس الاسم في private/files (زي حالة سيف)
+          mkdir -p "sites/site1.local/private/files"
+          printf '%s' '-- begin frappe metadata' > "sites/site1.local/private/files/$F"
+          DECOY=$(stat -c%s "sites/site1.local/private/files/$F")
+          echo "DECOY_SIZE=$DECOY DECOY_NAME=$F"
           run_case plain
           run_case compressed --compressed
           run_case identity -H 'Accept-Encoding: identity'

@@ -88,10 +88,22 @@ await scene(page, 'إضافة صنف', 'الاسم والكود اللي اتو�
     const cur = await uom.inputValue().catch(() => '');
     if (!cur) { await uom.fill('Nos'); await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(800); }
   }
-  const saveBtn = page.getByRole('button', { name: /^حفظ$|^Save$/ }).first();
-  if (await saveBtn.count()) { await saveBtn.click(); }
-  else { await page.keyboard.press('Control+s'); }
-  await page.waitForTimeout(9000);
+  let saved = false;
+  const primary = page.locator('.primary-action').first();
+  if (await primary.count()) {
+    const txt = (await primary.innerText().catch(() => '')).trim();
+    console.log('PRIMARY_ACTION_TEXT=' + txt);
+    if (/حفظ|Save/.test(txt)) { await primary.click({ force: true }); saved = true; }
+  }
+  if (!saved) {
+    const saveBtn = page.getByRole('button', { name: /حفظ|Save/ }).first();
+    if (await saveBtn.count()) { await saveBtn.click({ force: true }).catch(() => {}); saved = true; }
+  }
+  if (!saved) { await page.keyboard.press('Control+s'); }
+  await page.waitForTimeout(6000);
+  const errNow = await page.locator('.modal-dialog, .alert, .msgprint').allInnerTexts().catch(() => []);
+  if (errNow.length) console.log('SAVE_MODAL=' + JSON.stringify(errNow).slice(0, 400));
+  await page.waitForTimeout(6000);
   const errText = await page.locator('.modal-dialog, .alert').allInnerTexts().catch(() => []);
   console.log('SAVE_ALERTS=' + JSON.stringify(errText).slice(0, 300));
   const code = await page.locator('[data-fieldname="item_code"] input').first().inputValue().catch(() => '');

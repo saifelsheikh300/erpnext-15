@@ -1,4 +1,4 @@
-# rev: 10 — v3: مفيش JS خالص؛ فحص إن hooks مفيهوش backups_fix.js
+# rev: 11 — مصفوفة طلبات التنزيل: هيدرز متصفح + ضغط + Range + HEAD
 # rev: 5 — مجلد لوج إضافي قبل connect
 # rev: 4 — hooks.py سليم + فحص داخلي غير قاتل
 # rev: 3 — PIN على البرانش الصح + إصلاح frappe.init
@@ -173,6 +173,60 @@ jobs:
           [ "$NEW_SHA" = "$ON_DISK_SHA" ] || exit 1
           if grep -q "redirect_backup_download" apps/restore_app/restore_app/hooks.py 2>/dev/null; then exit 1; fi
           if grep -q "backups_fix.js" apps/restore_app/restore_app/hooks.py 2>/dev/null; then exit 1; fi
+
+      - name: "٧) مصفوفة طلبات التنزيل (هيدرز متصفح + ضغط + Range)"
+        if: always()
+        run: |
+          set -uo pipefail
+          cd "$HOME/frappe/frappe-bench"
+          F=$(ls -t "sites/site1.local/private/backups" 2>/dev/null | grep -m1 'database.sql.gz')
+          ON_DISK=$(stat -c%s "sites/site1.local/private/backups/$F" 2>/dev/null || echo 0)
+          echo "FILE=$F ON_DISK=$ON_DISK"
+          curl -s -c /tmp/cj -H "Host: site1.local" -H 'Content-Type: application/json' \
+            -d '{"usr":"Administrator","pwd":"admin"}' \
+            "http://127.0.0.1:8000/api/method/login" -o /dev/null -w 'LOGIN=%{http_code}\n'
+          UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+          : > /tmp/matrix.md
+          run_case() {
+            name="$1"; shift
+            out="/tmp/dl_${name}.bin"; hdr="/tmp/dl_${name}.hdr"
+            res=$(curl -s -b /tmp/cj -H "Host: site1.local" -D "$hdr" -o "$out" "$@" \
+              -w '%{http_code}|%{size_download}' "http://127.0.0.1:8000/backups/$F")
+            code=$(echo "$res" | cut -d'|' -f1)
+            size=$(echo "$res" | cut -d'|' -f2)
+            cl=$(grep -i '^content-length:' "$hdr" | tail -1 | tr -d '\r' | awk '{print $2}')
+            ce=$(grep -i '^content-encoding:' "$hdr" | tail -1 | tr -d '\r' | awk '{print $2}')
+            te=$(grep -i '^transfer-encoding:' "$hdr" | tail -1 | tr -d '\r' | awk '{print $2}')
+            ar=$(grep -i '^accept-ranges:' "$hdr" | tail -1 | tr -d '\r' | awk '{print $2}')
+            sh=$(sha256sum "$out" 2>/dev/null | cut -d' ' -f1)
+            dsh=$(sha256sum "sites/site1.local/private/backups/$F" 2>/dev/null | cut -d' ' -f1)
+            same=0; [ "$sh" = "$dsh" ] && same=1
+            echo "| $name | $code | $size | ${cl:-none} | ${ce:-none} | ${te:-none} | ${ar:-none} | $same |" >> /tmp/matrix.md
+          }
+          run_case plain
+          run_case compressed --compressed
+          run_case identity -H 'Accept-Encoding: identity'
+          run_case browser -H "User-Agent: $UA" -H 'Accept: */*' -H 'Accept-Encoding: gzip, deflate, br'
+          run_case browser_identity -H "User-Agent: $UA" -H 'Accept-Encoding: identity'
+          run_case range -H "User-Agent: $UA" -H 'Range: bytes=0-'
+          HEADRES=$(curl -s -I -b /tmp/cj -H "Host: site1.local" "http://127.0.0.1:8000/backups/$F" -o /tmp/dl_head.hdr -w '%{http_code}')
+          echo "HEAD_CODE=$HEADRES"
+          grep -iE '^(content-length|content-encoding|transfer-encoding|accept-ranges|content-type|content-disposition|etag|last-modified):' /tmp/dl_head.hdr | tr -d '\r' | sed 's/^/HEAD /'
+          echo ""
+          echo "| الحالة | كود | المستلم | Content-Length | Content-Encoding | Transfer-Encoding | Accept-Ranges | مطابق للقرص |"
+          echo "| --- | --- | --- | --- | --- | --- | --- | --- |"
+          cat /tmp/matrix.md
+          {
+            echo "## مصفوفة التنزيل (ON_DISK=$ON_DISK)"
+            echo "| الحالة | كود | المستلم | Content-Length | Content-Encoding | Transfer-Encoding | Accept-Ranges | مطابق للقرص |"
+            echo "| --- | --- | --- | --- | --- | --- | --- | --- |"
+            cat /tmp/matrix.md
+            echo ""
+            echo "HEAD_CODE=$HEADRES"
+            echo '```'
+            grep -iE '^(content-length|content-encoding|transfer-encoding|accept-ranges|content-type|etag):' /tmp/dl_head.hdr | tr -d '\r'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: "٦) نسخة من الزرار جوه الواجهة (اختياري، تسجيل النتيجة)"
         if: always()

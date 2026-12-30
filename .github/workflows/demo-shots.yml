@@ -421,6 +421,21 @@ jobs:
           if items and wh:
               code = items[0]["name"]
               try:
+                  from frappe.utils import getdate, nowdate
+
+                  today = getdate(nowdate())
+                  fy = frappe.db.sql(
+                      "select name from `tabFiscal Year` where year_start_date <= %s and year_end_date >= %s and disabled = 0 limit 1",
+                      (today, today),
+                  )
+                  if not fy:
+                      frappe.get_doc({"doctype": "Fiscal Year",
+                                      "year_start_date": "%d-01-01" % today.year,
+                                      "year_end_date": "%d-12-31" % today.year}).insert(ignore_permissions=True)
+                      frappe.db.commit()
+                      print("FY_CREATED=%d" % today.year)
+                  else:
+                      print("FY_OK=" + fy[0][0])
                   # الصنف لازم يبقى مخزني فعلاً: بنحفظ المستند مش بنغيّر القيمة في الداتابيز بس
                   for it in items:
                       if not frappe.db.get_value("Item", it["name"], "is_stock_item"):

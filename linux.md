@@ -21,16 +21,16 @@
 **الأمر:**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/5326e04/install-bench-ubuntu.sh -o ~/install-bench-ubuntu.sh
+curl -fsSL https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/40c7ced/install-bench-ubuntu.sh -o ~/install-bench-ubuntu.sh
 ```
 
-**المفروض يحصل بعده:** مفيش أي رسالة، والملف حجمه **1,498,575 بايت**. للتأكد:
+**المفروض يحصل بعده:** مفيش أي رسالة، والملف حجمه **1,504,313 بايت**. للتأكد:
 
 ```bash
 sha256sum ~/install-bench-ubuntu.sh
 ```
 
-لازم يطلع `80011fa4c1b4762dad75b4cb897969c9dffe6e95450ea7212efd307cf581e2ce`.
+لازم يطلع `b0e71db3591e561e267b273260635ec5c7a52d6252e7a617c5e9624de27bb91d`.
 
 > اللينك **عام** — مش محتاج تسجيل دخول على GitHub. الملف جوّاه كل التخصيصات، فمش محتاج تنزّل الـZIP بتاع الريبو.
 
@@ -39,7 +39,7 @@ sha256sum ~/install-bench-ubuntu.sh
 **الأمر:**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/5326e04/install-bench-ubuntu.sh -o ~/install-bench-ubuntu.sh && { bash ~/install-bench-ubuntu.sh; bash ~/doctor.sh; }
+curl -fsSL https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/40c7ced/install-bench-ubuntu.sh -o ~/install-bench-ubuntu.sh && { bash ~/install-bench-ubuntu.sh; bash ~/doctor.sh; }
 ```
 
 الفاصلة المنقوطة (`;`) مقصودة: **`doctor.sh` بيشتغل حتى لو المثبّت رجع بخطأ**، ويصلّح أي حاجة عطلت لوحده. وممكن يستنى لحد **٥ دقايق** لحد ما الخدمة تقوم — ده طبيعي.
@@ -57,7 +57,7 @@ Redis بتاع bench على 11000 و13000 بيشتغل تلقائي مع `bench 
 **لو التركيب وقف في النص أو اتقطع** — الأمر ده بينزّل الملف تاني ويشغّل المثبّت لوحده (بيكمّل من المحطة اللي وقف عندها):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/5326e04/install-bench-ubuntu.sh -o ~/install-bench-ubuntu.sh && bash ~/install-bench-ubuntu.sh
+curl -fsSL https://raw.githubusercontent.com/saifelsheikh300/erpnext-15/40c7ced/install-bench-ubuntu.sh -o ~/install-bench-ubuntu.sh && bash ~/install-bench-ubuntu.sh
 ```
 
 **ولو عايز تشغّل الفحص والإصلاح في أي وقت بعد كده:**

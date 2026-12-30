@@ -193,6 +193,10 @@ BK_BASE=$(basename "$BK_PATH" | sed 's/-database\.sql\.gz$//')
 SAFETY_DIR="$HOME/factory-reset-safety/$STAMP"
 mkdir -p "$SAFETY_DIR" || exit 1
 cp -a "$BK_DIR/$BK_BASE"* "$SAFETY_DIR"/ 2>/dev/null
+# كل النسخ القديمة كمان — حذف السايت بيمسح المجلد كله
+mkdir -p "$SAFETY_DIR/backups"
+cp -a "$BK_DIR"/. "$SAFETY_DIR/backups"/ 2>/dev/null || true
+OLD_BK_COUNT=$(ls -1 "$SAFETY_DIR/backups" 2>/dev/null | wc -l | tr -d ' ')
 SAFE_DB="$SAFETY_DIR/$(basename "$BK_PATH")"
 SAFE_FILES=$(ls -1 "$SAFETY_DIR"/*-files.tar 2>/dev/null | grep -v private | head -1)
 SAFE_PRIV=$(ls -1 "$SAFETY_DIR"/*-private-files.tar 2>/dev/null | head -1)
@@ -385,7 +389,10 @@ mkdir -p "$BK_DIR"
 for _f in "$SAFETY_DIR"/*-database.sql.gz "$SAFETY_DIR"/*-files.tar "$SAFETY_DIR"/*-private-files.tar; do
     if [ -f "$_f" ]; then cp -a "$_f" "$BK_DIR/" 2>/dev/null || true; fi
 done
-ok "ملفات النسخ الاحتياطية القديمة رجعت مكانها: $BK_DIR"
+if [ -d "$SAFETY_DIR/backups" ]; then
+    cp -a "$SAFETY_DIR/backups"/. "$BK_DIR"/ 2>/dev/null || true
+fi
+ok "ملفات النسخ الاحتياطية القديمة رجعت مكانها: $BK_DIR (${OLD_BK_COUNT:-0} ملف)"
 
 
 echo "== ٥) إرجاع كلمة سر Administrator =="

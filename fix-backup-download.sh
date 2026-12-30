@@ -113,7 +113,23 @@ ok "migrate خلص"
 "$BENCH_BIN" build --app restore_app >/tmp/fb_build.log 2>&1 || warn_build=1
 [ "${warn_build:-0}" = "1" ] && bad "build رجّع تحذير (مش بيوقف)" || ok "build خلص"
 "$BENCH_BIN" --site "$SITE" clear-cache >/dev/null 2>&1 || true
-"$BENCH_BIN" restart >/dev/null 2>&1 || echo "   (restart محتاج sudo — اعمله بنفسك لو مطلوب)"
+# الهوك بيتحمّل وقت تشغيل العملية، فلازم نعيد تشغيل الويب عشان يسري
+if "$BENCH_BIN" restart >/dev/null 2>&1; then
+  ok "الويب اتعاد تشغيله (bench restart)"
+elif sudo -n "$BENCH_BIN" restart >/dev/null 2>&1; then
+  ok "الويب اتعاد تشغيله (sudo bench restart)"
+else
+  RESTARTED=0
+  for svc in frappe-bench-web frappe-bench-web.service; do
+    if sudo -n systemctl restart "$svc" >/dev/null 2>&1; then RESTARTED=1; ok "الخدمة $svc اتعادت"; break; fi
+  done
+  if [ "${RESTARTED:-0}" = "0" ]; then
+    pkill -f 'bench serve' >/dev/null 2>&1 || true
+    ( cd "$BENCH_DIR" && nohup bench serve --port "${PORT:-8000}" > /tmp/bench-serve-restart.log 2>&1 & ) || true
+    sleep 6
+    bad "مقدرتش أعيد تشغيل الخدمة تلقائيًا — عملت restart لـbench serve مؤقت. لو الهوك مش شغال اتعمل restart يدوي."
+  fi
+fi
 ok "الكاش اتمسح"
 
 say "٤ب) التحقق من خدمة /backups من frappe نفسه (من غير أي اعتراض)"

@@ -35,7 +35,7 @@ jobs:
         continue-on-error: true
         run: |
           set +e
-          BENCH="$HOME/frappe-bench"
+          BENCH="$HOME/frappe/frappe-bench"
           SITE=$(ls "$BENCH/sites" | grep -v -e assets -e apps.txt -e common_site_config.json | head -1)
           echo "SITE=$SITE" | tee /tmp/seed.log
           BASE="http://127.0.0.1:8000"
@@ -62,7 +62,7 @@ jobs:
           done
           if [ "$ok" != "1" ]; then echo "NO_CLOUDFLARED"; exit 1; fi
           chmod +x /tmp/cloudflared
-          nohup /tmp/cloudflared tunnel --url http://127.0.0.1:8000 --no-autoupdate > /tmp/tunnel.log 2>&1 &
+          setsid /tmp/cloudflared tunnel --url http://127.0.0.1:8000 --no-autoupdate > /tmp/tunnel.log 2>&1 < /dev/null &
           URL=""
           for n in $(seq 1 90); do
             URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/tunnel.log | head -1)
@@ -70,15 +70,22 @@ jobs:
             sleep 2
           done
           echo "TUNNEL_URL=$URL"
-          BENCH="$HOME/frappe-bench"
+          BENCH="$HOME/frappe/frappe-bench"
           SITE=$(ls "$BENCH/sites" | grep -v -e assets -e apps.txt -e common_site_config.json | head -1)
           if [ -n "$URL" ]; then
+            echo "TUNNEL_UP=$URL"
             H=${URL#https://}
             ln -sfn "$BENCH/sites/$SITE" "$BENCH/sites/$H" 2>/dev/null || true
             (cd "$BENCH" && bench --site "$SITE" set-config host_name "$URL" >/dev/null 2>&1; bench clear-cache >/dev/null 2>&1) || true
             sudo -n systemctl restart erpnext >/dev/null 2>&1 || true
             sleep 8
-            echo "PUBLIC_CODE=$(curl -s -o /dev/null -w '%{http_code}' -L "$URL/app")"
+            CODE=000
+            for k in $(seq 1 30); do
+              CODE=$(curl -s -m 15 -o /dev/null -w '%{http_code}' -L "$URL/app")
+              [ "$CODE" = "200" ] && break
+              sleep 3
+            done
+            echo "PUBLIC_CODE=$CODE"
             echo "PUBLIC_LOGIN=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "{\"usr\":\"Administrator\",\"pwd\":\"$DEMO_ADMIN_PASSWORD\"}" "$URL/api/method/login")"
           fi
           {

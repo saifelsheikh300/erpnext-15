@@ -102,6 +102,45 @@ jobs:
             -w 'GUEST_HTTP=%{http_code} GUEST_SIZE=%{size_download}\n'
           head -c 200 /tmp/dl2.bin | cat -v; echo
 
+      - name: "٦) إصلاح التنزيل + التحقق من البصمة"
+        run: |
+          set -uo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          bash "$GITHUB_WORKSPACE/fix-backup-download.sh" site1.local "$PWD" 2>&1 | tee /tmp/fixdl.log
+          F=$(ls -t "sites/site1.local/private/backups" | grep -m1 'database.sql.gz')
+          ON_DISK_SHA=$(sha256sum "sites/site1.local/private/backups/$F" | cut -d' ' -f1)
+          ON_DISK_SIZE=$(stat -c%s "sites/site1.local/private/backups/$F")
+          echo "ON_DISK_SHA=$ON_DISK_SHA ON_DISK_SIZE=$ON_DISK_SIZE"
+          bench --site site1.local clear-cache >/dev/null 2>&1 || true
+          pkill -f 'bench serve' 2>/dev/null || true
+          sleep 1
+          nohup bench serve --port 8000 > /tmp/serve2.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl -fsS -o /dev/null -H "Host: site1.local" http://127.0.0.1:8000/api/method/ping && break
+            sleep 3
+          done
+          curl -s -c /tmp/cj2 -H "Host: site1.local" -H 'Content-Type: application/json' \
+            -d '{"usr":"Administrator","pwd":"admin"}' \
+            "http://127.0.0.1:8000/api/method/login" -o /dev/null -w 'LOGIN_HTTP=%{http_code}\n'
+          curl -s -b /tmp/cj2 -H "Host: site1.local" \
+            "http://127.0.0.1:8000/api/method/restore_app.api.download_backup?filename=$F" \
+            -o /tmp/dl_new.bin -w 'NEW_HTTP=%{http_code} NEW_SIZE=%{size_download}\n'
+          NEW_SHA=$(sha256sum /tmp/dl_new.bin | cut -d' ' -f1)
+          echo "NEW_SHA=$NEW_SHA"
+          if [ "$NEW_SHA" = "$ON_DISK_SHA" ]; then echo "MATCH=1"; else echo "MATCH=0"; fi
+          {
+            echo "## إصلاح التنزيل"
+            echo '```'
+            grep -E 'LATEST=|ON_DISK=|SERVED_|API_IMPORT=|SHA256=' /tmp/fixdl.log | head -12
+            echo "NEW_SIZE=$(stat -c%s /tmp/dl_new.bin 2>/dev/null) ON_DISK_SIZE=$ON_DISK_SIZE"
+            echo "NEW_SHA=$NEW_SHA"
+            echo "ON_DISK_SHA=$ON_DISK_SHA"
+            echo "MATCH=$([ "$NEW_SHA" = "$ON_DISK_SHA" ] && echo 1 || echo 0)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$NEW_SHA" = "$ON_DISK_SHA" ] || exit 1
+
       - name: "٦) نسخة من الزرار جوه الواجهة (اختياري، تسجيل النتيجة)"
         if: always()
         run: |

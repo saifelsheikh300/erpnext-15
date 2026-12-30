@@ -195,15 +195,15 @@ ok "السايت اتعاد تثبيته"
 
 echo
 echo "== ٥) إرجاع كلمة سر Administrator =="
-if [ -n "$ADMIN_PLAIN" ]; then
+if [ "${PASSWORD_MODE:-none}" = "new" ]; then
+    ok "الباسورد الجديد اتحط وقت التفريت — اكتبه من التقرير فوق"
+elif [ -n "$ADMIN_PLAIN" ]; then
     "$BENCH_BIN" --site "$SITE" execute frappe.utils.password.update_password --args "['Administrator', '$ADMIN_PLAIN']" >/dev/null 2>&1
     NEW_PLAIN=$("$BENCH_BIN" --site "$SITE" execute frappe.utils.password.get_decrypted_password --args '["User", "Administrator", "password"]' 2>/dev/null | tr -d '"' | head -1)
     if [ "$NEW_PLAIN" != "$ADMIN_PLAIN" ]; then
         bad "كلمة السر متغيرتش زي ما هي — راجعها بنفسك"
     fi
     ok "كلمة السر رجعت زي ما كانت"
-elif [ "${PASSWORD_MODE:-none}" = "new" ]; then
-    ok "الباسورد الجديد اتحط وقت التفريت — اكتبه من التقرير فوق"
 else
     BENCH_PY="$BENCH_DIR/env/bin/python"
     [ -x "$BENCH_PY" ] || BENCH_PY=python3
@@ -254,7 +254,10 @@ echo "  الشكل: $HEALTH"
 
 PROBLEMS=""
 [ "${ITEMS:-1}" = "0" ] || PROBLEMS="$PROBLEMS أصناف-مش-صفر"
-[ "${AR_GROUPS:-1}" = "0" ] || PROBLEMS="$PROBLEMS فئات-مش-صفر"
+if [ "${AR_GROUPS:-1}" != "0" ]; then
+    EXTRA_CODED=$("$BENCH_BIN" --site "$SITE" mariadb -N -B -e "select count(*) from \`tabItem Group\` where custom_item_group_code is not null and custom_item_group_code != '' and name not in ('Products','Consumable')" 2>/dev/null | head -1)
+    [ "${EXTRA_CODED:-1}" = "0" ] || PROBLEMS="$PROBLEMS فئات-بكود-زيادة"
+fi
 case "${HTTP:-000}" in 2*|3*) ;; *) PROBLEMS="$PROBLEMS الموقع-مش-بيرد" ;; esac
 for a in erpnext restore_app plex_theme; do
     echo "$APPS_AFTER" | grep -q "$a" || PROBLEMS="$PROBLEMS $a-مش-مركب"

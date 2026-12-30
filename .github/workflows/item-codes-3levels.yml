@@ -114,7 +114,8 @@ jobs:
           import frappe
 
           _sites = os.path.abspath("sites")
-          for _d in (_sites + "/site1.local/logs", _sites + "/logs", "logs"):
+          for _d in (_sites + "/site1.local/logs", _sites + "/logs", "logs",
+                     os.path.dirname(_sites) + "/logs"):
               os.makedirs(_d, exist_ok=True)
           frappe.init(site="site1.local", sites_path=_sites)
           try:
@@ -144,7 +145,8 @@ jobs:
           import frappe
 
           _sites = os.path.abspath("sites")
-          for _d in (_sites + "/site1.local/logs", _sites + "/logs", "logs"):
+          for _d in (_sites + "/site1.local/logs", _sites + "/logs", "logs",
+                     os.path.dirname(_sites) + "/logs"):
               os.makedirs(_d, exist_ok=True)
           frappe.init(site="site1.local", sites_path=_sites)
           try:
@@ -275,7 +277,8 @@ jobs:
           import frappe
 
           _sites = os.path.abspath("sites")
-          for _d in (_sites + "/site1.local/logs", _sites + "/logs", "logs"):
+          for _d in (_sites + "/site1.local/logs", _sites + "/logs", "logs",
+                     os.path.dirname(_sites) + "/logs"):
               os.makedirs(_d, exist_ok=True)
           frappe.init(site="site1.local", sites_path=_sites)
           try:

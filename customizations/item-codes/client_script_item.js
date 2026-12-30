@@ -60,7 +60,7 @@ function shrh_preview_code(frm) {
 						var row = byName[cur];
 						if (!row) break;
 						var cd = (row.custom_item_group_code || "").trim();
-						if (cd) codes.push(cd);
+						if (cd && row.parent_item_group) codes.push(cd);
 						cur = row.parent_item_group;
 						guard += 1;
 					}

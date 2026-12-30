@@ -15,9 +15,11 @@ if not doc.item_code:
         # كل مستوى له كود من رقمين، وبنقف عند 4 مستويات كحد أقصى
         while group and len(codes) < 4:
             code = frappe.db.get_value("Item Group", group, "custom_item_group_code")
-            if code:
+            parent = frappe.db.get_value("Item Group", group, "parent_item_group")
+            # الجذر (مالوش أب) مش بيدخل في البادئة
+            if code and parent:
                 codes.append(str(code).strip())
-            group = frappe.db.get_value("Item Group", group, "parent_item_group")
+            group = parent
         if codes:
             # من الجذر للورقة: الرئيسية الأول وبعدها الفرعية وبعدها الورقة
             prefix = "".join(codes[::-1])

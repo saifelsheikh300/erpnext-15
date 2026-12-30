@@ -154,9 +154,12 @@ jobs:
               print("PROPERTY_SETTERS=" + str(frappe.get_all("Property Setter",
                                                             filters={"doc_type": "Item", "field_name": "item_code"},
                                                             fields=["property", "value"])))
-              print("SERVER_SCRIPTS=" + str(frappe.get_all("Server Script",
-                                                           filters={"reference_doctype": "Item"},
-                                                           fields=["name", "disabled", "doctype_event"])))
+              try:
+                  print("SERVER_SCRIPTS=" + str(frappe.get_all("Server Script",
+                                                               filters={"reference_doctype": "Item"},
+                                                               fields=["name", "disabled", "doctype_event"])))
+              except Exception as e:
+                  print("SERVER_SCRIPTS_ERR=" + str(e))
               try:
                   print("CLIENT_SCRIPTS=" + str(frappe.get_all("Client Script", fields=["name", "dt"])))
               except Exception as e:

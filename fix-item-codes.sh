@@ -173,26 +173,30 @@ else:
                     "property": "hidden", "property_type": "Check", "value": "0"}).insert(ignore_permissions=True)
     print("IC_CODE_FIELD_SHOWN=created")
 
-# أي مجموعة أصناف من غير كود بنكوّدها لوحدنا (10، 11، 12...) — عشان الحفظ ما يترفضش
+# أي مجموعة أصناف من غير كود بنكوّدها: 01، 02… أبجديًا، والفرعية تحت كل أب
 try:
     groups = frappe.get_all("Item Group",
-                            fields=["name", "custom_item_group_code", "lft"],
-                            order_by="lft asc")
-    used = set(g.custom_item_group_code for g in groups if g.custom_item_group_code)
-    nxt = 10
-    assigned = []
+                            fields=["name", "parent_item_group", "custom_item_group_code"],
+                            order_by="parent_item_group asc, name asc")
+    by_parent = {}
     for g in groups:
-        if g.custom_item_group_code:
-            continue
-        while str(nxt) in used and nxt < 100:
-            nxt += 1
-        if nxt >= 100:
-            break
-        code = str(nxt)
-        used.add(code)
-        nxt += 1
-        frappe.db.set_value("Item Group", g.name, "custom_item_group_code", code)
-        assigned.append((g.name, code))
+        by_parent.setdefault(g.parent_item_group or "", []).append(g)
+    assigned = []
+    for parent, kids in by_parent.items():
+        used = set(k.custom_item_group_code for k in kids if k.custom_item_group_code)
+        n = 1
+        for k in kids:
+            if k.custom_item_group_code:
+                continue
+            while ("%02d" % n) in used and n < 100:
+                n += 1
+            if n >= 100:
+                break
+            code = "%02d" % n
+            used.add(code)
+            n += 1
+            frappe.db.set_value("Item Group", k.name, "custom_item_group_code", code)
+            assigned.append((k.name, parent, code))
     frappe.db.commit()
     print("IC_GROUP_CODES_ASSIGNED=" + str(assigned))
 except Exception as e:

@@ -391,6 +391,30 @@ jobs:
           frappe.connect()
           frappe.set_user("Administrator")
 
+          company = frappe.db.get_value("Company", {}, "name")
+          wh = frappe.db.get_value("Warehouse", {"company": company, "is_group": 0}, "name")
+          print("COMPANY=%s WH=%s" % (company, wh))
+          if not frappe.db.exists("Price List", "Standard Selling"):
+              frappe.get_doc({"doctype": "Price List", "price_list_name": "Standard Selling",
+                              "currency": "EGP", "enabled": 1}).insert(ignore_permissions=True)
+          for code in ["RST-ITEM-01", "RST-ITEM-02", "RST-ITEM-03"]:
+              if frappe.db.exists("Item", code) and not frappe.db.exists(
+                  "Item Price", {"item_code": code, "price_list": "Standard Selling"}
+              ):
+                  frappe.get_doc({"doctype": "Item Price", "item_code": code,
+                                  "price_list": "Standard Selling",
+                                  "price_list_rate": 120 + int(code[-2:])}).insert(ignore_permissions=True)
+          if wh and not frappe.db.exists("Bin", {"item_code": "RST-ITEM-01", "warehouse": wh}):
+              se = frappe.get_doc({"doctype": "Stock Entry", "stock_entry_type": "Material Receipt",
+                                   "company": company, "to_warehouse": wh,
+                                   "items": [{"item_code": "RST-ITEM-01", "qty": 10,
+                                              "t_warehouse": wh, "basic_rate": 120}]})
+              se.insert(ignore_permissions=True)
+              se.submit()
+              print("STOCK_ENTRY=" + se.name)
+          frappe.db.commit()
+          print("PRICES=%d" % frappe.db.count("Item Price"))
+
           doc = frappe.get_doc(
               {
                   "doctype": "Data Import",

@@ -1,6 +1,9 @@
 name: demo-live
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/demo-live.yml'
 concurrency:
   group: demo-live
   cancel-in-progress: false

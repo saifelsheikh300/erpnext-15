@@ -312,7 +312,7 @@ jobs:
           ss.save(ignore_permissions=True)
           frappe.db.commit()
           u = frappe.get_doc("User", "Administrator")
-          u.set_admin_password("admin")
+          u.new_password = "admin"
           u.save(ignore_permissions=True)
           frappe.db.commit()
           print("SETUP_COMPLETED=" + str(frappe.db.get_single_value("System Settings", "setup_completed")))

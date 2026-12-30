@@ -138,19 +138,19 @@ jobs:
           grep -q 'السايت رجع شغال' /tmp/recover.log
           ITEMS=$(bench --site site1.local mariadb -N -B -e 'select count(*) from tabItem' 2>/dev/null | tr -dc '0-9' || true)
           DOCS=$(bench --site site1.local mariadb -N -B -e 'select count(*) from tabDocType' 2>/dev/null | tr -dc '0-9' || true)
-          WS=$(bench --site site1.local mariadb -N -B -e 'select count(*) from `tabWebsite Settings`' 2>/dev/null | tr -dc '0-9' || true)
-          echo "AFTER: ITEMS=$ITEMS DOCTYPES=$DOCS WEBSITE_SETTINGS=$WS"
+          USERS=$(bench --site site1.local mariadb -N -B -e 'select count(*) from tabUser' 2>/dev/null | tr -dc '0-9' || true)
+          echo "AFTER: ITEMS=$ITEMS DOCTYPES=$DOCS USERS=$USERS"
           SEED=$(cut -d= -f2 /tmp/before.txt)
           [ "${ITEMS:-x}" = "$SEED" ]
           [ "${DOCS:-0}" -gt 100 ]
-          [ "${WS:-0}" -ge 1 ]
+          [ "${USERS:-0}" -ge 1 ]
           {
             echo "## إثبات recover-site.sh"
             echo ""
             echo "| البند | بعد الكسر | بعد الاسترجاع |"
             echo "|---|---|---|"
             echo "| DocTypes | 0 | $DOCS |"
-            echo "| Website Settings | 0 | $WS |"
+            echo "| مستخدمين | — | $USERS |"
             echo "| أصناف | 5 (في النسخة) | $ITEMS |"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "RECOVER_OK"

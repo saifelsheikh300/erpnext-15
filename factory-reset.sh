@@ -166,17 +166,21 @@ elif [ -n "$N_HASH" ]; then
     PASSWORD_MODE="snapshot"
     ok "كلمة السر محفوظة كـhash في __Auth (هيرجع نفس الصف بعد التفريت)"
 else
-    PASSWORD_MODE="new"
-    ADMIN_PLAIN=$(python3 -c "import secrets,string;print(''.join(secrets.choice(string.ascii_letters+string.digits) for _ in range(14)))")
-    warn "مفيش صف Administrator في __Auth — هيتحط باسورد جديد بعد التفريت."
-    warn "الباسورد الجديد للـAdministrator: $ADMIN_PLAIN"
+    bad "مفيش صف Administrator في __Auth — مش هكمل (مش هنغيّر باسورد الدخول)."
+    echo "  تشخيص:"
+    grep -E 'AUTH_ALL=|AUTH_TOTAL=' /tmp/admin_auth.out | head -3
+    exit 1
 fi
 
 echo "== ٤) إعادة تثبيت السايت (بيانات فاضية، نفس التطبيقات) =="
 APPS_BEFORE=$("$BENCH_BIN" --site "$SITE" list-apps 2>/dev/null | cut -d' ' -f1 | tr '\n' ' ')
 say "التطبيقات قبل: $APPS_BEFORE"
 if "$BENCH_BIN" --site "$SITE" reinstall --help 2>&1 | grep -q -- '--admin-password'; then
-    REINSTALL_OUT=$("$BENCH_BIN" --site "$SITE" reinstall --yes --admin-password "$ADMIN_PLAIN" 2>&1)
+    if [ -n "$ADMIN_PLAIN" ]; then
+        REINSTALL_OUT=$("$BENCH_BIN" --site "$SITE" reinstall --yes --admin-password "$ADMIN_PLAIN" 2>&1)
+    else
+        REINSTALL_OUT=$("$BENCH_BIN" --site "$SITE" reinstall --yes --admin-password "$(python3 -c 'import secrets,string;print("".join(secrets.choice(string.ascii_letters+string.digits) for _ in range(16)))')" 2>&1)
+    fi
 else
     REINSTALL_OUT=$(printf 'y\n%s\n%s\n' "$ADMIN_PLAIN" "$ADMIN_PLAIN" | "$BENCH_BIN" --site "$SITE" reinstall 2>&1)
 fi
@@ -195,9 +199,7 @@ ok "السايت اتعاد تثبيته"
 
 echo
 echo "== ٥) إرجاع كلمة سر Administrator =="
-if [ "${PASSWORD_MODE:-none}" = "new" ]; then
-    ok "الباسورد الجديد اتحط وقت التفريت — اكتبه من التقرير فوق"
-elif [ -n "$ADMIN_PLAIN" ]; then
+if [ -n "$ADMIN_PLAIN" ]; then
     "$BENCH_BIN" --site "$SITE" execute frappe.utils.password.update_password --args "['Administrator', '$ADMIN_PLAIN']" >/dev/null 2>&1
     NEW_PLAIN=$("$BENCH_BIN" --site "$SITE" execute frappe.utils.password.get_decrypted_password --args '["User", "Administrator", "password"]' 2>/dev/null | tr -d '"' | head -1)
     if [ "$NEW_PLAIN" != "$ADMIN_PLAIN" ]; then
@@ -251,6 +253,11 @@ echo "  قيود GL: ${GL:-؟}  (المطلوب 0)"
 echo "  التطبيقات: $APPS_AFTER"
 echo "  رد الموقع على البورت $PORT: ${HTTP:-فشل}"
 echo "  الشكل: $HEALTH"
+if [ "${PASSWORD_MODE:-}" = "plain" ]; then
+    echo "  LOGIN: Administrator / زي ما كان"
+else
+    echo "  LOGIN: Administrator / زي ما كان (صف __Auth اترجع زي ما هو)"
+fi
 
 PROBLEMS=""
 [ "${ITEMS:-1}" = "0" ] || PROBLEMS="$PROBLEMS أصناف-مش-صفر"

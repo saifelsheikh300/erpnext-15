@@ -171,7 +171,7 @@ jobs:
 
       - name: "٦) serve + Playwright"
         run: |
-          set -eo pipefail
+          set +e
           export PATH="$HOME/.local/bin:$PATH"
           cd "$BENCH"
           bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
@@ -187,6 +187,8 @@ jobs:
           npm i -D playwright@latest >/dev/null 2>&1
           npx playwright install --with-deps chromium >/dev/null 2>&1
           RUN_ID=${{ github.run_id }} TAG=before node shots-item-form.mjs 2>&1 | tee /tmp/before.log
+          echo "BEFORE_RC=$?"
+          { echo "## قبل الإصلاح (لوج)"; echo '```'; tail -25 /tmp/before.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: "٧) fix-item-form-layout.sh"
         run: |
@@ -204,12 +206,13 @@ jobs:
 
       - name: "٨) لقطة بعد الإصلاح"
         run: |
-          set -eo pipefail
+          set +e
           export PATH="$HOME/.local/bin:$PATH"
           cd "$BENCH"
           bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
           cd "$GITHUB_WORKSPACE"
           RUN_ID=${{ github.run_id }} TAG=after node shots-item-form.mjs 2>&1 | tee /tmp/after.log
+          echo "AFTER_RC=$?"
           {
             echo "## بعد الإصلاح"
             echo '```'

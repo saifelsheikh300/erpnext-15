@@ -19700,6 +19700,14 @@ else
   warn "مش قادر أنزّل fix-backup-download.sh من $BACKUP_FIX_URL"
   review_add "تنزيل fix-backup-download.sh فشل — نزّله من الريبو وشغّله"
 fi
+# الهوك بيتحمّل وقت تشغيل العملية — لازم نعيد تشغيل خدمة الويب نفسها اللي بتخدم البورت
+for svc in frappe-bench-web frappe-bench-web.service; do
+  if sudo -n systemctl restart "$svc" >/dev/null 2>&1; then
+    ok "خدمة الويب $svc اتعادت بعد الهوك"
+    sleep 6
+    break
+  fi
+done
 
 FLOW_SH="$APP_REPO_DIR/customizations/install_flow.sh"
 if [ -f "$FLOW_SH" ]; then

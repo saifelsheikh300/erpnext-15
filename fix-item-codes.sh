@@ -58,7 +58,7 @@ import sys
 import frappe
 
 site, path = sys.argv[1], sys.argv[2]
-bench = sys.argv[3] if len(sys.argv) > 3 else os.getcwd()
+bench = sys.argv[4] if len(sys.argv) > 4 else os.getcwd()
 src = open(path, encoding="utf-8").read()
 sites = os.path.join(os.path.abspath(bench), "sites")
 for _d in (os.path.join(sites, site, "logs"), os.path.join(sites, "logs"),

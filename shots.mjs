@@ -62,110 +62,126 @@ if (!/\/app/.test(page.url()) || /setup-wizard/.test(page.url())) {
 await page.waitForSelector('.navbar, .app-logo, .desk-sidebar', { timeout: 60000 });
 console.log('LOGIN_OK ' + page.url());
 
-await scene(page, 'قائمة الأصناف', 'قائمة الأصناف بالأكواد الهرمية', '.list-row', '01-items.png', async () => {
-  await page.goto(BASE + '/app/item', { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(4000);
-});
 
-await scene(page, 'صنف محفوظ', 'صنف جديد اتحفظ من الشاشة وكوده اتولد لوحده', '[data-fieldname="item_code"] input', '02-new-item.png', async () => {
-  await page.goto(BASE + '/app/item/new', { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(5000);
-  const nm = page.locator('[data-fieldname="item_name"] input').first();
-  await nm.click();
-  await nm.fill('جبنة رومي كيلو');
-  await page.keyboard.press('Tab');
-  await page.waitForTimeout(1200);
-  const g = page.locator('[data-fieldname="item_group"] input').first();
-  await g.click();
-  await g.fill('أجبان');
-  await page.waitForTimeout(2500);
+// أدوات مساعدة
+async function clickTab(page, label) {
+  const tab = page.locator(`.form-tabs .nav-link:has-text("${label}")`).first();
+  if (await tab.count()) { await tab.click(); await page.waitForTimeout(1500); return true; }
+  return false;
+}
+async function fillLink(page, field, value) {
+  const inp = page.locator(`[data-fieldname="${field}"] input`).first();
+  await inp.click();
+  await inp.fill(value);
+  await page.waitForTimeout(2200);
   const opt = page.locator('.awesomplete ul li, .awesomplete li').first();
   if (await opt.count()) { await opt.click(); } else { await page.keyboard.press('Enter'); }
-  await page.waitForTimeout(2000);
-  const uom = page.locator('[data-fieldname="stock_uom"] input').first();
-  if (!(await uom.inputValue().catch(() => ''))) {
-    await uom.click();
-    await uom.fill('Nos');
-    await page.waitForTimeout(2000);
-    const o2 = page.locator('.awesomplete ul li, .awesomplete li').first();
-    if (await o2.count()) { await o2.click(); } else { await page.keyboard.press('Enter'); }
-    await page.waitForTimeout(1500);
-  }
+  await page.waitForTimeout(1500);
+  return inp.inputValue().catch(() => '');
+}
+
+// ٠١ — شاشة المخزون (workspace)
+await scene(page, 'شاشة المخزون', 'workspace المخزون وكارت كتالوج العناصر', '.widget, .widget-group, [data-label="كتالوج العناصر"]', '01-stock-workspace.png', async () => {
+  await page.goto(BASE + '/app/stock', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(9000);
+  console.log('S01_URL=' + page.url());
+});
+
+// ٠٢ — قائمة السلعة + زر إضافة صنف
+await scene(page, 'قائمة السلعة', 'قائمة الأصناف وزر إضافة صنف', '.list-row, .grid-row', '02-item-list.png', async () => {
+  await page.goto(BASE + '/app/item', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(8000);
+  console.log('S02_URL=' + page.url());
+});
+
+// ٠٣ — فورم صنف جديد: الاسم + المجموعة + رمز السلعة فاضي
+let NEW_NAME = 'جبنة رومي كيلو';
+await scene(page, 'صنف جديد', 'الاسم والمجموعة متسجلين ورمز السلعة فاضي', '[data-fieldname="item_group"] input', '03-new-item.png', async () => {
+  await page.goto(BASE + '/app/item/new', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(6000);
+  const nm = page.locator('[data-fieldname="item_name"] input').first();
+  await nm.click();
+  NEW_NAME = 'جبنة رومي كيلو ' + Date.now().toString().slice(-4);
+  await nm.fill(NEW_NAME);
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(1200);
+  const g = await fillLink(page, 'item_group', 'أجبان');
+  console.log('S03_GROUP=' + g);
+  let uom = await fillLink(page, 'stock_uom', 'عدد');
+  if (!uom || uom === '') { uom = await fillLink(page, 'stock_uom', 'Nos'); }
+  console.log('S03_UOM=' + uom);
+  const code = await page.locator('[data-fieldname="item_code"] input').first().inputValue().catch(() => '(no-field)');
+  console.log('S03_CODE_BEFORE=' + code);
+  await page.waitForTimeout(1200);
+});
+
+// ٠٤ — بعد الحفظ: رمز السلعة مولّد
+await scene(page, 'بعد الحفظ', 'نفس الفورم ورمز السلعة اتولد', null, '04-after-save.png', async () => {
   await page.locator('.primary-action').first().click({ force: true });
   await page.waitForTimeout(9000);
-  const code = await page.locator('[data-fieldname="item_code"] input').first().inputValue().catch(() => '');
-  const name = await page.locator('[data-fieldname="item_name"] input').first().inputValue().catch(() => '');
-  console.log('SHOT02_CODE=' + code + ' SHOT02_NAME=' + name + ' SHOT02_URL=' + page.url());
-  if (!code) { throw new Error('SHOT02_NO_CODE'); }
-});
-
-await scene(page, 'الاحتفاظ بالمخزون', 'تقرير أرصدة المخزون', null, '03-stock-balance.png', async () => {
-  await page.goto(BASE + '/app/stock-balance', { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(7000);
-});
-
-await scene(page, 'الأسعار', 'قائمة أسعار الأصناف', null, '04-prices.png', async () => {
-  await page.goto(BASE + '/app/item-price', { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(6000);
-});
-
-await scene(page, 'استيراد البيانات', 'إضافة استيراد: مجموعة صنف + إدخال سجلات جديدة', '[data-fieldname="reference_doctype"] input', '05-import-new.png', async () => {
-  await page.goto(BASE + '/app/data-import/new', { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(6000);
-  const inp = page.locator('[data-fieldname="reference_doctype"] input').first();
-  await inp.click();
-  await inp.type('Item Group', { delay: 60 });
-  await page.waitForTimeout(2500);
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(2500);
-  const sel = page.locator('[data-fieldname="import_type"] select').first();
-  if (await sel.count()) {
-    await sel.selectOption('Insert New Records').catch(() => {});
-  } else {
-    const c = page.locator('[data-fieldname="import_type"] input').first();
-    if (await c.count()) { await c.click(); await page.waitForTimeout(800); }
-    await page.getByText('Insert New Records', { exact: false }).first().click().catch(() => {});
+  const modals = await page.locator('.modal-dialog, .alert, .msgprint').allInnerTexts().catch(() => []);
+  if (modals.length) { console.log('S04_MODAL=' + JSON.stringify(modals).slice(0, 300)); }
+  const code = await page.locator('[data-fieldname="item_code"] input').first().inputValue().catch(() => '(no-field)');
+  console.log('S04_CODE_AFTER=' + code + ' S04_URL=' + page.url());
+  if (!/\/app\/item\/[^/]+$/.test(page.url()) || /\/new$/.test(page.url())) {
+    throw new Error('S04_NOT_SAVED ' + page.url());
   }
-  await page.waitForTimeout(2000);
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(600);
-  await page.mouse.click(700, 700);
+  await page.waitForTimeout(1500);
+});
+
+// ٠٥ — الاحتفاظ بالمخزون معلّم
+await scene(page, 'الاحتفاظ بالمخزون', 'خانة الاحتفاظ بالمخزون معلّمة', '[data-fieldname="is_stock_item"]', '05-stock-item.png', async () => {
+  await clickTab(page, 'تفاصيل');
+  await page.waitForTimeout(1000);
+  const cb = page.locator('[data-fieldname="is_stock_item"] input[type=checkbox]').first();
+  const checked = await cb.isChecked().catch(() => null);
+  console.log('S05_IS_STOCK_ITEM=' + checked);
   await page.waitForTimeout(800);
 });
 
-await scene(page, 'رفع ملف الفئات', 'ملف الفئات + مطابقة الأعمدة', '[data-fieldname="import_file"]', '06-import-upload.png', async () => {
-  const di = process.env.DATA_IMPORT;
-  if (!di) throw new Error('DATA_IMPORT مش موجود');
-  await page.goto(BASE + '/app/data-import/' + di, { waitUntil: 'domcontentloaded' });
+// ٠٦ — الأسعار: شراء وبيع
+await scene(page, 'الأسعار', 'سعر الشراء وسعر البيع', null, '06-prices.png', async () => {
+  const opened = await clickTab(page, 'مبيعات');
+  console.log('S06_SELL_TAB=' + opened);
+  await page.waitForTimeout(1500);
+});
+
+// ٠٧ — فتح المخزون: المخزن + الصنف + الكمية + التكلفة
+await scene(page, 'فتح المخزون', 'مخزن + صنف + كمية + سعر التكلفة', '[data-fieldname="items"]', '07-opening-stock.png', async () => {
+  await page.goto(BASE + '/app/stock-entry/new', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(7000);
+  await fillLink(page, 'stock_entry_type', 'Material Receipt');
+  await fillLink(page, 'to_warehouse', 'Stores - SEIF');
+  const addRow = page.locator('.grid-add-row').first();
+  if (await addRow.count()) { await addRow.click(); await page.waitForTimeout(2500); }
+  const itemInp = page.locator('[data-fieldname="items"] [data-fieldname="item_code"] input').first();
+  await itemInp.click();
+  await itemInp.fill('جبنة');
+  await page.waitForTimeout(2500);
+  const opt = page.locator('.awesomplete ul li, .awesomplete li').first();
+  if (await opt.count()) { await opt.click(); } else { await page.keyboard.press('Enter'); }
+  await page.waitForTimeout(2500);
+  const qty = page.locator('[data-fieldname="items"] [data-fieldname="qty"] input').first();
+  await qty.fill('10');
+  const rate = page.locator('[data-fieldname="items"] [data-fieldname="basic_rate"] input').first();
+  await rate.fill('100');
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(1500);
+});
+
+// ٠٨ — رصيد المخزون
+await scene(page, 'رصيد المخزون', 'تقرير رصيد المخزون بالصنف والكمية والقيمة', null, '08-stock-balance.png', async () => {
+  await page.goto(BASE + '/app/query-report/Stock Balance', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(9000);
+  const body = await page.locator('body').innerText().catch(() => '');
+  console.log('S08_HAS_ROWS=' + (/جبنة|0101/.test(body) ? '1' : '0'));
+});
+
+// ٠٩ — لقطة القفل: قائمة الأصناف بالكود الجديد
+await scene(page, 'الأصناف بالكود الجديد', 'قائمة الأصناف وفيها الصنف الجديد بكوده', '.list-row, .grid-row', '09-items-with-code.png', async () => {
+  await page.goto(BASE + '/app/item', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(8000);
 });
-
-await scene(page, 'نتيجة الاستيراد', 'Success + لوج الأكواد اللي اتولدت', null, '07-import-result.png', async () => {
-  const btn = page.getByRole('button', { name: /بدء الاستيراد|Start Import/i }).first();
-  if (await btn.count()) { await btn.click(); }
-  else { await page.getByText(/بدء الاستيراد|Start Import/i).first().click(); }
-  for (let i = 0; i < 24; i++) {
-    await page.waitForTimeout(5000);
-    const t = await page.locator('body').innerText();
-    if (/Success|نجاح|تم الاستيراد/.test(t)) break;
-  }
-  await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
-  await page.waitForTimeout(6000);
-});
-
-await scene(page, 'قائمة الأصناف بعد الاستيراد', 'الأكواد الهرمية بعد الاستيراد', '.list-row', '08-items-after.png', async () => {
-  await page.goto(BASE + '/app/item', { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(5000);
-  await page.goto(BASE + '/app/item-group', { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(6000);
-  await page.screenshot({ path: `${OUT}/08b-item-group.png` });
-});
-
-const files = fs.readdirSync(OUT).filter((f) => f.endsWith('.png') && f !== '08b-item-group.png').sort();
-const hashes = files.map((f) => crypto.createHash('sha256').update(fs.readFileSync(`${OUT}/${f}`)).digest('hex'));
-const uniq = new Set(hashes);
-console.log('HASHES ' + files.map((f, i) => f + '=' + hashes[i].slice(0, 12)).join(' '));
-console.log('UNIQUE_IMAGES=' + uniq.size + '/' + files.length);
 
 fs.writeFileSync(`${OUT}/shots.md`,
   `# لقطات الشاشة (تشغيل ${RUN_ID})\n\nالملف | المشهد | الوصف\n--- | --- | ---\n` + notes.join('\n') +

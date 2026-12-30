@@ -155,8 +155,27 @@ else:
     ps.insert(ignore_permissions=True)
     frappe.db.commit()
     print("IC_PROPERTY_SETTER=1")
+# خانة «رمز السلعة» تظهر في الفورم (مخفية افتراضيًا) — عشان المستخدم يشوف الكود بعد الحفظ
+ps_hidden = frappe.db.get_value("Property Setter", {"doc_type": "Item", "field_name": "item_code",
+                                                    "property": "hidden"}, "name")
+if ps_hidden:
+    h = frappe.get_doc("Property Setter", ps_hidden)
+    if str(h.value) != "0":
+        h.value = "0"
+        h.flags.ignore_permissions = True
+        h.save()
+        print("IC_CODE_FIELD_SHOWN=fixed")
+    else:
+        print("IC_CODE_FIELD_SHOWN=ok")
+else:
+    frappe.get_doc({"doctype": "Property Setter", "doctype_or_field": "DocField",
+                    "doc_type": "Item", "field_name": "item_code",
+                    "property": "hidden", "property_type": "Check", "value": "0"}).insert(ignore_permissions=True)
+    print("IC_CODE_FIELD_SHOWN=created")
+
 frappe.clear_cache(doctype="Item")
 print("IC_ITEM_CODE_REQD=" + str(frappe.get_meta("Item").get_field("item_code").reqd))
+print("IC_ITEM_CODE_HIDDEN=" + str(frappe.get_meta("Item").get_field("item_code").hidden))
 
 frappe.clear_cache()
 got = (frappe.db.get_value("Server Script", NAME, "script") or "").strip()

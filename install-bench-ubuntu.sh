@@ -19685,7 +19685,7 @@ else
 fi
 
 # إصلاح تنزيل النسخة الاحتياطية (شيل Content-Encoding من /backups) — من كوميت مثبّت
-BACKUP_FIX_COMMIT="2f43eb2bb2a5154d261d56247650ac3bc103e0e4"
+BACKUP_FIX_COMMIT="f7f4e3e8856218720b2a8fa06d2fc688956cc7e2"
 BACKUP_FIX_URL="https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/$BACKUP_FIX_COMMIT/fix-backup-download.sh"
 if curl -fsSL "$BACKUP_FIX_URL" -o /tmp/fix-backup-download.sh; then
   if FB_PIN="$BACKUP_FIX_COMMIT" bash /tmp/fix-backup-download.sh "$SITE" "$BENCH_DIR" > /tmp/backup_fix.log 2>&1; then

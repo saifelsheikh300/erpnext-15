@@ -74,6 +74,23 @@ jobs:
           bench --site "$SITE" install-app erpnext
           mkdir -p "$HOME/frappe/logs" "$BENCH/logs" "sites/$SITE/logs"
 
+      - name: "٣ب) تركيب restore_app (نسخة قديمة عشان السكربت يصلحها)"
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          rm -rf /tmp/apps && mkdir -p /tmp/apps
+          cp -r "$GITHUB_WORKSPACE/restore-app" /tmp/apps/restore_app
+          ( cd /tmp/apps/restore_app && git init -q && git add -A && git -c user.email=ci@example.com -c user.name=ci commit -qm init )
+          if ! bench get-app /tmp/apps/restore_app; then
+            rm -rf apps/restore_app
+            cp -r /tmp/apps/restore_app apps/restore_app
+            grep -qx restore_app sites/apps.txt || printf '\nrestore_app\n' >> sites/apps.txt
+            env/bin/pip install -e apps/restore_app
+          fi
+          bench --site site1.local install-app restore_app
+          echo "apps: $(bench --site site1.local list-apps | tr '\n' ' ')"
+
       - name: "٤) install-restore-fix.sh (الأمر الواحد اللي هيتشغل على جهاز سيف)"
         run: |
           set +e

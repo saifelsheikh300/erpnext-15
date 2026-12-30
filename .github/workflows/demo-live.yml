@@ -6,7 +6,7 @@ on:
       - '.github/workflows/demo-live.yml'
 concurrency:
   group: demo-live
-  cancel-in-progress: false
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -29,47 +29,55 @@ jobs:
           set +e
           bash "$GITHUB_WORKSPACE/install-bench-ubuntu.sh" > /tmp/install.log 2>&1
           echo "INSTALL_RC=$?"
-          tail -30 /tmp/install.log
+          tail -20 /tmp/install.log
 
-      - name: "بيانات تجريبية + النفق العام"
+      - name: "بيانات تجريبية"
+        continue-on-error: true
         run: |
-          set -euo pipefail
+          set +e
           BENCH="$HOME/frappe-bench"
-          SITE=$(ls "$BENCH/sites" 2>/dev/null | grep -v -e assets -e apps.txt -e common_site_config.json -e apps.json | head -1)
-          echo "SITE=$SITE"
+          SITE=$(ls "$BENCH/sites" | grep -v -e assets -e apps.txt -e common_site_config.json | head -1)
+          echo "SITE=$SITE" | tee /tmp/seed.log
           BASE="http://127.0.0.1:8000"
           CJ=/tmp/demo_cj
-          curl -s -c $CJ -H "Host: $SITE" -H 'Content-Type: application/json' \
-            -d "{\"usr\":\"Administrator\",\"pwd\":\"$DEMO_ADMIN_PASSWORD\"}" "$BASE/api/method/login" -o /dev/null -w 'LOGIN=%{http_code}\n'
-          post() { curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST "$BASE/api/resource/$1" -d "$2" -o /tmp/r.json -w "%{http_code}" || echo "000"; }
-          echo "GROUP01=$(post "Item%20Group" '{"item_group_name":"البان واجبان","parent_item_group":"All Item Groups","is_group":0}')"
-          echo "GROUP05=$(post "Item%20Group" '{"item_group_name":"مواد غذائية","parent_item_group":"All Item Groups","is_group":0}')"
-          i=0
+          curl -s -c $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -d "{\"usr\":\"Administrator\",\"pwd\":\"$DEMO_ADMIN_PASSWORD\"}" "$BASE/api/method/login" -o /dev/null -w 'LOGIN=%{http_code}\n' 2>&1 | tee -a /tmp/seed.log
+          post() { curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST "$BASE/api/resource/$1" -d "$2" -o /tmp/r.json -w "%{http_code}"; }
+          echo "GROUP01=$(post 'Item%20Group' '{"item_group_name":"البان واجبان","parent_item_group":"All Item Groups","is_group":0}')" | tee -a /tmp/seed.log
+          echo "GROUP05=$(post 'Item%20Group' '{"item_group_name":"مواد غذائية","parent_item_group":"All Item Groups","is_group":0}')" | tee -a /tmp/seed.log
           for row in "01010001|جبنة رومي كيلو|البان واجبان|Kg" "01010002|جبنة بيضا كيلو|البان واجبان|Kg" "01010003|لبن جاموس لتر|البان واجبان|Litre" "01010004|زبدة بلدي كيلو|البان واجبان|Kg" "01010005|قشطة كيلو|البان واجبان|Kg" "05010001|ارز مصري كيلو|مواد غذائية|Kg" "05010002|سكر كيلو|مواد غذائية|Kg" "05010003|مكرونة كيلو|مواد غذائية|Kg" "05010004|زيت عافية لتر|مواد غذائية|Litre" "05010005|شاي العروسة علبة|مواد غذائية|Nos"; do
             IFS='|' read -r code name grp uom <<< "$row"
-            R=$(post Item "{\"item_code\":\"$code\",\"item_name\":\"$name\",\"item_group\":\"$grp\",\"stock_uom\":\"$uom\",\"is_stock_item\":1}")
-            echo "ITEM $code=$R"
-            i=$((i+1))
+            echo "ITEM $code=$(post Item "{\"item_code\":\"$code\",\"item_name\":\"$name\",\"item_group\":\"$grp\",\"stock_uom\":\"$uom\",\"is_stock_item\":1}")" | tee -a /tmp/seed.log
           done
-          echo "ITEMS_SENT=$i"
-          echo "ITEMS_IN_DB=$(cd "$BENCH" && bench --site "$SITE" mariadb -e "SELECT COUNT(*) AS items FROM tabItem;" 2>/dev/null | tail -2 | head -1 | tr -d '[:space:]')"
-          echo "APPS=$(cd "$BENCH" && bench --site "$SITE" list-apps 2>/dev/null | wc -l | tr -d '[:space:]')"
-          curl -fsSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          echo "ITEMS_IN_DB=$(cd "$BENCH" && bench --site "$SITE" mariadb -e 'SELECT COUNT(*) AS items FROM tabItem;' 2>&1 | tail -3 | tr '\n' ' ')" | tee -a /tmp/seed.log
+          echo "APPS=$(cd "$BENCH" && bench --site "$SITE" list-apps 2>/dev/null | wc -l)" | tee -a /tmp/seed.log
+          echo "SEED_DONE=1" | tee -a /tmp/seed.log
+
+      - name: "النفق العام"
+        run: |
+          set +e
+          ok=0
+          for u in "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64" "https://github.com/cloudflare/cloudflared/releases/download/2025.11.1/cloudflared-linux-amd64" "https://github.com/cloudflare/cloudflared/releases/download/2024.12.2/cloudflared-linux-amd64"; do
+            if curl -fsSL -o /tmp/cloudflared "$u"; then ok=1; echo "CLOUDFLARED_FROM=$u"; break; fi
+            echo "DOWNLOAD_FAILED=$u"
+          done
+          if [ "$ok" != "1" ]; then echo "NO_CLOUDFLARED"; exit 1; fi
           chmod +x /tmp/cloudflared
           nohup /tmp/cloudflared tunnel --url http://127.0.0.1:8000 --no-autoupdate > /tmp/tunnel.log 2>&1 &
           URL=""
           for n in $(seq 1 90); do
-            URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/tunnel.log | head -1 || true)
+            URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/tunnel.log | head -1)
             [ -n "$URL" ] && break
             sleep 2
           done
           echo "TUNNEL_URL=$URL"
+          BENCH="$HOME/frappe-bench"
+          SITE=$(ls "$BENCH/sites" | grep -v -e assets -e apps.txt -e common_site_config.json | head -1)
           if [ -n "$URL" ]; then
             H=${URL#https://}
             ln -sfn "$BENCH/sites/$SITE" "$BENCH/sites/$H" 2>/dev/null || true
-            (cd "$BENCH" && bench --site "$SITE" set-config host_name "$URL" >/dev/null 2>&1 && bench clear-cache >/dev/null 2>&1) || true
+            (cd "$BENCH" && bench --site "$SITE" set-config host_name "$URL" >/dev/null 2>&1; bench clear-cache >/dev/null 2>&1) || true
             sudo -n systemctl restart erpnext >/dev/null 2>&1 || true
-            sleep 6
+            sleep 8
             echo "PUBLIC_CODE=$(curl -s -o /dev/null -w '%{http_code}' -L "$URL/app")"
             echo "PUBLIC_LOGIN=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "{\"usr\":\"Administrator\",\"pwd\":\"$DEMO_ADMIN_PASSWORD\"}" "$URL/api/method/login")"
           fi
@@ -78,9 +86,24 @@ jobs:
             echo "ADMIN_USER=Administrator"
             echo "ADMIN_PASSWORD=$DEMO_ADMIN_PASSWORD"
             echo "STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            echo "JOB_TIMEOUT_MIN=355"
-          } > /tmp/demo-info.txt
-          cat /tmp/demo-info.txt
+          } | tee /tmp/demo-info.txt
+
+      - name: "ملخص"
+        if: always()
+        run: |
+          {
+            echo "### demo summary"
+            echo '```'
+            echo "TUNNEL_URL=$TUNNEL_URL"
+            cat /tmp/demo-info.txt 2>/dev/null
+            echo "--- seed.log ---"
+            tail -20 /tmp/seed.log 2>/dev/null
+            echo "--- tunnel.log ---"
+            tail -8 /tmp/tunnel.log 2>/dev/null
+            echo "--- install.log tail ---"
+            tail -12 /tmp/install.log 2>/dev/null
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: "حفظ بيانات الديمو"
         if: always()
@@ -89,26 +112,11 @@ jobs:
           name: demo-info
           path: |
             /tmp/demo-info.txt
-            /tmp/install.log
+            /tmp/seed.log
             /tmp/tunnel.log
+            /tmp/install.log
           if-no-files-found: warn
           retention-days: 7
-
-      - name: "نشر ملخص التشغيل"
-        if: always()
-        run: |
-          {
-            echo "### ملخص الديمو"
-            echo "TUNNEL_URL=$TUNNEL_URL"
-            echo '```'
-            echo "--- آخر ٤٠ سطر من install.log ---"
-            tail -40 /tmp/install.log 2>/dev/null || echo "no install.log"
-            echo "--- tunnel.log ---"
-            tail -10 /tmp/tunnel.log 2>/dev/null || echo "no tunnel.log"
-            echo "--- demo-info ---"
-            cat /tmp/demo-info.txt 2>/dev/null || echo "no demo-info"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: "إبقاء البيئة حية"
         run: |

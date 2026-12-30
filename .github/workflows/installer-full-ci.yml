@@ -64,6 +64,14 @@ jobs:
           echo "=== HOOKS" | tee -a /tmp/verify.log
           ls "$BENCH/apps" | tee -a /tmp/verify.log
           grep -n "fix_backup_headers\|after_request" "$BENCH/apps/restore_app/restore_app/hooks.py" 2>&1 | tee -a /tmp/verify.log
+          echo "=== SERVICE" | tee -a /tmp/verify.log
+          systemctl is-active frappe-bench-web 2>&1 | tee -a /tmp/verify.log
+          systemctl show -p ExecStart frappe-bench-web 2>&1 | cut -c1-300 | tee -a /tmp/verify.log
+          systemctl show -p ActiveEnterTimestamp frappe-bench-web 2>&1 | tee -a /tmp/verify.log
+          echo "CE_BEFORE_RESTART=$(curl -s -I -b /tmp/cjv -H "Host: $SITE" "http://127.0.0.1:8000/backups/$F" | grep -i '^content-encoding:' | tr -d '\r')" | tee -a /tmp/verify.log
+          sudo -n systemctl restart frappe-bench-web >/dev/null 2>&1 || true
+          sleep 8
+          echo "CE_AFTER_RESTART=$(curl -s -I -b /tmp/cjv -H "Host: $SITE" "http://127.0.0.1:8000/backups/$F" | grep -i '^content-encoding:' | tr -d '\r')" | tee -a /tmp/verify.log
           echo "=== RESTART_STATE" | tee -a /tmp/verify.log
           ps aux | grep -c '[b]ench serve' | tee -a /tmp/verify.log
           echo "=== BACKUP" | tee -a /tmp/verify.log
@@ -88,6 +96,9 @@ jobs:
           [ "$P" = "$DISK" ] && echo "PLAIN_MATCH=1" | tee -a /tmp/verify.log || echo "PLAIN_MATCH=0" | tee -a /tmp/verify.log
           [ "$C" = "$DISK" ] && echo "COMPRESSED_MATCH=1" | tee -a /tmp/verify.log || echo "COMPRESSED_MATCH=0" | tee -a /tmp/verify.log
           [ -z "$CE" ] && echo "CE_GONE=1" | tee -a /tmp/verify.log || echo "CE_GONE=0" | tee -a /tmp/verify.log
+          curl -s --compressed -b /tmp/cjv -o /tmp/v_comp2.bin -m 60 -H "Host: $SITE" "http://127.0.0.1:8000/backups/$F" || true
+          C2=$(stat -c%s /tmp/v_comp2.bin 2>/dev/null || echo 0)
+          echo "COMPRESSED_AFTER_RESTART=$C2" | tee -a /tmp/verify.log
           echo "=== FORM_LAYOUT" | tee -a /tmp/verify.log
           bash "$GITHUB_WORKSPACE/customizations/fix-item-form-layout.sh" "$SITE" "$BENCH" 2>&1 | grep -E 'IFL_OK|IFL_FIRST4_OK|IFL_SECTION_POS|IFL_MOVED_COUNT' | tee -a /tmp/verify.log
           echo "=== ITEM_CODE" | tee -a /tmp/verify.log

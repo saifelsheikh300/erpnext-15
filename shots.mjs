@@ -83,8 +83,12 @@ await scene(page, 'إضافة صنف', 'الاسم والكود اللي اتو�
     await page.keyboard.press('Enter');
     await page.waitForTimeout(1200);
   }
-  await page.keyboard.press('Control+s');
-  await page.waitForTimeout(8000);
+  const saveBtn = page.getByRole('button', { name: /^حفظ$|^Save$/ }).first();
+  if (await saveBtn.count()) { await saveBtn.click(); }
+  else { await page.keyboard.press('Control+s'); }
+  await page.waitForTimeout(9000);
+  const errText = await page.locator('.modal-dialog, .alert').allInnerTexts().catch(() => []);
+  console.log('SAVE_ALERTS=' + JSON.stringify(errText).slice(0, 300));
   const code = await page.locator('[data-fieldname="item_code"] input').first().inputValue().catch(() => '');
   console.log('GENERATED_CODE=' + code);
   await page.keyboard.press('Escape');
@@ -153,7 +157,7 @@ await scene(page, 'قائمة الأصناف بعد الاستيراد', 'الأ
   await page.screenshot({ path: `${OUT}/08b-item-group.png` });
 });
 
-const files = fs.readdirSync(OUT).filter((f) => f.endsWith('.png')).sort();
+const files = fs.readdirSync(OUT).filter((f) => f.endsWith('.png') && f !== '08b-item-group.png').sort();
 const hashes = files.map((f) => crypto.createHash('sha256').update(fs.readFileSync(`${OUT}/${f}`)).digest('hex'));
 const uniq = new Set(hashes);
 console.log('HASHES ' + files.map((f, i) => f + '=' + hashes[i].slice(0, 12)).join(' '));

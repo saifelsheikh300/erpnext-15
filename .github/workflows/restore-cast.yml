@@ -26,7 +26,7 @@ jobs:
       - name: "seed data and record restore cast"
         run: |
           set +e
-          BENCH="$HOME/frappe-bench"
+          BENCH="$HOME/frappe/frappe-bench"
           SITE=$(ls "$BENCH/sites" | grep -v -e assets -e apps.txt -e common_site_config.json | head -1)
           BASE="http://127.0.0.1:8000"
           CJ=/tmp/cj
@@ -42,7 +42,7 @@ jobs:
           command -v asciinema || echo "NO_ASCIINEMA"
           cat > /tmp/do_restore.sh <<'EOS'
           set -x
-          BENCH="$HOME/frappe-bench"
+          BENCH="$HOME/frappe/frappe-bench"
           SITE=$(ls "$BENCH/sites" | grep -v -e assets -e apps.txt -e common_site_config.json | head -1)
           cd "$BENCH"
           echo "=== 1) items before backup"
@@ -73,6 +73,17 @@ jobs:
             script --timing=/tmp/restore.timing -c "bash /tmp/do_restore.sh" /tmp/restore.typescript || true
           fi
           ls -l /tmp/restore.cast /tmp/restore.typescript 2>/dev/null || true
+          if [ -f /tmp/restore.cast ]; then
+            echo "CAST_B64_START"
+            base64 -w0 /tmp/restore.cast
+            echo
+            echo "CAST_B64_END"
+          elif [ -f /tmp/restore.typescript ]; then
+            echo "CAST_B64_START"
+            base64 -w0 /tmp/restore.typescript
+            echo
+            echo "CAST_B64_END"
+          fi
           {
             echo "### restore summary"
             echo "SITE=$SITE"

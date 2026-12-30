@@ -86,12 +86,49 @@ jobs:
           if [ -s sites/apps.txt ] && [ -n "$(tail -c1 sites/apps.txt)" ]; then echo >> sites/apps.txt; fi
           grep -qx plex_theme sites/apps.txt || echo plex_theme >> sites/apps.txt
           env/bin/pip install -e apps/plex_theme
-          bench --site site1.local install-app plex_theme 2>&1 | tee /tmp/theme.log
-          grep -q 'INSTALL_ITEM_CODES_OK' /tmp/theme.log
+          bench --site site1.local install-app plex_theme 2>&1 | tail -6
+          # غلاف بيكتب الـtraceback الحقيقي: bench execute بيبلع الاستثناء
+          cat > apps/plex_theme/plex_theme/ci_run_item_codes.py <<'PYWRAP'
+          import frappe
+
+
+          def run():
+              from plex_theme.setup import install_item_codes
+
+              try:
+                  install_item_codes()
+                  print("INSTALL_ITEM_CODES_OK")
+              except Exception:
+                  print("INSTALL_ITEM_CODES_FAIL")
+                  print(frappe.get_traceback())
+          PYWRAP
+          bench --site site1.local execute plex_theme.ci_run_item_codes.run 2>&1 | tee /tmp/codes.log
+          if grep -q 'INSTALL_ITEM_CODES_FAIL' /tmp/codes.log; then
+            echo "✖ install_item_codes رمت استثناء — التفاصيل فوق" >&2
+            exit 1
+          fi
+          grep -q 'INSTALL_ITEM_CODES_OK' /tmp/codes.log
           # نص السكربت المركّب على السايت لازم يبقى هو المعدّل
-          bench --site site1.local mariadb -N -B -e "select script from \`tabServer Script\` where name='Item Code Auto Hierarchical'" > /tmp/installed_script.txt
-          grep -qF 'prefix = "".join(codes[::-1])' /tmp/installed_script.txt
-          grep -qF 'len(codes) < 4' /tmp/installed_script.txt
+          cat > /tmp/dump_script.py <<'PY'
+          import os
+          import frappe
+
+          _sites = os.path.abspath("sites")
+          frappe.init(site="site1.local", sites_path=_sites)
+          try:
+              frappe.local.sites_path = _sites
+              frappe.local.site_path = _sites + "/site1.local"
+          except Exception:
+              pass
+          frappe.connect()
+          s = frappe.db.get_value("Server Script", "Item Code Auto Hierarchical", "script") or ""
+          open("/tmp/installed_script.py", "w", encoding="utf-8").write(s)
+          print("IC_INSTALLED_LEN=%d" % len(s))
+          frappe.destroy()
+          PY
+          env/bin/python /tmp/dump_script.py
+          grep -qF 'prefix = "".join(codes[::-1])' /tmp/installed_script.py
+          grep -qF 'len(codes) < 4' /tmp/installed_script.py
           echo "✔ السكربت المركّب على السايت هو النسخة المعدّلة"
 
       - name: "٥) زرع شجرتين وفحص الأكواد"

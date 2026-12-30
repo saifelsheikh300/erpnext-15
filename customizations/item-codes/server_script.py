@@ -29,4 +29,7 @@ if not doc.item_code:
                     max_serial = max(max_serial, int(tail))
             doc.item_code = prefix + str(max_serial + 1).zfill(4)
         else:
-            frappe.throw("اختر «مجموعة الصنف» الأول — كود السلعة بيتولد من كود المجموعة.")
+            # مفيش كود للمجموعة → مسلسل عادي. الحفظ ما يترفضش في أي حال.
+            row = frappe.db.sql("select max(cast(item_code as unsigned)) from tabItem where item_code regexp %s", ("^[0-9]{4}$",))
+            max_serial = (row and row[0][0]) or 0
+            doc.item_code = str(int(max_serial) + 1).zfill(4)

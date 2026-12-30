@@ -84,6 +84,15 @@ async function fillLink(page, field, value) {
 await scene(page, 'شاشة المخزون', 'workspace المخزون وكارت كتالوج العناصر', '.widget, .widget-group, [data-label="كتالوج العناصر"]', '01-stock-workspace.png', async () => {
   await page.goto(BASE + '/app/stock', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(9000);
+  // ننزل لكارت «كتالوج العناصر» بدل بلوك الإعداد الإنجليزي
+  const card = page.locator('text=كتالوج العناصر').first();
+  if (await card.count()) {
+    await card.scrollIntoViewIfNeeded().catch(() => {});
+    await page.waitForTimeout(1500);
+  } else {
+    await page.mouse.wheel(0, 700);
+    await page.waitForTimeout(1500);
+  }
   console.log('S01_URL=' + page.url());
 });
 
@@ -152,8 +161,15 @@ await scene(page, 'فتح المخزون', 'مخزن + صنف + كمية + سع�
   await page.waitForTimeout(7000);
   await fillLink(page, 'stock_entry_type', 'Material Receipt');
   await fillLink(page, 'to_warehouse', 'Stores - SEIF');
-  const addRow = page.locator('.grid-add-row').first();
-  if (await addRow.count()) { await addRow.click(); await page.waitForTimeout(2500); }
+  const addRow = page.locator('[data-fieldname="items"] .grid-add-row').first();
+  if (await addRow.count()) {
+    await addRow.scrollIntoViewIfNeeded().catch(() => {});
+    await addRow.click({ force: true }).catch(() => {});
+    await page.waitForTimeout(3000);
+  } else {
+    await page.keyboard.press('Tab');
+    await page.waitForTimeout(1500);
+  }
   const itemInp = page.locator('[data-fieldname="items"] [data-fieldname="item_code"] input').first();
   await itemInp.click();
   await itemInp.fill('جبنة');

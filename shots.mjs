@@ -67,17 +67,28 @@ await scene(page, 'قائمة الأصناف', 'قائمة الأصناف بال
   await page.waitForTimeout(4000);
 });
 
-await scene(page, 'إضافة صنف', 'الاسم والكود اللي اتولد لوحده', '[data-fieldname="item_name"] input', '02-new-item.png', async () => {
+await scene(page, 'إضافة صنف', 'الاسم والكود اللي اتولد لوحده بعد الحفظ', '[data-fieldname="item_code"] input', '02-new-item.png', async () => {
   await page.goto(BASE + '/app/item/new', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(5000);
-  const stamp = Date.now().toString().slice(-5);
-  const inp = page.locator('[data-fieldname="item_name"] input').first();
-  await inp.click();
-  await inp.type('صنف تجريبي ' + stamp, { delay: 40 });
+  const nameInput = page.locator('[data-fieldname="item_name"] input').first();
+  await nameInput.click();
+  await nameInput.fill('جبنة رومي كيلو');
   await page.keyboard.press('Tab');
-  await page.waitForTimeout(4000);
+  await page.waitForTimeout(1500);
+  const grp = page.locator('[data-fieldname="item_group"] input').first();
+  if (await grp.count()) {
+    await grp.click();
+    await grp.fill('أجبان');
+    await page.waitForTimeout(2500);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(1200);
+  }
+  await page.keyboard.press('Control+s');
+  await page.waitForTimeout(8000);
   const code = await page.locator('[data-fieldname="item_code"] input').first().inputValue().catch(() => '');
   console.log('GENERATED_CODE=' + code);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(800);
 });
 
 await scene(page, 'الاحتفاظ بالمخزون', 'تقرير أرصدة المخزون', null, '03-stock-balance.png', async () => {
@@ -108,6 +119,10 @@ await scene(page, 'استيراد البيانات', 'إضافة استيراد:
     await page.getByText('Insert New Records', { exact: false }).first().click().catch(() => {});
   }
   await page.waitForTimeout(2000);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(600);
+  await page.mouse.click(700, 700);
+  await page.waitForTimeout(800);
 });
 
 await scene(page, 'رفع ملف الفئات', 'ملف الفئات + مطابقة الأعمدة', '[data-fieldname="import_file"]', '06-import-upload.png', async () => {

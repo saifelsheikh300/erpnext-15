@@ -1,4 +1,4 @@
-# rev: 8 — v2ب: الزائر بياخد 403 (طبيعي)، والـ200 بيتأكد بجلسة Administrator
+# rev: 9 — v2ج: /app بيتابع التحويل (-L) و200، الزائر 403 على /backups طبيعي
 # rev: 5 — مجلد لوج إضافي قبل connect
 # rev: 4 — hooks.py سليم + فحص داخلي غير قاتل
 # rev: 3 — PIN على البرانش الصح + إصلاح frappe.init
@@ -137,7 +137,7 @@ jobs:
           NATIVE_SIZE=$(stat -c%s /tmp/native.bin 2>/dev/null || echo 0)
           if [ "$NATIVE_CODE" = "200" ]; then echo "NATIVE_200=1"; else echo "NATIVE_200=0"; fi
           if [ "$NATIVE_SIZE" = "$ON_DISK_SIZE" ]; then echo "NATIVE_SIZE_MATCH=1"; else echo "NATIVE_SIZE_MATCH=0"; fi
-          APP_CODE=$(curl -s -o /dev/null -m 30 -w '%{http_code}' -H "Host: site1.local" "http://127.0.0.1:8000/app")
+          APP_CODE=$(curl -sL -o /dev/null -m 30 -w '%{http_code}' -H "Host: site1.local" "http://127.0.0.1:8000/app")
           PING_CODE=$(curl -s -o /dev/null -m 30 -w '%{http_code}' -H "Host: site1.local" "http://127.0.0.1:8000/api/method/ping")
           echo "APP_CODE=$APP_CODE PING_CODE=$PING_CODE"
           if grep -q "redirect_backup_download" apps/restore_app/restore_app/hooks.py 2>/dev/null; then

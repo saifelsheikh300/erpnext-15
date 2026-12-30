@@ -404,14 +404,21 @@ jobs:
                   frappe.get_doc({"doctype": "Item Price", "item_code": code,
                                   "price_list": "Standard Selling",
                                   "price_list_rate": 120 + int(code[-2:])}).insert(ignore_permissions=True)
-          if wh and not frappe.db.exists("Bin", {"item_code": "RST-ITEM-01", "warehouse": wh}):
-              se = frappe.get_doc({"doctype": "Stock Entry", "stock_entry_type": "Material Receipt",
-                                   "company": company, "to_warehouse": wh,
-                                   "items": [{"item_code": "RST-ITEM-01", "qty": 10,
-                                              "t_warehouse": wh, "basic_rate": 120}]})
-              se.insert(ignore_permissions=True)
-              se.submit()
-              print("STOCK_ENTRY=" + se.name)
+          if wh:
+              try:
+                  if not frappe.db.get_value("Item", "RST-ITEM-01", "is_stock_item"):
+                      frappe.db.set_value("Item", "RST-ITEM-01", "is_stock_item", 1)
+                      frappe.db.commit()
+                  if not frappe.db.exists("Bin", {"item_code": "RST-ITEM-01", "warehouse": wh}):
+                      se = frappe.get_doc({"doctype": "Stock Entry", "stock_entry_type": "Material Receipt",
+                                           "company": company, "to_warehouse": wh,
+                                           "items": [{"item_code": "RST-ITEM-01", "qty": 10,
+                                                      "t_warehouse": wh, "basic_rate": 120}]})
+                      se.insert(ignore_permissions=True)
+                      se.submit()
+                      print("STOCK_ENTRY=" + se.name)
+              except Exception:
+                  print("STOCK_ERR=" + frappe.get_traceback().replace(chr(10), " ")[:300])
           frappe.db.commit()
           print("PRICES=%d" % frappe.db.count("Item Price"))
 

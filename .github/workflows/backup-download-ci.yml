@@ -1,3 +1,4 @@
+# rev: 4 — hooks.py سليم + فحص داخلي غير قاتل
 # rev: 3 — PIN على البرانش الصح + إصلاح frappe.init
 # rev: 2 — fix-backup-download.sh بعد إصلاح frappe.init
 name: backup-download-ci

@@ -5,7 +5,7 @@ on:
     paths:
       - '.github/workflows/restore-cast.yml'
 permissions:
-  contents: read
+  contents: write
 jobs:
   cast:
     runs-on: ubuntu-24.04
@@ -34,7 +34,7 @@ jobs:
           curl -s -c $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -d "{\"usr\":\"Administrator\",\"pwd\":\"$INSTPW\"}" "$BASE/api/method/login" -o /dev/null -w 'LOGIN=%{http_code}\n' 
           post() { curl -s --max-time 20 -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST "$BASE/api/resource/$1" -d "$2" -o /tmp/r.json -w "%{http_code}" || echo 000; }
           echo "GRP=$(post 'Item%20Group' '{"item_group_name":"مواد غذائية","parent_item_group":"All Item Groups","is_group":0}')"
-          for row in "05010001|ارز|مواد غذائية|Kg" "05010002|سكر|مواد غذائية|Kg" "05010003|مكرونة|مواد غذائية|Kg" "05010004|زيت|مواد غذائية|Litre" "05010005|شاي|مواد غذائية|Nos"; do
+          for row in "05010001|ارز|مواد غذائية|Kg" "05010002|سكر|مواد غذائية|Kg" "05010003|مكرونة|مواد غذائية|Kg" "05010004|زيت|مواد غذائية|Nos" "05010005|شاي|مواد غذائية|Nos"; do
             IFS='|' read -r code name grp uom <<< "$row"
             echo "$code=$(post Item "{\"item_code\":\"$code\",\"item_name\":\"$name\",\"item_group\":\"$grp\",\"stock_uom\":\"$uom\",\"is_stock_item\":1}")"
           done
@@ -56,7 +56,8 @@ jobs:
           bench --site "$SITE" mariadb -e "DELETE FROM tabItem ORDER BY name LIMIT 3;"
           bench --site "$SITE" mariadb -e "SELECT COUNT(*) AS items_after_delete FROM tabItem;"
           echo "=== 4) restore from backup"
-          yes | bench --site "$SITE" restore "$BENCH/sites/$SITE/private/backups/$BK" --force --db-root-password root
+          DBPASS=$(grep '^DBPASS=' "$HOME/erpnext-passwords.txt" | cut -d= -f2)
+          yes | bench --site "$SITE" restore "$BENCH/sites/$SITE/private/backups/$BK" --force --db-root-password "$DBPASS"
           echo "=== 5) migrate"
           bench --site "$SITE" migrate
           echo "=== 6) restart service"
@@ -74,6 +75,14 @@ jobs:
             script --timing=/tmp/restore.timing -c "bash /tmp/do_restore.sh" /tmp/restore.typescript || true
           fi
           ls -l /tmp/restore.cast /tmp/restore.typescript 2>/dev/null || true
+          mkdir -p demo-artifacts
+          cp /tmp/restore.cast demo-artifacts/restore.cast 2>/dev/null || cp /tmp/restore.typescript demo-artifacts/restore.typescript 2>/dev/null || true
+          git config user.name saifelsheikh300
+          git config user.email saifelsheikh300@users.noreply.github.com
+          git add -f demo-artifacts || true
+          git commit -m "restore cast" || true
+          git pull --rebase origin item-codes-v1 || true
+          git push origin HEAD:item-codes-v1 || true
           if [ -f /tmp/restore.cast ]; then
             echo "CAST_B64_START"
             base64 -w0 /tmp/restore.cast

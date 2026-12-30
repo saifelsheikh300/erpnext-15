@@ -356,7 +356,8 @@ jobs:
           tail -10 /tmp/setup.log
           grep -q "IS_SETUP_COMPLETE=True" /tmp/setup.log || { echo "SETUP_NOT_COMPLETE"; exit 1; }
           bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
-          pkill -f 'bench serve' 2>/dev/null; sleep 2
+          pkill -f 'bench serve' 2>/dev/null || true
+          sleep 2
           nohup bench serve --port 8000 > /tmp/serve.log 2>&1 &
           for i in $(seq 1 40); do
             curl -fsS -o /dev/null -H "Host: $SITE" http://127.0.0.1:8000/api/method/ping && break

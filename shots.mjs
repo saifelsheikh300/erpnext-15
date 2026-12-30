@@ -110,14 +110,11 @@ await scene(page, 'استيراد البيانات', 'إضافة استيراد:
   await page.waitForTimeout(2000);
 });
 
-await scene(page, 'رفع ملف الفئات', 'ملف الفئات + مطابقة الأعمدة', 'input[type=file]', '06-import-upload.png', async () => {
-  const save = page.getByRole('button', { name: /^حفظ$|^Save$/ }).first();
-  if (await save.count()) { await save.click(); }
-  await page.waitForTimeout(6000);
-  const attach = page.locator('button:has-text("إرفاق"), .attach-file-btn, [data-fieldname="import_file"] button, .btn-attach').first();
-  if (await attach.count()) { await attach.click(); await page.waitForTimeout(2000); }
-  await page.setInputFiles('input[type=file]', process.env.GROUPS_CSV || '/tmp/groups.csv');
-  await page.waitForTimeout(12000);
+await scene(page, 'رفع ملف الفئات', 'ملف الفئات + مطابقة الأعمدة', '[data-fieldname="import_file"]', '06-import-upload.png', async () => {
+  const di = process.env.DATA_IMPORT;
+  if (!di) throw new Error('DATA_IMPORT مش موجود');
+  await page.goto(BASE + '/app/data-import/' + di, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(8000);
 });
 
 await scene(page, 'نتيجة الاستيراد', 'Success + لوج الأكواد اللي اتولدت', null, '07-import-result.png', async () => {
@@ -129,6 +126,8 @@ await scene(page, 'نتيجة الاستيراد', 'Success + لوج الأكو�
     const t = await page.locator('body').innerText();
     if (/Success|نجاح|تم الاستيراد/.test(t)) break;
   }
+  await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+  await page.waitForTimeout(6000);
 });
 
 await scene(page, 'قائمة الأصناف بعد الاستيراد', 'الأكواد الهرمية بعد الاستيراد', '.list-row', '08-items-after.png', async () => {

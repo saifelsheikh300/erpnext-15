@@ -59,6 +59,13 @@ jobs:
           echo "=== APP_PAGES" | tee -a /tmp/verify.log
           A=$(curl -sL -o /dev/null -w '%{http_code}' -H "Host: $SITE" http://127.0.0.1:8000/app)
           echo "APP_CODE=$A" | tee -a /tmp/verify.log
+          echo "=== BACKUP_FIX_LOG" | tee -a /tmp/verify.log
+          tail -40 /tmp/backup_fix.log 2>&1 | tee -a /tmp/verify.log
+          echo "=== HOOKS" | tee -a /tmp/verify.log
+          ls "$BENCH/apps" | tee -a /tmp/verify.log
+          grep -n "fix_backup_headers\|after_request" "$BENCH/apps/restore_app/restore_app/hooks.py" 2>&1 | tee -a /tmp/verify.log
+          echo "=== RESTART_STATE" | tee -a /tmp/verify.log
+          ps aux | grep -c '[b]ench serve' | tee -a /tmp/verify.log
           echo "=== BACKUP" | tee -a /tmp/verify.log
           ADMINPASS=$(grep -m1 '^ADMINPASS=' "$HOME/erpnext-passwords.txt" | cut -d= -f2-)
           echo "ADMINPASS_LEN=${#ADMINPASS}" | tee -a /tmp/verify.log

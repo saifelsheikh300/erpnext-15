@@ -421,9 +421,16 @@ jobs:
           if items and wh:
               code = items[0]["name"]
               try:
-                  if not frappe.db.get_value("Item", code, "is_stock_item"):
-                      frappe.db.set_value("Item", code, "is_stock_item", 1)
-                      frappe.db.commit()
+                  # الصنف لازم يبقى مخزني فعلاً: بنحفظ المستند مش بنغيّر القيمة في الداتابيز بس
+                  for it in items:
+                      if not frappe.db.get_value("Item", it["name"], "is_stock_item"):
+                          d = frappe.get_doc("Item", it["name"])
+                          d.is_stock_item = 1
+                          d.flags.ignore_permissions = True
+                          d.save()
+                  frappe.db.commit()
+                  frappe.clear_cache(doctype="Item")
+                  print("STOCK_ITEMS_OK")
                   if not frappe.db.exists("Bin", {"item_code": code, "warehouse": wh}):
                       se = frappe.get_doc({"doctype": "Stock Entry", "stock_entry_type": "Material Receipt",
                                            "company": company, "to_warehouse": wh,
@@ -434,7 +441,7 @@ jobs:
                       print("STOCK_ENTRY=" + se.name)
                   print("BIN_QTY=" + str(frappe.db.get_value("Bin", {"item_code": code, "warehouse": wh}, "actual_qty")))
               except Exception:
-                  print("STOCK_ERR=" + frappe.get_traceback().replace(chr(10), " ")[:300])
+                  print("STOCK_ERR=" + frappe.get_traceback().replace(chr(10), " ")[:400])
           frappe.db.commit()
           print("PRICES=%d" % frappe.db.count("Item Price"))
 

@@ -58,6 +58,27 @@ else
   ok "مفيش هوك تحويل في hooks.py (تمام)"
 fi
 
+if grep -q "fix_backup_headers" "$HOOKS" 2>/dev/null; then
+  ok "هوك after_request موجود في hooks.py"
+else
+  "$BENCH_DIR/env/bin/python" - "$HOOKS" <<'PYAFTER'
+import sys
+
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+entry = '\t"restore_app.api.fix_backup_headers",\n'
+if "after_request = [" in s:
+    s = s.replace("after_request = [", "after_request = [\n" + entry, 1)
+else:
+    if s and not s.endswith("\n"):
+        s += "\n"
+    s += '\nafter_request = [\n' + entry + ']\n'
+open(p, "w", encoding="utf-8").write(s)
+print("AFTER_REQUEST_ADDED")
+PYAFTER
+  ok "هوك after_request اتضاف (بيشيل Content-Encoding من /backups/)"
+fi
+
 if grep -q "backups_fix.js" "$HOOKS" 2>/dev/null; then
   "$BENCH_DIR/env/bin/python" - "$HOOKS" <<'PYJS'
 import re
@@ -121,6 +142,16 @@ if [ -n "$LATEST_FILE" ]; then
     *)    die "رد غير متوقع (كود ${LOC%% *})" ;;
   esac
   # /app بيحوّل على /app/ أو /login — بنمشي مع التحويل ونتأكد إن النهاية 200
+  # الاختبار الحاسم: عميل بيفكّ gzip (زي المتصفح) لازم يستلم نفس الملف
+  curl -s --compressed -o /tmp/fb_comp.bin -m 60 -H "Host: $SITE" "http://127.0.0.1:$PORT/backups/$LATEST_FILE" || true
+  COMP_SIZE=$(stat -c%s /tmp/fb_comp.bin 2>/dev/null || echo 0)
+  if [ "$COMP_SIZE" = "$DISK_SIZE" ] && cmp -s /tmp/fb_comp.bin "$BENCH_DIR/sites/$SITE/private/backups/$LATEST_FILE"; then
+    ok "الطلب المضغوط (--compressed) رجّع نفس الملف بالظبط ($COMP_SIZE بايت)"
+  else
+    bad "الطلب المضغوط رجّع $COMP_SIZE بايت بدل $DISK_SIZE — المتصفح هينزّل ملف تالف"
+  fi
+  CE=$(curl -s -I -H "Host: $SITE" "http://127.0.0.1:$PORT/backups/$LATEST_FILE" | grep -i '^content-encoding:' | tr -d '\r' || true)
+  if [ -z "$CE" ]; then ok "مفيش Content-Encoding في الرد (تمام)"; else bad "لسه فيه $CE"; fi
   APP_CODE=$(curl -sL -o /dev/null -m 30 -w '%{http_code}' -H "Host: $SITE" "http://127.0.0.1:$PORT/app")
   PING_CODE=$(curl -s -o /dev/null -m 30 -w '%{http_code}' -H "Host: $SITE" "http://127.0.0.1:$PORT/api/method/ping")
   echo "   /app => $APP_CODE   /api/method/ping => $PING_CODE"

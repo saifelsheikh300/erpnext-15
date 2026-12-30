@@ -67,12 +67,36 @@ await scene(page, 'قائمة الأصناف', 'قائمة الأصناف بال
   await page.waitForTimeout(4000);
 });
 
-await scene(page, 'صنف محفوظ', 'كود السلعة اللي اتولد لوحده من شجرة الفئات', '[data-fieldname="item_code"] input', '02-new-item.png', async () => {
-  await page.goto(BASE + '/app/item/01010001', { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(7000);
+await scene(page, 'صنف محفوظ', 'صنف جديد اتحفظ من الشاشة وكوده اتولد لوحده', '[data-fieldname="item_code"] input', '02-new-item.png', async () => {
+  await page.goto(BASE + '/app/item/new', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(5000);
+  const nm = page.locator('[data-fieldname="item_name"] input').first();
+  await nm.click();
+  await nm.fill('جبنة رومي كيلو');
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(1200);
+  const g = page.locator('[data-fieldname="item_group"] input').first();
+  await g.click();
+  await g.fill('أجبان');
+  await page.waitForTimeout(2500);
+  const opt = page.locator('.awesomplete ul li, .awesomplete li').first();
+  if (await opt.count()) { await opt.click(); } else { await page.keyboard.press('Enter'); }
+  await page.waitForTimeout(2000);
+  const uom = page.locator('[data-fieldname="stock_uom"] input').first();
+  if (!(await uom.inputValue().catch(() => ''))) {
+    await uom.click();
+    await uom.fill('Nos');
+    await page.waitForTimeout(2000);
+    const o2 = page.locator('.awesomplete ul li, .awesomplete li').first();
+    if (await o2.count()) { await o2.click(); } else { await page.keyboard.press('Enter'); }
+    await page.waitForTimeout(1500);
+  }
+  await page.locator('.primary-action').first().click({ force: true });
+  await page.waitForTimeout(9000);
   const code = await page.locator('[data-fieldname="item_code"] input').first().inputValue().catch(() => '');
-  const nm = await page.locator('[data-fieldname="item_name"] input').first().inputValue().catch(() => '');
-  console.log('SHOWN_ITEM_CODE=' + code + ' SHOWN_ITEM_NAME=' + nm);
+  const name = await page.locator('[data-fieldname="item_name"] input').first().inputValue().catch(() => '');
+  console.log('SHOT02_CODE=' + code + ' SHOT02_NAME=' + name + ' SHOT02_URL=' + page.url());
+  if (!code) { throw new Error('SHOT02_NO_CODE'); }
 });
 
 await scene(page, 'الاحتفاظ بالمخزون', 'تقرير أرصدة المخزون', null, '03-stock-balance.png', async () => {

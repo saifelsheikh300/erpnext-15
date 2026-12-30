@@ -139,9 +139,12 @@ BENCH_PY="$BENCH_DIR/env/bin/python"
 [ -x "$BENCH_PY" ] || BENCH_PY=python3
 "$BENCH_PY" "$HELPER" "$BENCH_DIR/sites" "$SITE" save > /tmp/admin_auth.out 2>&1
 AUTH_OUT=$(grep -o 'AUTHJSON=.*' /tmp/admin_auth.out 2>/dev/null | sed 's/^AUTHJSON=//')
-if [ -z "$AUTH_OUT" ]; then
+if [ -z "$AUTH_OUT" ] || ! printf '%s' "$AUTH_OUT" | python3 -c "import json,sys;json.load(sys.stdin)" 2>/dev/null; then
     bad "مش قادر أقرا صف Administrator من __Auth"
-    tail -6 /tmp/admin_auth.out
+    echo "  آخر اللوج:"
+    tail -12 /tmp/admin_auth.out
+    grep -E 'AUTH_TABLE=|TABUSER_HAS_PASSWORD=|AUTH_ERR=' /tmp/admin_auth.out | head -4
+    exit 1
 fi
 eval "$(printf '%s' "$AUTH_OUT" | python3 -c "
 import json,sys
@@ -166,17 +169,21 @@ elif [ -n "$N_HASH" ]; then
     PASSWORD_MODE="snapshot"
     ok "كلمة السر محفوظة كـhash في __Auth (هيرجع نفس الصف بعد التفريت)"
 else
-    PASSWORD_MODE="new"
-    ADMIN_PLAIN=$(python3 -c "import secrets,string;print(''.join(secrets.choice(string.ascii_letters+string.digits) for _ in range(14)))")
-    warn "مفيش صف Administrator في __Auth — هيتحط باسورد جديد بعد التفريت."
-    warn "الباسورد الجديد للـAdministrator: $ADMIN_PLAIN"
+    bad "مفيش صف Administrator في __Auth — مش هكمل (مش هنغيّر باسورد الدخول)."
+    echo "  تشخيص:"
+    grep -E 'AUTH_ALL=|AUTH_TOTAL=' /tmp/admin_auth.out | head -3
+    exit 1
 fi
 
 echo "== ٤) إعادة تثبيت السايت (بيانات فاضية، نفس التطبيقات) =="
 APPS_BEFORE=$("$BENCH_BIN" --site "$SITE" list-apps 2>/dev/null | cut -d' ' -f1 | tr '\n' ' ')
 say "التطبيقات قبل: $APPS_BEFORE"
 if "$BENCH_BIN" --site "$SITE" reinstall --help 2>&1 | grep -q -- '--admin-password'; then
-    REINSTALL_OUT=$("$BENCH_BIN" --site "$SITE" reinstall --yes --admin-password "$ADMIN_PLAIN" 2>&1)
+    if [ -n "$ADMIN_PLAIN" ]; then
+        REINSTALL_OUT=$("$BENCH_BIN" --site "$SITE" reinstall --yes --admin-password "$ADMIN_PLAIN" 2>&1)
+    else
+        REINSTALL_OUT=$("$BENCH_BIN" --site "$SITE" reinstall --yes --admin-password "$(python3 -c 'import secrets,string;print("".join(secrets.choice(string.ascii_letters+string.digits) for _ in range(16)))')" 2>&1)
+    fi
 else
     REINSTALL_OUT=$(printf 'y\n%s\n%s\n' "$ADMIN_PLAIN" "$ADMIN_PLAIN" | "$BENCH_BIN" --site "$SITE" reinstall 2>&1)
 fi
@@ -202,8 +209,6 @@ if [ -n "$ADMIN_PLAIN" ]; then
         bad "كلمة السر متغيرتش زي ما هي — راجعها بنفسك"
     fi
     ok "كلمة السر رجعت زي ما كانت"
-elif [ "${PASSWORD_MODE:-none}" = "new" ]; then
-    ok "الباسورد الجديد اتحط وقت التفريت — اكتبه من التقرير فوق"
 else
     BENCH_PY="$BENCH_DIR/env/bin/python"
     [ -x "$BENCH_PY" ] || BENCH_PY=python3
@@ -251,10 +256,18 @@ echo "  قيود GL: ${GL:-؟}  (المطلوب 0)"
 echo "  التطبيقات: $APPS_AFTER"
 echo "  رد الموقع على البورت $PORT: ${HTTP:-فشل}"
 echo "  الشكل: $HEALTH"
+if [ "${PASSWORD_MODE:-}" = "plain" ]; then
+    echo "  LOGIN: Administrator / زي ما كان"
+else
+    echo "  LOGIN: Administrator / زي ما كان (صف __Auth اترجع زي ما هو)"
+fi
 
 PROBLEMS=""
 [ "${ITEMS:-1}" = "0" ] || PROBLEMS="$PROBLEMS أصناف-مش-صفر"
-[ "${AR_GROUPS:-1}" = "0" ] || PROBLEMS="$PROBLEMS فئات-مش-صفر"
+if [ "${AR_GROUPS:-1}" != "0" ]; then
+    EXTRA_CODED=$("$BENCH_BIN" --site "$SITE" mariadb -N -B -e "select count(*) from \`tabItem Group\` where custom_item_group_code is not null and custom_item_group_code != '' and name not in ('Products','Consumable')" 2>/dev/null | head -1)
+    [ "${EXTRA_CODED:-1}" = "0" ] || PROBLEMS="$PROBLEMS فئات-بكود-زيادة"
+fi
 case "${HTTP:-000}" in 2*|3*) ;; *) PROBLEMS="$PROBLEMS الموقع-مش-بيرد" ;; esac
 for a in erpnext restore_app plex_theme; do
     echo "$APPS_AFTER" | grep -q "$a" || PROBLEMS="$PROBLEMS $a-مش-مركب"

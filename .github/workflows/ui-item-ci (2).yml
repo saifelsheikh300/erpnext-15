@@ -203,7 +203,10 @@ jobs:
           set -eo pipefail
           export PATH="$HOME/.local/bin:$PATH"
           cd "$HOME/frappe/frappe-bench"
+          echo "site1.local" > sites/currentsite.txt
           nohup bench serve --port 8000 > /tmp/serve.log 2>&1 &
+          sleep 5
+          tail -5 /tmp/serve.log
           for i in $(seq 1 60); do
             curl -sf -o /dev/null http://127.0.0.1:8000/api/method/ping && break
             sleep 3

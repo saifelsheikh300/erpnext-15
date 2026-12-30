@@ -81,41 +81,49 @@ say "مجلد النسخ الاحتياطية مش هيتلمس: $BK_DIR"
 
 echo
 echo "== ٣) حفظ كلمة سر Administrator =="
-# frappe v15 بيخزّن الباسورد كـhash + salt في __Auth (مش في tabUser ومش مشفّر)،
-# فبناخد snapshot للصف ونرجّعه بعد الـreinstall — الباسورد بيفضل زي ما هو من غير ما نعرفه.
-# كل حاجة بتتنفذ جوه frappe نفسه (نفس اتصال الداتابيز بتاع السايت) عشان ما نعتمدش على schema ولا على عميل mysql.
-HELPER_DIR=$(mktemp -d)
-cat > "$HELPER_DIR/reset_admin_helper.py" <<'PYHELPER'
+# frappe v15 بيخزّن الباسورد كـhash + salt في __Auth (مش في tabUser ومش مشفّر).
+# بناخد snapshot للصف ونرجّعه بعد الـreinstall، فالباسورد بيفضل زي ما هو من غير ما نعرفه.
+# بننفّذ جوه frappe نفسه (نفس اتصال السايت) — bench execute بيعمل eval للاسم فمش بيلاقي الموديول.
+HELPER="$BENCH_DIR/.reset_admin_helper.py"
+cat > "$HELPER" <<'PYHELPER'
 import json
+import sys
 
 import frappe
 
+sites_path, site, mode = sys.argv[1], sys.argv[2], sys.argv[3]
+frappe.init(site=site, sites_path=sites_path)
+frappe.connect()
+frappe.set_user("Administrator")
 
-def _rows():
+
+def rows():
     return frappe.db.sql(
         "select fieldname, password, salt from __Auth where doctype='User' and name='Administrator'",
         as_dict=True,
     )
 
 
-def save():
-    print("AUTHJSON=" + json.dumps(_rows()))
-
-
-def restore(fieldname, password, salt):
+if mode == "save":
+    print("AUTHJSON=" + json.dumps(rows()))
+else:
+    fieldname, password, salt = sys.argv[4], sys.argv[5], sys.argv[6]
     frappe.db.sql("delete from __Auth where doctype='User' and name='Administrator'")
     frappe.db.sql(
         "insert into __Auth (doctype, name, fieldname, password, salt) values ('User', 'Administrator', %s, %s, %s)",
         (fieldname, password, salt),
     )
     frappe.db.commit()
-    print("AUTHJSON=" + json.dumps(_rows()))
+    print("AUTHJSON=" + json.dumps(rows()))
+frappe.destroy()
 PYHELPER
-PYTHONPATH="$HELPER_DIR:${PYTHONPATH:-}" "$BENCH_BIN" --site "$SITE" execute reset_admin_helper.save > /tmp/admin_auth.out 2>&1
+BENCH_PY="$BENCH_DIR/env/bin/python"
+[ -x "$BENCH_PY" ] || BENCH_PY=python3
+"$BENCH_PY" "$HELPER" "$BENCH_DIR/sites" "$SITE" save > /tmp/admin_auth.out 2>&1
 AUTH_OUT=$(grep -o 'AUTHJSON=.*' /tmp/admin_auth.out 2>/dev/null | sed 's/^AUTHJSON=//')
 if [ -z "$AUTH_OUT" ]; then
     bad "مش قادر أقرا صف Administrator من __Auth"
-    tail -5 /tmp/admin_auth.out
+    tail -6 /tmp/admin_auth.out
 fi
 eval "$(printf '%s' "$AUTH_OUT" | python3 -c "
 import json,sys
@@ -128,7 +136,6 @@ print(\"N_FIELD='%s'\" % (r.get('fieldname') or 'password'))
 print(\"N_HASH='%s'\" % (r.get('password') or ''))
 print(\"N_SALT='%s'\" % (r.get('salt') or ''))
 ")"
-# المسار الأول (لو الباسورد مشفّر وممكن يتقرا): نستخدمه لو موجود
 ADMIN_PLAIN=$("$BENCH_BIN" --site "$SITE" execute frappe.utils.password.get_decrypted_password --args '["User", "Administrator", "password"]' 2>/dev/null | tr -d '"' | head -1)
 case "$ADMIN_PLAIN" in ""|None|null|False) ADMIN_PLAIN="" ;; esac
 
@@ -172,11 +179,13 @@ if [ -n "$ADMIN_PLAIN" ]; then
     fi
     ok "كلمة السر رجعت زي ما كانت"
 else
-    PYTHONPATH="$HELPER_DIR:${PYTHONPATH:-}" "$BENCH_BIN" --site "$SITE" execute reset_admin_helper.restore --args "['${N_FIELD:-password}', '$N_HASH', '$N_SALT']" > /tmp/admin_restore.out 2>&1
+    BENCH_PY="$BENCH_DIR/env/bin/python"
+    [ -x "$BENCH_PY" ] || BENCH_PY=python3
+    "$BENCH_PY" "$HELPER" "$BENCH_DIR/sites" "$SITE" restore "${N_FIELD:-password}" "$N_HASH" "$N_SALT" > /tmp/admin_restore.out 2>&1
     GOT=$(grep -o 'AUTHJSON=.*' /tmp/admin_restore.out 2>/dev/null | sed 's/^AUTHJSON=//')
     if [ -z "$GOT" ]; then
         bad "إرجاع صف __Auth فشل"
-        tail -5 /tmp/admin_restore.out
+        tail -6 /tmp/admin_restore.out
     elif [ "$GOT" = "$AUTH_OUT" ]; then
         ok "صف __Auth رجع زي ما كان بالحرف — نفس الباسورد بالظبط"
     else

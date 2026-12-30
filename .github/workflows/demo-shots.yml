@@ -525,6 +525,17 @@ jobs:
           if [ -z "$DI_NAME" ]; then echo "IMPORT_PREP_FAIL"; exit 1; fi
           echo "DATA_IMPORT=$DI_NAME" >> "$GITHUB_ENV"
 
+      - name: "٦د) تطبيق سكربتات كود الصنف (fix-item-codes.sh)"
+        env:
+          IC_PIN: ${{ github.sha }}
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          bash "$GITHUB_WORKSPACE/fix-item-codes.sh" site1.local "$PWD" 2>&1 | tee /tmp/fix_ic.log
+          grep -q 'IC_ITEM_CODE_REQD=0' /tmp/fix_ic.log || { echo "ITEM_CODE_STILL_REQUIRED"; exit 1; }
+          echo "FIX_IC_OK"
+
       - name: "٧ب) اختبار إنشاء صنف من الشاشة (client + server script)"
         run: |
           set -eo pipefail

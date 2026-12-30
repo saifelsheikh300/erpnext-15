@@ -83,11 +83,27 @@ jobs:
           set -eo pipefail
           export PATH="$HOME/.local/bin:$PATH"
           cd "$HOME/frappe/frappe-bench"
-          cat > apps/plex_theme/plex_theme/ci_ui_prep.py <<'PY'
+          cat > /tmp/ui_prep.py <<'PY'
+          import os
+          import sys
+
           import frappe
 
+          sites = os.path.abspath("sites")
+          for d in (sites + "/site1.local/logs", sites + "/logs", "site1.local/logs", "logs",
+                    os.path.expanduser("~/frappe/logs")):
+              os.makedirs(d, exist_ok=True)
+          frappe.init(site="site1.local", sites_path=sites)
+          try:
+              frappe.local.sites_path = sites
+              frappe.local.site_path = sites + "/site1.local"
+          except Exception:
+              pass
+          frappe.connect()
+          frappe.set_user("Administrator")
+          mode = sys.argv[1] if len(sys.argv) > 1 else "seed"
 
-          def finish_setup():
+          if mode == "setup":
               args = {"language": "ar", "country": "Egypt", "timezone": "Africa/Cairo",
                       "currency": "EGP", "company_name": "شركة سيف", "company_abbr": "SEIF",
                       "chart_of_accounts": "Standard", "full_name": "Administrator",
@@ -109,65 +125,57 @@ jobs:
                   frappe.db.set_single_value("System Settings", "language", "ar")
                   frappe.db.commit()
               print("IS_SETUP_COMPLETE=" + str(frappe.is_setup_complete()))
-              print("COMPANIES=" + str(frappe.get_all("Company", pluck="name")))
 
-
-          def seed_groups():
-              frappe.set_user("Administrator")
+          elif mode == "seed":
               if not frappe.db.exists("UOM", "Nos"):
                   frappe.get_doc({"doctype": "UOM", "uom_name": "Nos"}).insert(ignore_permissions=True)
-              root = "All Item Groups"
               if not frappe.db.exists("Item Group", "أغذية"):
                   frappe.get_doc({"doctype": "Item Group", "item_group_name": "أغذية",
-                                  "parent_item_group": root, "is_group": 1,
+                                  "parent_item_group": "All Item Groups", "is_group": 1,
                                   "custom_item_group_code": "95"}).insert(ignore_permissions=True)
               if not frappe.db.exists("Item Group", "أجبان"):
                   frappe.get_doc({"doctype": "Item Group", "item_group_name": "أجبان",
                                   "parent_item_group": "أغذية", "is_group": 0,
                                   "custom_item_group_code": "01"}).insert(ignore_permissions=True)
-              if frappe.db.exists("DocType", "Stock Settings"):
-                  frappe.db.set_single_value("Stock Settings", "custom_item_code_mode", "Hierarchical")
+              try:
+                  if frappe.get_meta("Stock Settings").get_field("custom_item_code_mode"):
+                      frappe.db.set_single_value("Stock Settings", "custom_item_code_mode", "Hierarchical")
+              except Exception:
+                  print("MODE_FIELD_SKIP")
               frappe.db.commit()
               print("GROUPS=" + str(frappe.get_all("Item Group", pluck="name")))
               print("CODES=" + str(frappe.get_all("Item Group",
                                                   filters={"custom_item_group_code": ["!=", ""]},
                                                   fields=["name", "custom_item_group_code"])))
 
-
-          def check_meta():
-              frappe.set_user("Administrator")
-              meta = frappe.get_meta("Item")
-              f = meta.get_field("item_code")
+          elif mode == "meta":
+              f = frappe.get_meta("Item").get_field("item_code")
               print("ITEM_CODE_REQD=" + str(f.reqd))
               print("PROPERTY_SETTERS=" + str(frappe.get_all("Property Setter",
-                                                            filters={"doc_type": "Item",
-                                                                     "field_name": "item_code"},
+                                                            filters={"doc_type": "Item", "field_name": "item_code"},
                                                             fields=["property", "value"])))
-              ss = frappe.get_all("Server Script", filters={"script_type": "DocType Event"},
-                                  fields=["name", "enabled", "doctype_event", "reference_doctype"])
-              print("SERVER_SCRIPTS=" + str(ss))
-              cs = frappe.get_all("Client Script", fields=["name", "enabled", "dt"])
-              print("CLIENT_SCRIPTS=" + str(cs))
-              frappe.db.commit()
+              print("SERVER_SCRIPTS=" + str(frappe.get_all("Server Script",
+                                                           filters={"reference_doctype": "Item"},
+                                                           fields=["name", "enabled", "doctype_event", "disabled"])))
+              print("CLIENT_SCRIPTS=" + str(frappe.get_all("Client Script", fields=["name", "enabled", "dt"])))
 
-
-          def items_so_far():
-              frappe.set_user("Administrator")
-              rows = frappe.get_all("Item", fields=["name", "item_code", "item_name", "item_group"])
-              print("ITEMS=" + str(rows))
-
-
-          def disable_client_script():
-              frappe.set_user("Administrator")
+          elif mode == "disable":
               names = frappe.get_all("Client Script", filters={"dt": "Item"}, pluck="name")
               for n in names:
                   frappe.db.set_value("Client Script", n, "enabled", 0)
               frappe.db.commit()
               print("DISABLED=" + str(names))
               print("CLIENT_SCRIPTS_NOW=" + str(frappe.get_all("Client Script", fields=["name", "enabled"])))
+
+          elif mode == "items":
+              print("ITEMS=" + str(frappe.get_all("Item",
+                                                  fields=["name", "item_code", "item_name", "item_group"])))
+
+          frappe.db.commit()
+          frappe.destroy()
           PY
-          bench --site "$SITE" execute plex_theme.ci_ui_prep.finish_setup 2>&1 | tail -5
-          bench --site "$SITE" execute plex_theme.ci_ui_prep.seed_groups 2>&1 | tail -5
+          env/bin/python /tmp/ui_prep.py setup 2>&1 | tail -6
+          env/bin/python /tmp/ui_prep.py seed 2>&1 | tail -6
 
       - name: "٥) تركيب سكربتات الكود (نفس fix-item-codes.sh اللي بيتشحن)"
         env:
@@ -178,7 +186,7 @@ jobs:
           cd "$HOME/frappe/frappe-bench"
           bash "$GITHUB_WORKSPACE/fix-item-codes.sh" "$SITE" "$PWD" 2>&1 | tee /tmp/fix.log
           grep -q 'IC_CLIENT_HAS_PREVIEW=1' /tmp/fix.log || { echo "CLIENT_SCRIPT_MISSING"; exit 1; }
-          bench --site "$SITE" execute plex_theme.ci_ui_prep.check_meta 2>&1 | tee /tmp/meta.log
+          env/bin/python /tmp/ui_prep.py meta 2>&1 | tee /tmp/meta.log
           grep -q 'ITEM_CODE_REQD=0' /tmp/meta.log || { echo "ITEM_CODE_STILL_REQUIRED"; exit 1; }
 
       - name: "٦) تشغيل السيرفر"
@@ -213,7 +221,7 @@ jobs:
           set -eo pipefail
           export PATH="$HOME/.local/bin:$PATH"
           cd "$HOME/frappe/frappe-bench"
-          bench --site "$SITE" execute plex_theme.ci_ui_prep.disable_client_script 2>&1 | tee /tmp/dis.log
+          env/bin/python /tmp/ui_prep.py disable 2>&1 | tee /tmp/dis.log
           grep -q 'CLIENT_SCRIPTS_NOW=[]' /tmp/dis.log || echo "WARN_STILL_ENABLED"
           cd "$GITHUB_WORKSPACE"
           UI_ITEM_NAME="جبنة بيضاء كيلو" UI_ITEM_GROUP="أجبان" node ui-item-test.mjs 2>&1 | tee /tmp/ui_b.log
@@ -228,9 +236,11 @@ jobs:
           set -eo pipefail
           export PATH="$HOME/.local/bin:$PATH"
           cd "$HOME/frappe/frappe-bench"
-          bench --site "$SITE" execute plex_theme.ci_ui_prep.items_so_far 2>&1 | tee /tmp/items.log
+          env/bin/python /tmp/ui_prep.py items 2>&1 | tee /tmp/items.log
           N=$(bench --site "$SITE" mariadb -N -B -e "select count(*) from tabItem where item_code regexp '^9501[0-9]{4}$'" | tr -dc '0-9')
-          echo "CODED_ITEMS=$N"
+          N1=$(bench --site "$SITE" mariadb -N -B -e "select count(*) from tabItem where item_name='جبنة رومي كيلو' and item_code regexp '^9501[0-9]{4}$'" | tr -dc '0-9')
+          N2=$(bench --site "$SITE" mariadb -N -B -e "select count(*) from tabItem where item_name='جبنة بيضاء كيلو' and item_code regexp '^9501[0-9]{4}$'" | tr -dc '0-9')
+          echo "CODED_ITEMS=$N ITEM_A=$N1 ITEM_B=$N2"
           {
             echo ""
             echo "## إنشاء صنف من الشاشة"
@@ -245,4 +255,6 @@ jobs:
             grep -E '^(ITEM_CODE_REQD|PROPERTY_SETTERS|SERVER_SCRIPTS)' /tmp/meta.log | sed 's/^/- /'
           } >> "$GITHUB_STEP_SUMMARY"
           [ "${N:-0}" -ge 2 ] || { echo "DB_CODED_ITEMS_TOO_FEW=$N"; exit 1; }
+          [ "${N1:-0}" -ge 1 ] || { echo "ITEM_A_NOT_SAVED_WITH_CODE"; exit 1; }
+          [ "${N2:-0}" -ge 1 ] || { echo "ITEM_B_NOT_SAVED_WITH_CODE"; exit 1; }
           echo "UI_ITEM_CI_OK"

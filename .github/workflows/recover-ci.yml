@@ -114,7 +114,7 @@ jobs:
           cd "$HOME/frappe/frappe-bench"
           bench --site site1.local backup --with-files 2>&1 | tee /tmp/bk.log
           ls -l sites/site1.local/private/backups | tail -6
-          ITEMS=$(bench --site site1.local mariadb -N -B -e 'select count(*) from tabItem' | tr -dc '0-9')
+          ITEMS=$(bench --site site1.local mariadb -N -B -e 'select count(*) from tabItem' 2>/dev/null | tr -dc '0-9' || true)
           echo "ITEMS_SEED=$ITEMS" | tee /tmp/before.txt
           [ "$ITEMS" = "5" ]
 
@@ -125,7 +125,7 @@ jobs:
           cd "$HOME/frappe/frappe-bench"
           bench --site site1.local mariadb -e 'RENAME TABLE `tabDocType` TO `tabDocType_broken`' 2>&1 | tail -2 || true
           bench --site site1.local mariadb -e 'RENAME TABLE `tabWebsite Settings` TO `tabWebsiteSettings_broken`' 2>&1 | tail -2 || true
-          DOCS=$(bench --site site1.local mariadb -N -B -e 'select count(*) from tabDocType' 2>/dev/null | tr -dc '0-9')
+          DOCS=$(bench --site site1.local mariadb -N -B -e 'select count(*) from tabDocType' 2>/dev/null | tr -dc '0-9' || true)
           echo "DOCTYPES_AFTER_BREAK=[$DOCS]"
           [ -z "$DOCS" ] || [ "$DOCS" = "0" ]
 
@@ -136,14 +136,14 @@ jobs:
           cd "$HOME/frappe/frappe-bench"
           bash "$GITHUB_WORKSPACE/recover-site.sh" site1.local "$HOME/frappe/frappe-bench" 2>&1 | tee /tmp/recover.log
           grep -q 'السايت رجع شغال' /tmp/recover.log
-          ITEMS=$(bench --site site1.local mariadb -N -B -e 'select count(*) from tabItem' | tr -dc '0-9')
-          DOCS=$(bench --site site1.local mariadb -N -B -e 'select count(*) from tabDocType' | tr -dc '0-9')
-          WS=$(bench --site site1.local mariadb -N -B -e 'select count(*) from `tabWebsite Settings`' | tr -dc '0-9')
+          ITEMS=$(bench --site site1.local mariadb -N -B -e 'select count(*) from tabItem' 2>/dev/null | tr -dc '0-9' || true)
+          DOCS=$(bench --site site1.local mariadb -N -B -e 'select count(*) from tabDocType' 2>/dev/null | tr -dc '0-9' || true)
+          WS=$(bench --site site1.local mariadb -N -B -e 'select count(*) from `tabWebsite Settings`' 2>/dev/null | tr -dc '0-9' || true)
           echo "AFTER: ITEMS=$ITEMS DOCTYPES=$DOCS WEBSITE_SETTINGS=$WS"
           SEED=$(cut -d= -f2 /tmp/before.txt)
-          [ "$ITEMS" = "$SEED" ]
-          [ "$DOCS" -gt 100 ]
-          [ "$WS" -ge 1 ]
+          [ "${ITEMS:-x}" = "$SEED" ]
+          [ "${DOCS:-0}" -gt 100 ]
+          [ "${WS:-0}" -ge 1 ]
           {
             echo "## إثبات recover-site.sh"
             echo ""

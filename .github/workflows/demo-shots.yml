@@ -291,14 +291,61 @@ jobs:
           if [ "${FINISHED:-0}" -ge 1 ] 2>/dev/null; then echo "WORKER_OK"; else echo "WORKER_FAIL"; tail -20 /tmp/worker-short.log; exit 1; fi
           echo "LOCAL_HTTP=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $SITE" http://127.0.0.1:8000/api/method/ping)"
 
+      - name: "٦ب) إكمال الـsetup wizard + التأكد إن /login بيرد"
+        run: |
+          set -eo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$BENCH"
+          cat > /tmp/finish_setup.py <<'PYSETUP'
+          import frappe
+
+          _sites = __import__("os").path.abspath("sites")
+          frappe.init(site="site1.local", sites_path=_sites)
+          frappe.connect()
+          frappe.set_user("Administrator")
+          ss = frappe.get_single("System Settings")
+          ss.setup_completed = 1
+          ss.country = "Egypt"
+          ss.currency = "EGP"
+          ss.time_zone = "Africa/Cairo"
+          ss.language = "ar"
+          ss.save(ignore_permissions=True)
+          frappe.db.commit()
+          u = frappe.get_doc("User", "Administrator")
+          u.set_admin_password("admin")
+          u.save(ignore_permissions=True)
+          frappe.db.commit()
+          print("SETUP_COMPLETED=" + str(frappe.db.get_single_value("System Settings", "setup_completed")))
+          print("LANG=" + str(frappe.db.get_single_value("System Settings", "language")))
+          frappe.destroy()
+          PYSETUP
+          env/bin/python /tmp/finish_setup.py 2>&1 | tail -5
+          bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
+          pkill -f 'bench serve' 2>/dev/null; sleep 2
+          nohup bench serve --port 8000 > /tmp/serve.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl -fsS -o /dev/null -H "Host: $SITE" http://127.0.0.1:8000/api/method/ping && break
+            sleep 3
+          done
+          LOGIN_HTML=$(curl -s -H "Host: $SITE" http://127.0.0.1:8000/login)
+          if echo "$LOGIN_HTML" | grep -q 'login_email'; then
+            echo "LOGIN_PAGE_OK"
+          else
+            echo "LOGIN_PAGE_FAIL"
+            echo "$LOGIN_HTML" | head -20
+            exit 1
+          fi
+
       - name: "٧) لقطات Playwright بالعربي"
+        env:
+          RUN_ID: ${{ github.run_id }}
         run: |
           set -eo pipefail
           cd "$GITHUB_WORKSPACE"
           npm init -y >/dev/null 2>&1
           npm i -D playwright@latest >/dev/null 2>&1
           npx playwright install --with-deps chromium
-          mkdir -p demo-shots
+          mkdir -p "demo-shots/${RUN_ID}"
           printf '%s\n' 'item_group_name,parent_item_group,is_group' 'معلبات فاخرة,مواد غذائية,0' 'توابل وأعشاب,مواد غذائية,0' > /tmp/groups.csv
           export GROUPS_CSV=/tmp/groups.csv
           node shots.mjs
@@ -314,6 +361,7 @@ jobs:
           git config user.email "demo-shots@users.noreply.github.com"
           git add -f demo-shots
           git commit -m "shots: لقطات عربية من تشغيل حقيقي (run ${{ github.run_id }})"
+          git pull --rebase origin item-codes-v1 || true
           PUSH_OUT=$(git push origin HEAD:refs/heads/item-codes-v1 2>&1)
           PRC=$?
           {
@@ -329,6 +377,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: demo-shots
+          name: demo-shots-${{ github.run_id }}
           path: demo-shots/
           if-no-files-found: warn

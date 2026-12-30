@@ -28,3 +28,5 @@ if not doc.item_code:
                 if tail.isdigit():
                     max_serial = max(max_serial, int(tail))
             doc.item_code = prefix + str(max_serial + 1).zfill(4)
+        else:
+            frappe.throw("اختر «مجموعة الصنف» الأول — كود السلعة بيتولد من كود المجموعة.")

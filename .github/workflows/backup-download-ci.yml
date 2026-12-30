@@ -1,4 +1,4 @@
-# rev: 13 — after_request hook (شيل Content-Encoding) + تأكيد --compressed = القرص
+# rev: 14 — التأكيدات في خطوة المصفوفة (بعد ما الجدول يتكتب)
 # rev: 5 — مجلد لوج إضافي قبل connect
 # rev: 4 — hooks.py سليم + فحص داخلي غير قاتل
 # rev: 3 — PIN على البرانش الصح + إصلاح frappe.init
@@ -167,14 +167,6 @@ jobs:
             echo "MATCH=$([ "$NEW_SHA" = "$ON_DISK_SHA" ] && echo 1 || echo 0)"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          PLAIN_OK=$(grep '^| plain' /tmp/matrix.md | awk -F'|' '{gsub(/ /,"",$9); print $9}')
-          COMP_OK=$(grep '^| compressed' /tmp/matrix.md | awk -F'|' '{gsub(/ /,"",$9); print $9}')
-          BROWSER_OK=$(grep '^| browser ' /tmp/matrix.md | awk -F'|' '{gsub(/ /,"",$9); print $9}')
-          echo "PLAIN_OK=$PLAIN_OK COMP_OK=$COMP_OK BROWSER_OK=$BROWSER_OK CE_GONE=$([ -z "${CE_AFTER:-}" ] && echo 1 || echo 0)"
-          [ "$PLAIN_OK" = "1" ] || exit 1
-          [ "$COMP_OK" = "1" ] || exit 1
-          [ "$BROWSER_OK" = "1" ] || exit 1
-          [ -z "${CE_AFTER:-}" ] || exit 1
           [ "$NATIVE_CODE" = "200" ] || exit 1
           [ "$NATIVE_SIZE" = "$ON_DISK_SIZE" ] || exit 1
           [ "$APP_CODE" = "200" ] || exit 1
@@ -245,6 +237,14 @@ jobs:
             grep -iE '^(content-length|content-encoding|transfer-encoding|accept-ranges|content-type|etag):' /tmp/dl_head.hdr | tr -d '\r'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          PLAIN_OK=$(grep '^| plain' /tmp/matrix.md | awk -F'|' '{gsub(/ /,"",$9); print $9}')
+          COMP_OK=$(grep '^| compressed' /tmp/matrix.md | awk -F'|' '{gsub(/ /,"",$9); print $9}')
+          BROWSER_OK=$(grep '^| browser ' /tmp/matrix.md | awk -F'|' '{gsub(/ /,"",$9); print $9}')
+          echo "PLAIN_OK=$PLAIN_OK COMP_OK=$COMP_OK BROWSER_OK=$BROWSER_OK CE_GONE=$([ -z "${CE_AFTER:-}" ] && echo 1 || echo 0)"
+          [ "$PLAIN_OK" = "1" ] || exit 1
+          [ "$COMP_OK" = "1" ] || exit 1
+          [ "$BROWSER_OK" = "1" ] || exit 1
+          [ -z "${CE_AFTER:-}" ] || exit 1
 
       - name: "٦) نسخة من الزرار جوه الواجهة (اختياري، تسجيل النتيجة)"
         if: always()

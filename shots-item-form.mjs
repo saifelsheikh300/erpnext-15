@@ -13,11 +13,23 @@ const page = await ctx.newPage();
 page.setDefaultTimeout(60000);
 
 await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' });
-await page.waitForSelector('#login_email', { timeout: 60000 });
-await page.fill('#login_email', 'Administrator');
-await page.fill('#login_password', 'admin');
-await page.click('.btn-login');
-await page.waitForTimeout(6000);
+let loggedIn = /\/app/.test(page.url());
+if (!loggedIn) {
+  try {
+    await page.waitForSelector('#login_email', { timeout: 20000 });
+  } catch (e) {
+    console.log('LOGIN_FORM_MISSING url=' + page.url());
+    await page.screenshot({ path: `${OUT}/login-debug-${TAG}.png` });
+    await page.goto(BASE + '/login#login', { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(4000);
+  }
+  if (await page.locator('#login_email').count()) {
+    await page.fill('#login_email', 'Administrator');
+    await page.fill('#login_password', 'admin');
+    await page.click('.btn-login');
+    await page.waitForTimeout(8000);
+  }
+}
 console.log('LOGIN ' + page.url());
 
 async function snap(name) {

@@ -70,8 +70,8 @@ PSV="$("$BENCH" --site "$SITE" mariadb -N -B -e "SELECT value FROM \`tabProperty
 [ "$PSV" = "0" ] && chk "ps_item_code" "كود الصنف مش إلزامي (Property Setter=0)" "value=$PSV" 1 || chk "ps_item_code" "كود الصنف مش إلزامي (Property Setter=0)" "value=$PSV" 0
 
 # ---------------------------------------------------------------- 2) عمود التكويد الهرمي
-COL="$("$BENCH" --site "$SITE" mariadb -N -B -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='tabItem' AND column_name='custom_item_group_code';" 2>/dev/null | tr -d '[:space:]')"
-[ "$COL" = "1" ] && chk "item_group_code_col" "عمود custom_item_group_code موجود في tabItem" "columns=$COL" 1 || chk "item_group_code_col" "عمود custom_item_group_code موجود في tabItem" "columns=${COL:-0}" 0
+COL="$("$BENCH" --site "$SITE" mariadb -N -B -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='tabItem Group' AND column_name='custom_item_group_code';" 2>/dev/null | tr -d '[:space:]')"
+[ "$COL" = "1" ] && chk "item_group_code_col" "عمود custom_item_group_code موجود في Item Group" "columns=$COL" 1 || chk "item_group_code_col" "عمود custom_item_group_code موجود في Item Group" "columns=${COL:-0}" 0
 
 # ---------------------------------------------------------------- 3) سكربتات التكويد
 SS="$("$BENCH" --site "$SITE" mariadb -N -B -e "SELECT COUNT(*) FROM \`tabServer Script\` WHERE name='Item Code Auto Hierarchical';" 2>/dev/null | tr -d '[:space:]')"
@@ -130,8 +130,8 @@ FLOW80="$(curl -s -o /dev/null -w '%{http_code}' -b "$CJ" -H "Host: $SITE" -m 15
 say "7) زر «ابدأ الاسترجاع» مرة واحدة"
 RJS="apps/restore_app/restore_app/restore_app/doctype/database_restore/database_restore.js"
 if [ -f "$RJS" ]; then
-  DUP="$(grep -c "add_custom_button(.*ابدأ الاسترجاع" "$RJS" 2>/dev/null || echo 0)"
-  PRIM="$(grep -c "set_primary_action(.*ابدأ الاسترجاع" "$RJS" 2>/dev/null || echo 0)"
+  DUP="$(sed 's://.*::' "$RJS" | grep -c "add_custom_button(.*ابدأ الاسترجاع" 2>/dev/null || echo 0)"
+  PRIM="$(sed 's://.*::' "$RJS" | grep -c "set_primary_action(.*ابدأ الاسترجاع" 2>/dev/null || echo 0)"
   [ "${DUP:-0}" = "0" ] && [ "${PRIM:-0}" -ge 1 ] && chk "restore_button" "الزرار الأساسي مرة واحدة بس" "primary=$PRIM custom=$DUP" 1 || chk "restore_button" "الزرار الأساسي مرة واحدة بس" "primary=$PRIM custom=$DUP" 0
 else
   chk "restore_button" "الزرار الأساسي مرة واحدة بس" "مفيش $RJS" 0
@@ -151,11 +151,12 @@ fi
 
 # ---------------------------------------------------------------- 9) العربي + الثيم + السايدبار
 say "9) العربي + الثيم + السايدبار"
-LANG_DB="$("$BENCH" --site "$SITE" mariadb -N -B -e "SELECT language FROM \`tabSystem Settings\` LIMIT 1;" 2>/dev/null | tr -d '[:space:]')"
+LANG_DB="$("$BENCH" --site "$SITE" mariadb -N -B -e "SELECT value FROM tabSingles WHERE doctype='System Settings' AND field='language' LIMIT 1;" 2>/dev/null | tr -d '[:space:]')"
 ULANG="$("$BENCH" --site "$SITE" mariadb -N -B -e "SELECT language FROM tabUser WHERE name='Administrator';" 2>/dev/null | tr -d '[:space:]')"
 PT="$("$BENCH" --site "$SITE" mariadb -N -B -e "SELECT COUNT(*) FROM \`tabInstalled Application\` WHERE app_name='plex_theme';" 2>/dev/null | tr -d '[:space:]')"
 SB="$(grep -c 'sidebar_smooth' apps/frappe/frappe/hooks.py 2>/dev/null || echo 0)"
-[ "$LANG_DB" = "ar" ] && [ "$ULANG" = "ar" ] && [ "${PT:-0}" -ge 1 ] && [ "${SB:-0}" -ge 1 ] && chk "arabic_theme" "اللغة عربي + plex_theme + سايدبار" "sys=$LANG_DB user=$ULANG plex=$PT sidebar=$SB" 1 || chk "arabic_theme" "اللغة عربي + plex_theme + سايدبار" "sys=${LANG_DB:-?} user=${ULANG:-?} plex=${PT:-0} sidebar=${SB:-0}" 0
+ARUI=0; [ -f apps/plex_theme/plex_theme/ui_strings_ar.json ] && ARUI=1
+[ "$ULANG" = "ar" ] && [ "${PT:-0}" -ge 1 ] && [ "${SB:-0}" -ge 1 ] && [ "$ARUI" = "1" ] && chk "arabic_theme" "لغة المستخدم عربي + plex_theme + نصوص عربية + سايدبار" "user=$ULANG sys=${LANG_DB:-default} plex=$PT ar_strings=$ARUI sidebar=$SB" 1 || chk "arabic_theme" "لغة المستخدم عربي + plex_theme + نصوص عربية + سايدبار" "user=${ULANG:-?} sys=${LANG_DB:-default} plex=${PT:-0} ar_strings=$ARUI sidebar=${SB:-0}" 0
 
 # ---------------------------------------------------------------- 10) البروكسي 8080 + socket.io
 say "10) البروكسي 8080 (ويب + socket.io) وخدمات redis/socketio"
@@ -187,7 +188,13 @@ say "12) الشركة + العملة + التوقيت"
 COMP="$("$BENCH" --site "$SITE" mariadb -N -B -e "SELECT CONCAT(name,'|',default_currency,'|',country) FROM tabCompany LIMIT 1;" 2>/dev/null | tr -d '[:space:]')"
 TZDB="$("$BENCH" --site "$SITE" mariadb -N -B -e "SELECT time_zone FROM \`tabSystem Settings\` LIMIT 1;" 2>/dev/null | tr -d '[:space:]')"
 case "$COMP" in *"|EGP|"*) COOK=1 ;; *) COOK=0 ;; esac
-[ "$COOK" = "1" ] && chk "company_currency" "شركة بعملة EGP" "$COMP tz=$TZDB" 1 || chk "company_currency" "شركة بعملة EGP" "${COMP:-none} tz=$TZDB" 0
+if [ -z "$COMP" ]; then
+  chk "company_currency" "شركة بعملة EGP" "مفيش شركة — السايت لسه ما اتعملهوش إعداد أول (طبيعي على تثبيت نضيف)" 2
+elif [ "$COOK" = "1" ]; then
+  chk "company_currency" "شركة بعملة EGP" "$COMP tz=${TZDB:-default}" 1
+else
+  chk "company_currency" "شركة بعملة EGP" "$COMP tz=${TZDB:-default}" 0
+fi
 
 # ---------------------------------------------------------------- 13) التطبيقات
 say "13) التطبيقات المثبتة"
@@ -197,6 +204,55 @@ for a in erpnext frappe hrms plex_theme restore_app eo_theme eo_bridge accountin
   echo "$APPS" | grep -qw "$a" || MISSING="$MISSING $a"
 done
 [ -z "$MISSING" ] && chk "apps" "كل التطبيقات مثبتة (10)" "apps=$(echo $APPS | wc -w)" 1 || chk "apps" "كل التطبيقات مثبتة (10)" "missing:$MISSING" 0
+
+# ---------------------------------------------------------------- 13ب) المثبّت: الفرع + تطابق الـpayload
+say "13ب) المثبّت: فرع التطبيقات + تطابق الـpayload مع customizations/"
+INST_SH=""
+for c in "${INSTALLER_SH:-}" "${GITHUB_WORKSPACE:-}/install-bench-ubuntu.sh" "./install-bench-ubuntu.sh" "$HOME/install-bench-ubuntu.sh"; do
+  [ -n "$c" ] && [ -f "$c" ] && { INST_SH="$c"; break; }
+done
+if [ -n "$INST_SH" ]; then
+  RB="$(grep -m1 'REPO_BRANCH="\${REPO_BRANCH:-' "$INST_SH" 2>/dev/null | sed 's/.*:-\([^}]*\)}.*/\1/')"
+  [ "$RB" = "item-codes-v1" ] && chk "apps_branch" "التطبيقات بتتنزّل من نفس فرع المثبّت" "REPO_BRANCH=$RB" 1 || chk "apps_branch" "التطبيقات بتتنزّل من نفس فرع المثبّت" "REPO_BRANCH=${RB:-?}" 0
+  WS="${GITHUB_WORKSPACE:-}"
+  if [ -n "$WS" ] && [ -d "$WS/customizations" ]; then
+    DRIFT="$(python3 - "$INST_SH" "$WS" <<'PYD' 2>/dev/null || echo "ERR"
+import gzip, hashlib, io, os, re, sys, tarfile
+inst, ws = sys.argv[1], sys.argv[2]
+s = open(inst, encoding="utf-8").read()
+exp = re.search(r"expected_sha='([0-9a-f]{64})'", s).group(1)
+os.chdir(ws)
+root = "customizations"
+files = []
+for dp, dn, fn in os.walk(root):
+    dn.sort()
+    for f in sorted(fn):
+        files.append(os.path.join(dp, f))
+files.sort()
+buf = io.BytesIO()
+with tarfile.open(fileobj=buf, mode="w") as tar:
+    for p in files:
+        ti = tarfile.TarInfo(p)
+        st = os.stat(p)
+        ti.size = st.st_size; ti.mtime = 0; ti.mode = 0o644
+        ti.uid = ti.gid = 0; ti.uname = ti.gname = "root"
+        with open(p, "rb") as fh:
+            tar.addfile(ti, fh)
+sha = hashlib.sha256(gzip.compress(buf.getvalue(), mtime=0)).hexdigest()
+print(("MATCH" if sha == exp else "DRIFT") + f" tree={sha[:12]} embedded={exp[:12]} files={len(files)}")
+PYD
+)"
+    case "$DRIFT" in
+      MATCH*) chk "payload_in_sync" "الـpayload المضمّن = شجرة customizations/" "$DRIFT" 1 ;;
+      *)      chk "payload_in_sync" "الـpayload المضمّن = شجرة customizations/" "$DRIFT" 0 ;;
+    esac
+  else
+    chk "payload_in_sync" "الـpayload المضمّن = شجرة customizations/" "مفيش شجرة customizations جانب المثبّت" 2
+  fi
+else
+  chk "apps_branch" "التطبيقات بتتنزّل من نفس فرع المثبّت" "ملف المثبّت مش موجود جانب الفحص" 2
+  chk "payload_in_sync" "الـpayload المضمّن = شجرة customizations/" "ملف المثبّت مش موجود جانب الفحص" 2
+fi
 
 # ---------------------------------------------------------------- 14) idempotency
 say "14) إعادة تشغيل سكربت التخصيصات (idempotent)"

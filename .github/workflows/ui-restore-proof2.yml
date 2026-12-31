@@ -1,0 +1,368 @@
+name: ui-restore-proof2
+
+# إثبات إن زرار الاسترجاع في الواجهة شغال:
+#   سايت ١ (مصدر) فيه داتا حقيقية، وسايت ٢ نظيف فاضي — الاتنين شغالين على نفقين.
+#   النسخة بتتعمل من الواجهة (Backup)، والاسترجاع بيتعمل من زرار الاسترجاع بس.
+#   السكربت بيراقب حالة الاسترجاع ويطبع الأرقام قبل/بعد.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/ui-restore-proof.yml'
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  SRC_SITE: site1.local
+  TGT_SITE: site2.local
+
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: ١) الحزم
+        run: |
+          set -e
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            mariadb-server mariadb-client redis-server python3-dev python3-pip \
+            python3-venv libmariadb-dev git curl pkg-config libffi-dev build-essential
+          sudo npm install -g yarn
+
+      - name: ٢) mariadb + redis
+        run: |
+          set -e
+          sudo service mariadb start
+          sleep 5
+          sudo mysql -uroot -e "ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('root'); FLUSH PRIVILEGES;"
+          mysql -uroot -proot -e "SELECT 1;"
+          redis-server --port 13000 --daemonize yes
+          redis-server --port 11000 --daemonize yes
+          sleep 2
+          redis-cli -p 11000 ping
+          redis-cli -p 13000 ping
+
+      - name: ٣) bench init
+        run: |
+          set -e
+          python3 -m pip install --user frappe-bench
+          export PATH="$HOME/.local/bin:$PATH"
+          mkdir -p "$HOME/frappe"
+          cd "$HOME/frappe"
+          bench init --skip-redis-config-generation --frappe-branch version-15 --python python3 frappe-bench
+          cd frappe-bench
+          bench set-config -g db_host 127.0.0.1
+          bench set-config -g db_port 3306
+          bench set-config -g redis_cache redis://127.0.0.1:13000
+          bench set-config -g redis_queue redis://127.0.0.1:11000
+          bench set-config -g redis_socketio redis://127.0.0.1:11000
+          bench set-config -g root_password root
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: ٤) erpnext + سايت المصدر + تشغيله
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          bench get-app erpnext --branch version-15
+          bench new-site "$SRC_SITE" --mariadb-root-password root --admin-password admin --no-mariadb-socket
+          bench --site "$SRC_SITE" install-app erpnext
+          nohup bench --site "$SRC_SITE" serve --port 8000 > /tmp/serve1.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf -o /dev/null http://127.0.0.1:8000/api/method/ping && break
+            sleep 3
+          done
+          echo "SERVE1=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/method/ping)"
+
+      - name: ٥) داتا حقيقية على سايت المصدر (شركة + عملاء + أصناف + فواتير + مستخدمين + مرفقات)
+        run: |
+          set +e
+          SITE="$SRC_SITE"
+          BASE="http://127.0.0.1:8000"
+          CJ=/tmp/cj
+          rm -f $CJ
+          curl -s -c $CJ -H "Host: $SITE" -H 'Content-Type: application/json' \
+            -d '{"usr":"Administrator","pwd":"admin"}' \
+            "$BASE/api/method/login" -o /dev/null -w 'LOGIN=%{http_code}\n'
+          api() { curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X "$1" "$BASE/api/$2" -d "$3" -o /tmp/r.json -w '%{http_code}'; }
+          post() { echo -n "$1="; api POST "resource/$2" "$3"; echo; }
+
+          echo -n "SETUP="
+          api POST "method/frappe.desk.page.setup_wizard.setup_wizard.setup_complete" \
+            '{"args":{"language":"ar","country":"Egypt","currency":"EGP","timezone":"Africa/Cairo","company_name":"SEIF TRADING","company_abbr":"ST","chart_of_accounts":"Standard"}}'
+          echo
+          echo -n "FY="
+          api POST "resource/Fiscal%20Year" '{"year":"2026","year_start_date":"2026-01-01","year_end_date":"2026-12-31"}'
+          echo
+
+          post "GRP1" "Item%20Group" '{"item_group_name":"البان واجبان","parent_item_group":"All Item Groups","is_group":0}'
+          post "GRP2" "Item%20Group" '{"item_group_name":"مواد غذائية","parent_item_group":"All Item Groups","is_group":0}'
+          post "GRP3" "Item%20Group" '{"item_group_name":"منظفات","parent_item_group":"All Item Groups","is_group":0}'
+
+          for row in \
+            "01010001|جبنة رومي كيلو|البان واجبان|Kg" \
+            "01010002|جبنة بيضا كيلو|البان واجبان|Kg" \
+            "01010003|لبن جاموس لتر|البان واجبان|Litre" \
+            "01010004|زبدة بلدي كيلو|البان واجبان|Kg" \
+            "01010005|قشطة كيلو|البان واجبان|Kg" \
+            "05010001|ارز مصري كيلو|مواد غذائية|Kg" \
+            "05010002|سكر كيلو|مواد غذائية|Kg" \
+            "05010003|مكرونة كيلو|مواد غذائية|Kg" \
+            "05010004|زيت عافية لتر|مواد غذائية|Litre" \
+            "05010005|شاي العروسة علبة|مواد غذائية|Nos" \
+            "09010001|صابون غسيل كيلو|منظفات|Kg" \
+            "09010002|كلور لتر|منظفات|Litre" ; do
+            IFS='|' read -r code name grp uom <<< "$row"
+            echo -n "ITEM $code="
+            api POST "resource/Item" "{\"item_code\":\"$code\",\"item_name\":\"$name\",\"item_group\":\"$grp\",\"stock_uom\":\"$uom\",\"is_stock_item\":1}"
+            echo
+          done
+
+          post "CUST1" "Customer" '{"customer_name":"بقالة النور","customer_type":"Company"}'
+          post "CUST2" "Customer" '{"customer_name":"سوبر ماركت المدينة","customer_type":"Company"}'
+          post "CUST3" "Customer" '{"customer_name":"عميل الجملة","customer_type":"Company"}'
+
+          post "USER1" "User" '{"email":"sales1@seif.example","first_name":"محمد","last_name":"سالم","send_welcome_email":0,"roles":[{"role":"Sales User"}]}'
+          post "USER2" "User" '{"email":"acc1@seif.example","first_name":"هبة","last_name":"فؤاد","send_welcome_email":0,"roles":[{"role":"Accounts User"}]}'
+
+          mk_inv() {
+            cust="$1"; items="$2"
+            json="{\"customer\":\"$cust\",\"company\":\"SEIF TRADING\",\"posting_date\":\"2026-12-29\",\"docstatus\":1,\"items\":[$items]}"
+            curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST \
+              "$BASE/api/resource/Sales%20Invoice" -d "$json" -o /tmp/inv.json -w 'INV_CREATE=%{http_code}'
+            nm=$(python3 -c "import json;d=json.load(open('/tmp/inv.json'));print((d.get('data') or {}).get('name',''))" 2>/dev/null)
+            if [ -z "$nm" ]; then
+              echo " INV_FAIL=$(head -c 400 /tmp/inv.json | tr '\n' ' ')"
+              return 1
+            fi
+            ds=$(python3 -c "import json;d=json.load(open('/tmp/inv.json'));print((d.get('data') or {}).get('docstatus',''))" 2>/dev/null)
+            echo " INV=$nm DOCSTATUS=$ds"
+            if [ "$ds" != "1" ]; then
+              curl -s -b $CJ -H "Host: $SITE" "$BASE/api/resource/Sales%20Invoice/$nm" -o /tmp/one.json
+              mod=$(python3 -c "import json;d=json.load(open('/tmp/one.json'));print((d.get('data') or {}).get('modified',''))" 2>/dev/null)
+              SRC=$(curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST \
+                "$BASE/api/method/frappe.client.submit" \
+                -d "{\"doc\":{\"doctype\":\"Sales Invoice\",\"name\":\"$nm\",\"modified\":\"$mod\"}}" \
+                -o /tmp/sub.json -w '%{http_code}')
+              echo " SUBMIT=$SRC"
+            fi
+            echo "$nm" >> /tmp/invnames.txt
+          }
+          rm -f /tmp/invnames.txt
+          mk_inv "بقالة النور" '{"item_code":"01010001","qty":5,"rate":320},{"item_code":"01010003","qty":10,"rate":45}'
+          mk_inv "سوبر ماركت المدينة" '{"item_code":"05010001","qty":20,"rate":38},{"item_code":"05010002","qty":15,"rate":32}'
+          mk_inv "عميل الجملة" '{"item_code":"01010004","qty":4,"rate":410},{"item_code":"09010001","qty":6,"rate":55},{"item_code":"05010005","qty":3,"rate":95}'
+
+          printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' | base64 -d > /tmp/invoice-scan.png
+          printf 'مرفق خاص تجريبي\n' > /tmp/private-note.txt
+          FIRST_INV=$(head -1 /tmp/invnames.txt)
+          LAST_INV=$(tail -1 /tmp/invnames.txt)
+          attach() {
+            src="$1"; priv="$2"; name="$3"; doc="$4"
+            code=$(curl -s -b $CJ -H "Host: $SITE" -F "file=@$src;filename=$name" \
+              -F "doctype=Sales Invoice" -F "docname=$doc" -F "is_private=$priv" \
+              "$BASE/api/method/upload_file" -o /tmp/up.json -w '%{http_code}')
+            echo "UPLOAD $name = $code"
+          }
+          attach /tmp/invoice-scan.png 0 "invoice-scan.png" "$FIRST_INV"
+          attach /tmp/private-note.txt 1 "private-note.txt" "$LAST_INV"
+          echo "SEED_DONE"
+
+      - name: ٦) تركيب restore_app على سايت المصدر
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          rm -rf /tmp/apps && mkdir -p /tmp/apps
+          cp -r "$GITHUB_WORKSPACE/restore-app" /tmp/apps/restore_app
+          ( cd /tmp/apps/restore_app && git init -q && git add -A \
+            && git -c user.email=ci@example.com -c user.name=ci commit -qm init )
+          if ! bench get-app /tmp/apps/restore_app; then
+            rm -rf apps/restore_app
+            cp -r /tmp/apps/restore_app apps/restore_app
+            grep -qx restore_app sites/apps.txt || echo restore_app >> sites/apps.txt
+            env/bin/pip install -e apps/restore_app
+          fi
+          bench --site "$SRC_SITE" install-app restore_app
+          bench --site "$SRC_SITE" migrate
+          bench --site "$SRC_SITE" clear-cache
+          # لازم نعيد تشغيل السيرفر بعد تركيب التطبيق وmigrate: العملية القديمة ماسكة حالة قديمة
+          pkill -f 'bench.*serve' 2>/dev/null
+          sleep 3
+          nohup bench --site "$SRC_SITE" serve --port 8000 > /tmp/serve1.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl -sf -o /dev/null http://127.0.0.1:8000/api/method/ping && break
+            sleep 3
+          done
+          echo "SERVE1_AFTER_APP=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/method/ping)"
+          echo "--- CLI check ---"
+          bench --site "$SRC_SITE" execute frappe.db.count --args '["Item"]' 2>&1 | tail -3
+          echo "--- serve1 log ---"
+          tail -25 /tmp/serve1.log
+          echo "--- databases ---"
+          mysql -h 127.0.0.1 -uroot -proot -e 'show databases' 2>&1 | head -10
+
+      - name: ٧) سايت الهدف النظيف + تشغيله
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          cd "$HOME/frappe/frappe-bench"
+          bench new-site "$TGT_SITE" --mariadb-root-password root --admin-password admin --no-mariadb-socket
+          bench --site "$TGT_SITE" install-app erpnext
+          bench --site "$TGT_SITE" install-app restore_app
+          bench --site "$TGT_SITE" migrate
+          bench --site "$TGT_SITE" clear-cache
+          nohup bench --site "$TGT_SITE" serve --port 8001 > /tmp/serve2.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf -o /dev/null http://127.0.0.1:8001/api/method/ping && break
+            sleep 3
+          done
+          echo "SERVE2=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8001/api/method/ping)"
+
+      - name: ٨) نفقين + الأرقام قبل + فتح issue باللينكات
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          cd "$HOME/frappe/frappe-bench"
+          curl -fsSL --max-time 180 -o /tmp/cloudflared \
+            "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64" \
+            && chmod +x /tmp/cloudflared
+          nohup /tmp/cloudflared tunnel --url http://localhost:8000 --no-autoupdate > /tmp/tun1.log 2>&1 &
+          nohup /tmp/cloudflared tunnel --url http://localhost:8001 --no-autoupdate > /tmp/tun2.log 2>&1 &
+          sleep 30
+          U1=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' /tmp/tun1.log | head -1)
+          U2=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' /tmp/tun2.log | head -1)
+          echo "SRC_URL=$U1"
+          echo "TGT_URL=$U2"
+          DB1=site1_local
+          q() { mysql -h 127.0.0.1 -uroot -proot -N -B -e "$1" "$DB1" 2>&1 | tr -d ' \t'; }
+          {
+            echo "## سايت المصدر: $U1"
+            echo "## سايت الهدف (نظيف): $U2"
+            echo ""
+            echo "| البند | قبل (المصدر) |"
+            echo "| --- | --- |"
+            echo "| شركة | $(q 'SELECT COUNT(*) FROM tabCompany') |"
+            echo "| عملاء | $(q 'SELECT COUNT(*) FROM tabCustomer') |"
+            echo "| أصناف | $(q 'SELECT COUNT(*) FROM tabItem') |"
+            echo "| فواتير | $(q 'SELECT COUNT(*) FROM `tabSales Invoice`') |"
+            echo "| فواتير مرحّلة | $(q 'SELECT COUNT(*) FROM `tabSales Invoice` WHERE docstatus=1') |"
+            echo "| إجمالي الفواتير | $(q 'SELECT ROUND(COALESCE(SUM(grand_total),0),2) FROM `tabSales Invoice`') |"
+            echo "| بنود الفواتير | $(q 'SELECT COUNT(*) FROM `tabSales Invoice Item`') |"
+            echo "| قيود دفتر الأستاذ | $(q 'SELECT COUNT(*) FROM `tabGL Entry`') |"
+            echo "| مستخدمين | $(q 'SELECT COUNT(*) FROM tabUser') |"
+            echo "| مرفقات (tabFile) | $(q 'SELECT COUNT(*) FROM tabFile') |"
+            echo ""
+            echo "### تشخيص"
+            echo '```'
+            echo "SERVE1=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/method/ping)"
+            echo "SERVE2=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8001/api/method/ping)"
+            mysql -h 127.0.0.1 -uroot -proot -e 'show databases' 2>&1 | head -10
+            tail -20 /tmp/serve1.log
+            echo '```'
+          } | tee /tmp/before.txt
+          python3 - <<'PYISSUE'
+          import json, os, urllib.request
+          tok = os.environ.get("GH_TOKEN", "")
+          repo = os.environ.get("GITHUB_REPOSITORY", "")
+          body = open("/tmp/before.txt", encoding="utf-8", errors="replace").read()[:20000]
+          run_id = os.environ.get("GITHUB_RUN_ID", "")
+          req = urllib.request.Request(
+              "https://api.github.com/repos/%s/issues" % repo,
+              method="POST",
+              data=json.dumps({"title": "ui-restore-proof %s — لينكات وأرقام قبل" % run_id, "body": body}).encode(),
+              headers={"Authorization": "token " + tok, "Accept": "application/vnd.github+json",
+                       "Content-Type": "application/json"},
+          )
+          try:
+              with urllib.request.urlopen(req) as r:
+                  print("ISSUE", r.status)
+          except Exception as exc:
+              print("ISSUE_FAIL", type(exc).__name__, str(exc)[:200])
+          PYISSUE
+
+      - name: ٩) استنى الاسترجاع من الواجهة + الأرقام بعد
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          cd "$HOME/frappe/frappe-bench"
+          BK1="sites/site1.local/private/backups"
+          PUB2="sites/site2.local/public/files"
+          mkdir -p "$PUB2"
+          DB2=site2_local
+          st() { mysql -h 127.0.0.1 -uroot -proot -N -B -e 'select status from `tabDatabase Restore` order by creation desc limit 1' "$DB2" 2>/dev/null | tr -d ' \t'; }
+          FINAL=""
+          for i in $(seq 1 150); do
+            # ننقل أي نسخة جديدة اتعملت من الواجهة لمكان بيتحمّل من سايت الهدف
+            for f in "$BK1"/*-database.sql.gz "$BK1"/*-files.tar "$BK1"/*-private-files.tar; do
+              [ -f "$f" ] || continue
+              b=$(basename "$f")
+              if [ ! -f "$PUB2/$b" ]; then
+                cp "$f" "$PUB2/$b" && echo "COPY_TO_TARGET=$b"
+              fi
+            done
+            S=$(st)
+            echo "POLL $i status=${S:-<none>}"
+            case "$S" in
+              نجح|فشل|"نجح مع ملاحظات"|"الملف غير صالح") FINAL="$S"; break ;;
+            esac
+            sleep 20
+          done
+          echo "FINAL_STATUS=${FINAL:-<لم يكتمل>}"
+          q2() { mysql -h 127.0.0.1 -uroot -proot -N -B -e "$1" "$DB2" 2>&1 | tr -d ' \t'; }
+          {
+            echo "## حالة الاسترجاع من الواجهة: ${FINAL:-لم يكتمل}"
+            echo ""
+            echo "| البند | بعد (الهدف) |"
+            echo "| --- | --- |"
+            echo "| شركة | $(q2 'SELECT COUNT(*) FROM tabCompany') |"
+            echo "| عملاء | $(q2 'SELECT COUNT(*) FROM tabCustomer') |"
+            echo "| أصناف | $(q2 'SELECT COUNT(*) FROM tabItem') |"
+            echo "| فواتير | $(q2 'SELECT COUNT(*) FROM `tabSales Invoice`') |"
+            echo "| فواتير مرحّلة | $(q2 'SELECT COUNT(*) FROM `tabSales Invoice` WHERE docstatus=1') |"
+            echo "| إجمالي الفواتير | $(q2 'SELECT ROUND(COALESCE(SUM(grand_total),0),2) FROM `tabSales Invoice`') |"
+            echo "| بنود الفواتير | $(q2 'SELECT COUNT(*) FROM `tabSales Invoice Item`') |"
+            echo "| قيود دفتر الأستاذ | $(q2 'SELECT COUNT(*) FROM `tabGL Entry`') |"
+            echo "| مستخدمين | $(q2 'SELECT COUNT(*) FROM tabUser') |"
+            echo "| مرفقات (tabFile) | $(q2 'SELECT COUNT(*) FROM tabFile') |"
+            echo "| ملفات عامة على القرص | $(ls -1 sites/site2.local/public/files 2>/dev/null | wc -l) |"
+            echo "| ملفات خاصة على القرص | $(ls -1 sites/site2.local/private/files 2>/dev/null | wc -l) |"
+            echo ""
+            echo "### سجل آخر محاولة"
+            echo '```'
+            mysql -uroot -proot -N -B -e 'select left(log, 3000) from `tabDatabase Restore` order by creation desc limit 1' "$DB2" 2>/dev/null | tail -c 3000
+            echo '```'
+          } | tee /tmp/after.txt
+          python3 - <<'PYISSUE2'
+          import json, os, urllib.request
+          tok = os.environ.get("GH_TOKEN", "")
+          repo = os.environ.get("GITHUB_REPOSITORY", "")
+          body = open("/tmp/after.txt", encoding="utf-8", errors="replace").read()[:30000]
+          run_id = os.environ.get("GITHUB_RUN_ID", "")
+          req = urllib.request.Request(
+              "https://api.github.com/repos/%s/issues" % repo,
+              method="POST",
+              data=json.dumps({"title": "ui-restore-proof %s — الأرقام بعد" % run_id, "body": body}).encode(),
+              headers={"Authorization": "token " + tok, "Accept": "application/vnd.github+json",
+                       "Content-Type": "application/json"},
+          )
+          try:
+              with urllib.request.urlopen(req) as r:
+                  print("ISSUE", r.status)
+          except Exception as exc:
+              print("ISSUE_FAIL", type(exc).__name__, str(exc)[:200])
+          PYISSUE2
+          echo "بسيب السايتين شغالين ٣٠ دقيقة للمعاينة"
+          sleep 1800

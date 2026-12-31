@@ -244,6 +244,113 @@ LABELS = {
     u"Loading\u2026": u"\u0628\u064a\u062d\u0645\u0651\u0644\u2026",
     u"Load more": u"\u062d\u0645\u0651\u0644 \u0627\u0644\u0645\u0632\u064a\u062f",
     u"Add to chat": u"\u0636\u064a\u0641 \u0644\u0644\u0645\u062d\u0627\u062f\u062b\u0629",
+    u"Approve": u"موافقة",
+    u"Deny": u"إلغاء",
+    u"Ask for changes": u"اطلب تعديل",
+    u"Approve {0}?": u"توافق على {0}؟",
+    u"Stop": u"إيقاف",
+    u"Run failed": u"الطلب فشل",
+    u"Stopped — model hit its length limit": u"تحذير: الرد اتقطع لأن الموديل وصل لأقصى طول",
+    u"Live updates are unavailable for this conversation. Reopen it to refresh.": u"التحديث المباشر مش متاح للمحادثة دي.",
+    u"Data Import": u"استيراد البيانات",
+    u"Document Type": u"نوع السجل",
+    u"Import Type": u"نوع الاستيراد",
+    u"Import File": u"ملف الاستيراد",
+    u"Import Preview": u"معاينة الاستيراد",
+    u"Import Log Preview": u"معاينة سجل الاستيراد",
+    u"Import File Errors and Warnings": u"أخطاء وتحذيرات ملف الاستيراد",
+    u"Import Warnings": u"تحذيرات الاستيراد",
+    u"Download Template": u"تحميل القالب",
+    u"Submit After Import": u"اعتماد بعد الاستيراد",
+    u"Payload Count": u"عدد السجلات",
+    u"Import from Google Sheets": u"استيراد من جداول جوجل",
+    u"Refresh Google Sheet": u"تحديث ورقة جوجل",
+    u"Start Import": u"ابدأ الاستيراد",
+    u"Retry": u"حاول تاني",
+    u"Map Columns": u"ربط الأعمدة",
+    u"Map columns from {0} to fields in {1}": u"ربط أعمدة {0} بحقول {1}",
+    u"Don't Import": u"بدون استيراد",
+    u"Untitled Column": u"عمود بدون عنوان",
+    u"Insert New Records": u"إضافة سجلات جديدة",
+    u"Update Existing Records": u"تحديث سجلات موجودة",
+    u"Successfully imported {0}": u"تم استيراد {0} بنجاح",
+    u"Successfully updated {0}": u"تم تحديث {0} بنجاح",
+    u"Successfully {0} 1 record.": u"تم {0} سجل واحد بنجاح.",
+    u"Successfully {0} {1} records.": u"تم {0} {1} سجل بنجاح.",
+    u"Row {0}": u"الصف {0}",
+    u"Column {0}": u"العمود {0}",
+    u"Row Number": u"رقم الصف",
+    u"Showing only first {0} rows out of {1}": u"بيان أول {0} صف من أصل {1}",
+    u"Import timed out, please re-try.": u"الاستيراد خد وقت أطول من المسموح، جرّب تاني.",
+    u"No failed logs": u"مفيش سجلات فاشلة",
+    u"Show Traceback": u"إظهار تفاصيل الخطأ",
+    u"Report Error": u"الإبلاغ عن خطأ",
+    u"Export Errored Rows": u"تصدير الصفوف اللي فيها أخطاء",
+    u"Export Import Log": u"تصدير سجل الاستيراد",
+    u"Go to {0} List": u"روح لقائمة {0}",
+    u"In Progress": u"جاري التنفيذ",
+    u"Import Progress": u"تقدم الاستيراد",
+    u"Loading import file...": u"بيحمّل ملف الاستيراد…",
+    u"No Data": u"مفيش بيانات",
+    u"Importing {0} of {1}, {2}": u"بيستورد {0} من {1}، {2}",
+    u"Updating {0} of {1}, {2}": u"بيحدّث {0} من {1}، {2}",
+    u"Skipping {0} of {1}, {2}": u"بيتخطى {0} من {1}، {2}",
+    u"Item": u"السلعة",
+    u"Item Code": u"كود السلعة",
+    u"Item Name": u"اسم السلعة",
+    u"Item Group": u"مجموعة السلعة",
+    u"Stock UOM": u"وحدة القياس",
+    u"Default Unit of Measure": u"وحدة القياس الافتراضية",
+    u"Is Stock Item": u"صنف مخزون",
+    u"Maintain Stock": u"يتابع في المخزون",
+    u"Allow Sales": u"السماح بالبيع",
+    u"Allow Purchase": u"السماح بالشراء",
+    u"Standard Selling Rate": u"سعر البيع",
+    u"Opening Stock": u"مخزون أول المدة",
+    u"Valuation Rate": u"سعر التقييم",
+    u"Description": u"الوصف",
+    u"Series": u"سلسلة الترقيم",
+    u"Variant Of": u"نوع من",
+    u"Has Variants": u"له أنواع",
+    u"Variant Attributes": u"خصائص الأنواع",
+    u"Item Defaults": u"افتراضيات السلعة",
+    u"Supplier Items": u"أصناف المورد",
+    u"Customer Items": u"أصناف العميل",
+    u"Is Fixed Asset": u"أصل ثابت",
+    u"Has Batch No": u"له رقم دفعة",
+    u"Serial Number Series": u"سلسلة الأرقام التسلسلية",
+    u"Default BOM": u"قائمة المواد الافتراضية",
+    u"Grant Commission": u"يستحق عمولة",
+    u"Default Material Request Type": u"نوع طلب المواد الافتراضي",
+    u"Include Item In Manufacturing": u"يدخل في التصنيع",
+    u"Reorder level based on Warehouse": u"حد إعادة الطلب حسب المخزن",
+    u"Warehouse": u"المخزن",
+    u"Safety Stock": u"مخزون أمان",
+    u"Lead Time in days": u"مدة التوريد (بالأيام)",
+    u"Customer Code": u"كود العميل",
+    u"End of Life": u"تاريخ انتهاء الصلاحية",
+    u"Retain Sample": u"الاحتفاظ بعينة",
+    u"Default Item Manufacturer": u"المصنع الافتراضي للسلعة",
+    u"Default Manufacturer Part No": u"رقم قطعة المصنع الافتراضي",
+    u"Allow Negative Stock": u"السماح بالمخزون بالسالب",
+    u"Inspection Required before Purchase": u"فحص مطلوب قبل الشراء",
+    u"Inspection Required before Delivery": u"فحص مطلوب قبل التسليم",
+    u"Delivered by Supplier (Drop Ship)": u"التسليم من المورد مباشرة",
+    u"Supply Raw Materials for Purchase": u"توريد المواد الخام للشراء",
+    u"Item Group Name": u"اسم المجموعة",
+    u"Parent Item Group": u"المجموعة الأم",
+    u"Is Group": u"مجموعة فيها مجموعات",
+    u"Item Group Defaults": u"افتراضيات مجموعة السلعة",
+    u"New": u"جديد",
+    u"Save": u"حفظ",
+    u"Search": u"بحث",
+    u"Filter": u"فلتر",
+    u"List View": u"عرض القائمة",
+    u"Success": u"نجاح",
+    u"Failure": u"فشل",
+    u"Delete": u"حذف",
+    u"Duplicate": u"تكرار",
+    u"Add Row": u"إضافة صف",
 }
 
 
@@ -747,115 +854,227 @@ else
   echo "OLD_BRIDGE=absent"
 fi
 ok "easyorders_bridge"
-say "realtime: socket.io behind nginx on the tunnel port"
-if ! command -v nginx >/dev/null 2>&1; then
-  sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y nginx >/tmp/nginx_install.log 2>&1 || warn "nginx install (see /tmp/nginx_install.log)"
-fi
-if command -v nginx >/dev/null 2>&1; then
-  WEB_UNIT=/etc/systemd/system/erpnext.service
-  if [ -f "$WEB_UNIT" ] && grep -q -- '--port 8000' "$WEB_UNIT"; then
-    sudo cp "$WEB_UNIT" "$WEB_UNIT.bak-8000"
-    sudo sed -i 's/--port 8000/--port 8001/' "$WEB_UNIT"
-    sudo systemctl daemon-reload
-    echo "WEB_PORT=8001"
-  fi
-  sudo tee /etc/systemd/system/erpnext-socketio.service >/dev/null <<SOCKUNIT
-[Unit]
-Description=ERPNext socket.io
-After=network.target mariadb.service redis-server.service erpnext-redis.service
+say "realtime: Flow relay + socketio 9000 + proxy 8080"
+# never fatal: without the relay the site still installs, only live replies are off
+# the relay is embedded here on purpose: no dependency on $HERE, the v16 zip, or the cwd
+echo "RELAY_PWD=$(pwd) BENCH_DIR=$BENCH_DIR"
+mkdir -p "$BENCH_DIR/apps/frappe/realtime"
+cat > "$BENCH_DIR/apps/frappe/realtime/flow_handlers.js" <<'JSRELAY'
+// Copyright (c) 2026, Frappe Technologies and contributors
+// License: MIT. See LICENSE
 
-[Service]
-Type=simple
-User=$USER
-Environment=HOME=$HOME
-Environment=PATH=$PATH
-WorkingDirectory=$PWD
-ExecStart=/bin/bash -lc "exec node apps/frappe/socketio.js"
-Restart=always
-RestartSec=3
+// Relays flow server events (Redis channel `harness:<site>:<session>`) to subscribed
+// browsers from Frappe's socketio process, so no Python worker is held for a run.
 
-[Install]
-WantedBy=multi-user.target
-SOCKUNIT
-  sudo systemctl daemon-reload
-  sudo systemctl enable erpnext-socketio >/dev/null 2>&1 || true
-  sudo systemctl restart erpnext-socketio >/dev/null 2>&1 || true
-  sudo tee /etc/nginx/sites-available/erpnext-flow >/dev/null <<'NGXFLOW'
-server {
-  listen 8000 default_server;
-  listen [::]:8000 default_server;
-  client_max_body_size 100m;
-  proxy_read_timeout 3600s;
-  proxy_send_timeout 3600s;
+const { createHash } = require("crypto");
+const node_utils = require("../node_utils");
 
-  location /socket.io {
-    proxy_pass http://127.0.0.1:9000;
-    proxy_http_version 1.1;
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection "upgrade";
-    proxy_set_header Host $host;
-    proxy_set_header Origin $scheme://$host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Frappe-Site-Name __SITE__;
-  }
+const EVENT = "flow:event";
+const RESYNC = "flow:resync";
+const RESUBSCRIBE = "flow:resubscribe";
+const RESYNC_ALL = "harness-resync:all";
+const RESYNC_SITE = "harness-resync:site:";
+const ACCESS_SITE = "flow-access:";
+const GUEST_CHECK = "/api/method/frappe.flow.api.guest.can_stream";
+const SESSION_NAME = /^[\w.-]{1,140}$/;
 
-  location / {
-    proxy_pass http://127.0.0.1:8001;
-    proxy_http_version 1.1;
-    proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
-    proxy_set_header X-Frappe-Site-Name __SITE__;
-  }
+// channel -> { site, session, nsp, sockets, ready }; the socket.io room is the channel
+const subscriptions = new Map();
+// site -> promise of its resync and access channels being subscribed
+const siteWatches = new Map();
+let connecting = null;
+
+function flow_handlers(socket) {
+	socket.flow_sessions = new Set();
+
+	socket.on("flow:subscribe", (session, token, ack) => {
+		// only a guest chat is opened by a token
+		if (typeof token === "function") [token, ack] = [null, token];
+		subscribe(socket, session, token)
+			.catch((err) => {
+				console.warn("flow: subscribe failed", err);
+				return false;
+			})
+			.then((ok) => typeof ack === "function" && ack({ subscribed: ok }));
+	});
+
+	socket.on("flow:unsubscribe", (session) => {
+		if (valid_name(session)) release(socket, session);
+	});
+
+	socket.on("disconnect", () => {
+		for (const session of [...socket.flow_sessions]) release(socket, session);
+	});
 }
-NGXFLOW
-  sudo sed -i "s/__SITE__/$SITE/g" /etc/nginx/sites-available/erpnext-flow
-  sudo ln -sf /etc/nginx/sites-available/erpnext-flow /etc/nginx/sites-enabled/erpnext-flow
-  sudo rm -f /etc/nginx/sites-enabled/default
-  if [ -f apps/frappe/realtime/middlewares/authenticate.js ]; then
-    if grep -q 'get_hostname(socket.request.headers.host) != get_hostname(socket.request.headers.origin)' apps/frappe/realtime/middlewares/authenticate.js; then
-      sed -i 's/if (get_hostname(socket.request.headers.host) != get_hostname(socket.request.headers.origin)) {/if (false) {/' apps/frappe/realtime/middlewares/authenticate.js
-      echo "ORIGIN_CHECK=patched"
-    else
-      echo "ORIGIN_CHECK=already"
-    fi
-    sudo systemctl restart erpnext-socketio >/dev/null 2>&1 || true
-  fi
-  if sudo nginx -t >/tmp/nginx_test.log 2>&1; then
-    sudo systemctl restart erpnext >/dev/null 2>&1 || true
-    sudo systemctl restart nginx >/dev/null 2>&1 || true
-    RPING=000
-    for _w in $(seq 1 40); do
-      RPING=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://localhost:8000/api/method/ping)
-      [ "$RPING" = "200" ] && break
-      sleep 2
-    done
-    RSOCK=000
-    for _w in $(seq 1 20); do
-      RSOCK=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 'http://localhost:8000/socket.io/?EIO=4&transport=polling')
-      [ "$RSOCK" = "200" ] && break
-      sleep 2
-    done
-    echo "REALTIME_PING=$RPING"
-    echo "SOCKET_HTTP=$RSOCK"
-    echo "SOCKET_SVC=$(systemctl is-active erpnext-socketio 2>/dev/null)"
-    if [ "$RPING" != "200" ] || [ "$RSOCK" != "200" ]; then
-      warn "realtime: nginx did not answer, rolling back to bench serve on 8000"
-      sudo rm -f /etc/nginx/sites-enabled/erpnext-flow
-      if [ -f "$WEB_UNIT.bak-8000" ]; then sudo cp "$WEB_UNIT.bak-8000" "$WEB_UNIT"; fi
-      sudo systemctl daemon-reload
-      sudo systemctl stop erpnext-socketio >/dev/null 2>&1 || true
-      sudo systemctl restart erpnext >/dev/null 2>&1 || true
-      sudo systemctl reload nginx >/dev/null 2>&1 || sudo systemctl stop nginx >/dev/null 2>&1 || true
-      echo "REALTIME_ROLLED_BACK=1"
-    fi
-  else
-    warn "realtime: nginx config rejected (see /tmp/nginx_test.log)"
-    tail -5 /tmp/nginx_test.log
-  fi
+
+// The ack must not beat the Redis subscription, or a run started on it loses events.
+async function subscribe(socket, session, token) {
+	if (!valid_name(session) || !(await can_stream(socket, session, token))) return false;
+	// a socket that left meanwhile has already run its release
+	if (!socket.connected) return false;
+	const channel = channel_for(socket, session);
+	let entry = subscriptions.get(channel);
+	if (!entry) {
+		entry = { site: site_of(socket), session, nsp: socket.nsp, sockets: new Set() };
+		entry.ready = listen(channel, entry.site).catch((err) => {
+			if (subscriptions.get(channel) === entry) subscriptions.delete(channel);
+			throw err;
+		});
+		subscriptions.set(channel, entry);
+	}
+	entry.sockets.add(socket);
+	socket.flow_sessions.add(session);
+	socket.join(channel);
+	try {
+		await entry.ready;
+	} catch (err) {
+		release(socket, session);
+		throw err;
+	}
+	return true;
+}
+
+// Asked with the caller's own credentials on the site the socket authenticated against. Every
+// guest chat is Guest's, so the token its start gave opens it. The site is sent the token's
+// hash: the address of a GET may be logged.
+async function can_stream(socket, session, token) {
+	const response =
+		typeof token === "string" && token
+			? await socket.frappe_request(GUEST_CHECK, { session, token_hash: sha256(token) })
+			: await socket.frappe_request("/api/method/frappe.realtime.has_permission", {
+					doctype: "Flow Session",
+					name: session,
+			  });
+	if (!response.ok) return false;
+	const { message } = await response.json();
+	return message === true;
+}
+
+async function listen(channel, site) {
+	const client = await connect();
+	await client.subscribe(channel, deliver);
+	await watch_site(site);
+}
+
+function deliver(message, channel) {
+	const entry = subscriptions.get(channel);
+	const event = parse(message);
+	if (entry && event) entry.nsp.to(channel).emit(EVENT, event);
+}
+
+// The daemon asks for a resync when it had to drop events, naming the sessions if it can;
+// the site says when someone may have lost access to a session.
+function watch_site(site) {
+	if (!siteWatches.has(site)) {
+		const watch = connect()
+			.then((client) =>
+				Promise.all([
+					client.subscribe(RESYNC_SITE + site, resync),
+					client.subscribe(RESYNC_ALL, resync),
+					client.subscribe(ACCESS_SITE + site, recheck),
+				])
+			)
+			.catch((err) => {
+				siteWatches.delete(site);
+				throw err;
+			});
+		siteWatches.set(site, watch);
+	}
+	return siteWatches.get(site);
+}
+
+// The site names who lost a view (no one, for an everyone share) and the session's owner. The
+// owner is never asked; anyone who may have lost access stays only if the site says yes. One
+// who leaves is told, so their page asks again: it resumes, or says live updates stopped.
+async function recheck(message, channel) {
+	const notice = parse(message);
+	if (!notice || !valid_name(notice.session)) return;
+	const site = channel.slice(ACCESS_SITE.length);
+	for (const entry of [...subscriptions.values()]) {
+		if (entry.site !== site || entry.session !== notice.session) continue;
+		for (const socket of [...entry.sockets]) {
+			if (socket.user === notice.owner) continue;
+			if (notice.user && socket.user !== notice.user) continue;
+			const allowed = await can_stream(socket, notice.session).catch(() => false);
+			if (allowed) continue;
+			release(socket, notice.session);
+			socket.emit(RESUBSCRIBE, { session: notice.session });
+		}
+	}
+}
+
+function resync(message, channel) {
+	const notice = parse(message);
+	if (!notice) return;
+	const site = channel === RESYNC_ALL ? null : channel.slice(RESYNC_SITE.length);
+	const named = Array.isArray(notice.session_ids) ? new Set(notice.session_ids) : null;
+	for (const [room, entry] of subscriptions) {
+		if ((site && entry.site !== site) || (named && !named.has(entry.session))) continue;
+		entry.nsp.to(room).emit(RESYNC, { session: entry.session });
+	}
+}
+
+function release(socket, session) {
+	if (!socket.flow_sessions.delete(session)) return;
+	const channel = channel_for(socket, session);
+	socket.leave(channel);
+	const entry = subscriptions.get(channel);
+	if (!entry) return;
+	entry.sockets.delete(socket);
+	if (entry.sockets.size) return;
+	subscriptions.delete(channel);
+	// queued behind a subscribe still in flight
+	connect()
+		.then((client) => client.unsubscribe(channel))
+		.catch(() => {});
+}
+
+// One connection for the process; node-redis re-subscribes its channels after a reconnect.
+function connect() {
+	if (!connecting) {
+		const kind = node_utils.get_conf().flow_redis_url ? "flow_redis_url" : "redis_queue";
+		const client = node_utils.get_redis_subscriber(kind);
+		client.on("error", (err) => console.warn("flow: redis error", err.message));
+		let ready = false;
+		client.on("ready", () => {
+			// Pub/sub cannot replay events missed while this connection was down.
+			if (ready) resync("{}", RESYNC_ALL);
+			ready = true;
+		});
+		connecting = client.connect().then(
+			() => client,
+			(err) => {
+				connecting = null;
+				throw err;
+			}
+		);
+	}
+	return connecting;
+}
+
+function parse(message) {
+	try {
+		const value = JSON.parse(message);
+		return value && typeof value === "object" ? value : null;
+	} catch {
+		return null;
+	}
+}
+
+const sha256 = (text) => createHash("sha256").update(text).digest("hex");
+const valid_name = (session) => typeof session === "string" && SESSION_NAME.test(session);
+// the site the socket authenticated against, where can_stream is answered
+const site_of = (socket) => socket.site_name;
+const channel_for = (socket, session) => `harness:${site_of(socket)}:${session}`;
+
+module.exports = flow_handlers;
+JSRELAY
+if [ -s "$BENCH_DIR/apps/frappe/realtime/flow_handlers.js" ]; then
+  echo "RELAY=ok bytes=$(wc -c < "$BENCH_DIR/apps/frappe/realtime/flow_handlers.js")"
+else
+  warn "REALTIME OFF: embedded relay write failed"
 fi
-ok "realtime"
+bash "$HERE/realtime/start_realtime.sh" "$BENCH_DIR" "$SITE" || warn "REALTIME OFF: see logs/socketio.log and logs/flow_proxy.log"
 echo "==> flow server state"
 bench flow-server status 2>&1 | tail -2
 tail -6 logs/flow-server.log 2>/dev/null
@@ -1178,7 +1397,9 @@ PYJS2
   cat > apps/restore_app/restore_app/panel.py <<'PYPANEL'
 import frappe
 
-PAGES = (("download_backups", "تحميل النسخ"), ("restore_backups", "استيراد النسخة"))
+# «تحميل النسخ» بتاع البرنامج نفسه (بيتحدث ويتترجم لوحده) — إحنا بنضيف «استيراد النسخة» بس،
+# وفعل «نسخة احتياطية الآن» بيتضاف جوه صفحة النسخ الأصلية.
+PAGES = (("restore_backups", "استيراد النسخة"),)
 
 
 def ensure_panel():
@@ -1207,9 +1428,14 @@ def ensure_panel():
 			frappe.db.commit()
 
 	ws = frappe.get_doc("Workspace", "Tools")
-	# الصفحة بتترسم من محتوى الـworkspace (content) مش من اللينكات لوحدها،
-	# فبندخل البندين جوه كارت «Data» بعد «Download Backups» بالظبط.
-	have = {(row.label, row.link_to) for row in ws.links if row.type == "Link"}
+	wanted = {(title, page) for page, title in PAGES}
+	# ١) شيل أي نسخة قديمة من البندين من أي مكان (اتحطوا بالغلط في «التنبيهات والإشعارات»)
+	removed = []
+	for row in list(ws.links):
+		if row.type == "Link" and (row.label, row.link_to) in wanted:
+			removed.append(row.label)
+			ws.links.remove(row)
+	# ٢) آخر بند نسخ احتياطي جوه كارت «Data» — البندين يتحطوا بعده مباشرة
 	pos = None
 	for index, row in enumerate(ws.links):
 		if row.type == "Card Break" and (row.label or "").strip().lower() in ("data", "البيانات"):
@@ -1225,16 +1451,20 @@ def ensure_panel():
 	added = []
 	if pos is not None:
 		for offset, (page, title) in enumerate(PAGES):
-			if (title, page) in have:
-				continue
 			row = ws.append("links", {"type": "Link", "label": title, "link_to": page, "link_type": "Page",
 						  "is_query_report": 0, "dependencies": "", "hidden": 0, "onboard": 0})
 			ws.links.remove(row)
 			ws.links.insert(pos + offset, row)
 			added.append(title)
-	if added:
-		ws.flags.ignore_permissions = True
-		ws.save()
+	ws.flags.ignore_permissions = True
+	ws.save()
+	frappe.db.commit()
+	print("PANEL_MOVED=" + ",".join(removed))
+	print("PANEL_ADDED=" + ",".join(added))
+
+	# ٣) «التكاملات» تبقى تحت «أدوات» في القايمة الجانبية
+	if frappe.db.exists("Workspace", "Integrations"):
+		frappe.db.set_value("Workspace", "Integrations", {"parent_page": "Tools", "is_hidden": 0, "public": 1}, update_modified=False)
 	frappe.db.commit()
 
 	rows = frappe.get_doc("Workspace", "Integrations").links
@@ -1264,18 +1494,7 @@ else
   fi
 fi
 
-say "socketio_port 0 (common config)"
-bench set-config -g socketio_port 0 >/tmp/sockcfg.log 2>&1 || true
 bench --site "$SITE" clear-cache >/tmp/sockcfg.log 2>&1 || true
-echo "SOCKETIO_PORT=$(grep -o '\"socketio_port\": *[0-9]*' sites/common_site_config.json 2>/dev/null)"
-
-say "realtime audit"
-echo "AUDIT_NGINX=$(systemctl is-active nginx 2>/dev/null) AUDIT_SOCKIO=$(systemctl is-active erpnext-socketio 2>/dev/null) AUDIT_WEB=$(systemctl is-active erpnext 2>/dev/null)"
-echo "AUDIT_LISTEN=$(ss -ltn 2>/dev/null | awk '{print $4}' | grep -oE ':(8000|8001|9000)$' | sort -u | tr '\n' ',')"
-echo "AUDIT_SOCK=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 'http://localhost:8000/socket.io/?EIO=4&transport=polling') AUDIT_SOCK9000=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 'http://127.0.0.1:9000/socket.io/?EIO=4&transport=polling') AUDIT_PING=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://localhost:8000/api/method/ping)"
-echo "AUDIT_ENABLED=$(ls /etc/nginx/sites-enabled 2>/dev/null | tr '\n' ',') AUDIT_UNIT=$(grep -o -- '--port [0-9]*' /etc/systemd/system/erpnext.service 2>/dev/null)"
-echo "AUDIT_ORIGIN=$(grep -c 'if (false)' apps/frappe/realtime/middlewares/authenticate.js 2>/dev/null) AUDIT_SVC=$(systemctl show -p ExecMainStartTimestamp --value erpnext-socketio 2>/dev/null)"
-
 bench flow-server restart >/tmp/flowrestart.log 2>&1 || true
 sleep 2
 # keep the daemon alive after this step exits: its own session, no controlling terminal

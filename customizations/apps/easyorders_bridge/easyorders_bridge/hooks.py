@@ -5,6 +5,9 @@ app_description = "EasyOrders <-> ERPNext: orders in, stock out"
 app_email = "saif@example.com"
 app_license = "mit"
 
+after_install = "easyorders_bridge.setup.after_install"
+after_migrate = "easyorders_bridge.setup.after_migrate"
+
 # Required apps
 # ------------------
 required_apps = ["frappe/erpnext"]

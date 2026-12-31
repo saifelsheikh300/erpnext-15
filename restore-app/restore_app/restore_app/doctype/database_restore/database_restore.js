@@ -4,9 +4,10 @@ frappe.ui.form.on("Database Restore", {
     refresh(frm) {
         if (frm.is_new()) return;
 
-        const start = () => start_restore_ui(frm);
-        frm.add_custom_button(__("ابدأ الاسترجاع"), start).addClass("btn-primary");
-        frm.page.set_primary_action(__("ابدأ الاسترجاع"), start);
+        // زرار واحد بس: الزرار الأساسي بتاع الفورم (primary action) اللي Frappe
+        // بيرسمه في مكان الحفظ. كان فيه كمان add_custom_button بنفس الاسم،
+        // فكان بيطلع زرارين «ابدأ الاسترجاع» جنب بعض — الزيادة اتشالت.
+        frm.page.set_primary_action(__("ابدأ الاسترجاع"), () => start_restore_ui(frm));
 
         // ممنوع أي reload للفورم أثناء الاسترجاع: الداتابيز بتتبدّل تحت والصفحة
         // بتطلع مودال خطأ أحمر (tabSingles doesn't exist) في وش المستخدم.
@@ -26,7 +27,9 @@ function start_restore_ui(frm) {
     frappe.show_alert({ message: __("بدأنا تنفيذ الطلب…"), indicator: "blue" });
 
     frappe.confirm(
-        __("الاسترجاع بيمسح الداتابيز الحالية ويحط النسخة مكانها. هنعمل نسخة أمان الأول. نكمل؟"),
+        __(
+            "الاسترجاع هيعمل قاعدة جديدة ويستورد النسخة فيها، وموقعك الحالي هيفضل زي ما هو لحد ما نتأكد إن النسخة سليمة. هنعمل نسخة أمان الأول كمان. نكمل؟"
+        ),
         () => {
             frappe.dom.freeze(__("بجهّز الطلب…"));
             frappe
@@ -69,23 +72,59 @@ function watch_status(frm) {
     if (frm.__eo_restore_watch) return;
     frm.__eo_restore_watch = true;
 
+    const started_at = Date.now();
+    let warned_pending = false;
     const tick = () => {
         frappe.db
-            .get_value("Database Restore", frm.doc.name, "status")
+            .get_value("Database Restore", frm.doc.name, ["status", "log", "reason"])
             .then((r) => {
-                const status = r && r.message && r.message.status;
-                if (status === "نجح" || status === "فشل" || status === "الملف غير صالح") {
+                const row = (r && r.message) || {};
+                const status = row.status;
+                if (status && status !== frm.doc.status) {
+                    frm.doc.status = status;
+                    frm.refresh_field("status");
+                }
+                if (typeof row.log === "string" && row.log !== frm.doc.log) {
+                    frm.doc.log = row.log;
+                    frm.refresh_field("log");
+                }
+                if (typeof row.reason === "string" && row.reason !== frm.doc.reason) {
+                    frm.doc.reason = row.reason;
+                    frm.refresh_field("reason");
+                }
+                if (
+                    status === "قيد الانتظار" &&
+                    !warned_pending &&
+                    Date.now() - started_at > 60000
+                ) {
+                    warned_pending = true;
+                    frappe.msgprint({
+                        title: __("الطلب لسه في الانتظار"),
+                        indicator: "orange",
+                        message: __(
+                            "الاسترجاع بيشتغل جوه خدمة الموقع نفسها من غير طابور خلفي. لو الحالة فضلت «قيد الانتظار» أكتر من دقيقة، يبقى الكود على السيرفر قديم أو الخدمة اتعادت — شوف لوج السيرفر."
+                        ),
+                    });
+                }
+                const finished =
+                    status === "نجح" ||
+                    status === "نجح مع ملاحظات" ||
+                    status === "فشل" ||
+                    status === "الملف غير صالح";
+                if (finished) {
                     frm.__eo_restore_watch = false;
-                    frappe.show_alert(
-                        {
-                            message:
-                                status === "نجح"
-                                    ? __("الاسترجاع خلص بنجاح")
-                                    : __("الاسترجاع خلص بحالة: ") + status,
-                            indicator: status === "نجح" ? "green" : "red",
-                        },
-                        10
-                    );
+                    let message = __("الاسترجاع خلص بحالة: ") + status;
+                    let indicator = "red";
+                    if (status === "نجح") {
+                        message = __("الاسترجاع خلص بنجاح");
+                        indicator = "green";
+                    } else if (status === "نجح مع ملاحظات") {
+                        message = __(
+                            "الاسترجاع تم، بس فيه خطوات محتاجة تدخل — شوف الـLog في المستند"
+                        );
+                        indicator = "orange";
+                    }
+                    frappe.show_alert({ message: message, indicator: indicator }, 12);
                     frm.reload_doc();
                     return;
                 }

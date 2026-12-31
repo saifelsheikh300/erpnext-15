@@ -9,6 +9,20 @@ app_version = "0.0.1"
 after_install = "restore_app.setup.after_install"
 after_migrate = "restore_app.setup.after_migrate"
 
+# لو استرجاع اتقطع وساب الموقع شاور على قاعدة مؤقتة، نرجّعه في أول فرصة
+# (قبل أي قراءة من قاعدة على أول طلب)
+before_request = [
+	"restore_app.restore_app.doctype.database_restore.database_restore.recover_if_stuck"
+]
+scheduler_events = {
+	"all": [
+		"restore_app.restore_app.doctype.database_restore.database_restore.recover_if_stuck"
+	],
+	"hourly": [
+		"restore_app.restore_app.doctype.database_restore.database_restore.recover_if_stuck"
+	],
+}
+
 fixtures = [
-    {"dt": "Workspace", "filters": [["name", "=", "النسخ الاحتياطية"]]}
+	{"dt": "Workspace", "filters": [["name", "=", "النسخ الاحتياطية"]]}
 ]

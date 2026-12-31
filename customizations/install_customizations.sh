@@ -70,8 +70,17 @@ bench --site "$SITE" list-apps | cut -d' ' -f1 | grep -qx erpnext || die "erpnex
 echo "ok: bench=$BENCH_DIR site=$SITE erpnext=installed"
 
 
-say "1/7 enable server scripts (site config)"
-bench --site "$SITE" set-config server_script_enabled 1
+say "1/7 enable server scripts (common_site_config — مش site_config)"
+# الـServer Scripts بتقرأ server_script_enabled من common_site_config.json.
+# لو اتكتب في site_config بس، توليد كود الصنف مش بيشتغل وقت الاستيراد.
+bench --site "$SITE" set-config -g server_script_enabled 1
+python3 - "$BENCH_DIR/sites/common_site_config.json" <<'PYEOF'
+import json, sys
+p = sys.argv[1]
+conf = json.load(open(p, encoding="utf-8"))
+assert conf.get("server_script_enabled") in (1, "1", True), "server_script_enabled مش متكتب في " + p
+print("ok: server_script_enabled =", conf["server_script_enabled"], "في", p)
+PYEOF
 
 
 say "2/7 plex_theme app (Arabic font)"
@@ -90,6 +99,31 @@ fi
 
 say "3/7 custom fields, scripts, item group codes, translations"
 bench --site "$SITE" execute plex_theme.setup.run --kwargs "{\"repo_dir\": \"$HERE\"}"
+
+say "3b/7 التكويد الهرمي (Server Script + Client Script + Property Setter + أكواد المجموعات)"
+# من غير bench execute نهائيًا (بيفشل على أجهزة كتير بـNameError).
+# fix-item-codes.sh بيكتب على السايت بـfrappe.init + db مباشرة، ومكرّر بأمان،
+# وبيطبع تحقق واضح في الآخر. لو فشل، السكربت بيطلع بخطأ.
+ITEM_CODES_SH="$HERE/../fix-item-codes.sh"
+[ -f "$ITEM_CODES_SH" ] || ITEM_CODES_SH="$HERE/fix-item-codes.sh"
+if [ -f "$ITEM_CODES_SH" ]; then
+  bash "$ITEM_CODES_SH" "$SITE" "$BENCH_DIR" 2>&1 | tee /tmp/item_codes_step.log
+  grep -q 'IC_ITEM_CODE_REQD=0' /tmp/item_codes_step.log || die "التكويد الهرمي مش مكتمل — خانة كود الصنف لسه إلزامية (بص على المخرجات فوق)"
+  echo "  ✔ التكويد الهرمي اتظبط"
+else
+  die "مفيش fix-item-codes.sh جنب سكربت التخصيصات ($HERE) — نزّل نسخة كاملة من الريبو"
+fi
+
+say "3ج/7 ترتيب فورم الصنف (خانات ETA/إيزي أوردرز في قسم مقفول في الآخر)"
+LAYOUT_SH="$HERE/../fix-item-form-layout.sh"
+[ -f "$LAYOUT_SH" ] || LAYOUT_SH="$HERE/fix-item-form-layout.sh"
+if [ -f "$LAYOUT_SH" ]; then
+  bash "$LAYOUT_SH" "$SITE" "$BENCH_DIR" 2>&1 | tee /tmp/item_form_layout.log
+  grep -q 'IFL_OK=1' /tmp/item_form_layout.log || die "ترتيب فورم الصنف ما تأكدش (بص على المخرجات فوق)"
+  echo "  ✔ ترتيب الفورم اتظبط"
+else
+  echo "  ⚠ مفيش fix-item-form-layout.sh — اتخطّى ترتيب الفورم"
+fi
 
 
 say "4/7 build assets and clear cache"
@@ -124,7 +158,7 @@ else
   echo "apps/shipping_custody مش موجود في الريبو - اتخطّى"
 fi
 
-say "7/7 done - what to check in the browser"
+say "7/7 done - what to check in the browser (التكويد الهرمي اتفحص في 3b/7)"
 cat <<'MSG'
   /app/stock            -> cards: total stock value / total warehouses / active items (Arabic)
   /app/item/new         -> item code fills automatically after choosing the item group

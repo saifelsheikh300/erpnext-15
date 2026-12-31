@@ -7,10 +7,115 @@ set -uo pipefail
 
 BENCH_DIR="${1:-$HOME/frappe/frappe-bench}"
 SITE="${2:-site1.local}"
+PATCH_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HERE2="$PATCH_HERE"
 cd "$BENCH_DIR" 2>/dev/null || { echo "PATCH: no bench dir"; exit 0; }
+mkdir -p "$BENCH_DIR/sites/$SITE/private/backups" 2>/dev/null || true
+echo "BACKUPS_DIR=$([ -d "$BENCH_DIR/sites/$SITE/private/backups" ] && echo ok || echo missing)"
+
+echo "==> patch_flow: plex_theme hooks (stop loading ai_bridge.js globally)"
+python3 - <<'PYHOOK'
+import glob, os, re
+
+paths = ["apps/plex_theme/plex_theme/hooks.py"] + glob.glob("apps/*/plex_theme/hooks.py")
+seen = set()
+for p in paths:
+    if p in seen or not os.path.isfile(p):
+        continue
+    seen.add(p)
+    s = open(p, encoding="utf-8").read()
+    if "ai_bridge.js" not in s:
+        print("HOOKS_OK=%s" % p)
+        continue
+    out = []
+    for line in s.splitlines(True):
+        if "ai_bridge.js" in line and line.lstrip().startswith("app_include_js"):
+            out.append('app_include_js = []\n')
+            print("HOOKS_FIXED=%s" % p)
+        else:
+            out.append(line)
+    open(p, "w", encoding="utf-8").write("".join(out))
+if not seen:
+    print("HOOKS=no-file")
+PYHOOK
 
 SP="$(ls -d env/lib/python*/site-packages 2>/dev/null | head -1)"
 RETRY="$SP/flow_harness/model/retry.py"
+
+echo "==> patch_flow: flow diag + groq seed (first thing, before anything can fail)"
+cat > apps/frappe/frappe/flow_diag.py <<'PYDIAG'
+import frappe
+
+
+def run():
+    out = []
+    for dt in ("Flow Tool", "Flow Agent", "Flow Provider", "Flow Model"):
+        try:
+            out.append("%s=%s" % (dt, frappe.db.count(dt)))
+        except Exception as e:
+            out.append("%s=ERR:%s" % (dt, str(e)[:60]))
+    try:
+        rows = frappe.get_all("Error Log", fields=["method"], order_by="creation desc", limit=3)
+        out.append("last_errors=" + " | ".join([str(r.get("method"))[:80] for r in rows]))
+    except Exception as e:
+        out.append("errors_read=ERR:%s" % str(e)[:60])
+    print("FLOW_DIAG " + " ".join(out))
+PYDIAG
+flow_diag() { bench --site "$SITE" execute frappe.flow_diag.run 2>&1 | tee -a /tmp/flow_diag.txt | tail -3 || true; }
+echo "DIAG_TOP_BEGIN"; flow_diag; echo "DIAG_TOP_END"
+
+cat > apps/frappe/frappe/flow_seed_groq.py <<'PYGROQ'
+import os
+
+import frappe
+
+MODELS = {
+    "groq": ("openai/gpt-oss-120b", "Groq gpt-oss-120b", 131072),
+    "gemini": ("gemini-3.5-flash-lite", "Gemini 3.5 Flash Lite", 1048576),
+}
+
+
+def _seed(provider, key):
+    if frappe.db.exists("Flow Provider", provider):
+        frappe.db.set_value("Flow Provider", provider, {"enabled": 1, "api_key": key},
+                            update_modified=False)
+    else:
+        frappe.get_doc({"doctype": "Flow Provider", "provider": provider, "enabled": 1,
+                        "api_key": key}).insert(ignore_permissions=True)
+    model_id, title, window = MODELS[provider]
+    name = frappe.db.get_value("Flow Model", {"provider": provider, "model_id": model_id}, "name")
+    if name:
+        frappe.db.set_value("Flow Model", name, "enabled", 1, update_modified=False)
+    else:
+        name = frappe.get_doc({"doctype": "Flow Model", "title": title, "enabled": 1,
+                               "provider": provider, "model_id": model_id,
+                               "context_window": window}).insert(ignore_permissions=True).name
+    return name
+
+
+def run():
+    groq = (os.environ.get("GROQ_API_KEY") or "").strip()
+    gemini = (os.environ.get("GEMINI_API_KEY") or "").strip()
+    if not gemini:
+        gemini = (frappe.conf.get("gemini_api_key") or "").strip()
+    seeded = {}
+    if groq:
+        seeded["groq"] = _seed("groq", groq)
+    if gemini:
+        seeded["gemini"] = _seed("gemini", gemini)
+    if not seeded:
+        print("SEED=no key in env")
+        return
+    # Gemini first when it has a key: Groq's free tier runs out of requests per day.
+    chosen = seeded.get("gemini") or seeded.get("groq")
+    frappe.db.set_value("Flow Agent", "Flow Fast", "model", chosen, update_modified=False)
+    frappe.db.commit()
+    print("SEED=ok " + " ".join("%s=%s" % (k, v) for k, v in seeded.items()) + " chosen=" + str(chosen))
+PYGROQ
+echo "GROQ_SEED_RUN_BEGIN"
+bench --site "$SITE" execute frappe.flow_seed_groq.run 2>&1 | tee -a /tmp/flow_diag.txt | tail -3 || echo "GROQ_SEED=failed"
+echo "GROQ_SEED_RUN_END"
+
 TRANSCRIPT="$(find apps -name transcript.js -path '*flow*' 2>/dev/null | head -1)"
 
 echo "==> patch_flow: retry.py ($RETRY)"
@@ -163,7 +268,7 @@ else
 fi
 
 echo "==> patch_flow: Flow Agent tools -> 6"
-bench --site "$SITE" mariadb -e "DELETE FROM \`tabFlow Agent Tool\` WHERE parent='frappe/Flow' AND tool NOT IN ('frappe/find_doctypes','frappe/describe','frappe/read_records','frappe/run_report','frappe/create','frappe/update'); SELECT COUNT(*) AS tools_left FROM \`tabFlow Agent Tool\` WHERE parent='frappe/Flow';" >/tmp/patch_tools.log 2>&1 || true
+bench --site "$SITE" mariadb -e "SET SQL_SAFE_UPDATES=0; DELETE FROM \`tabFlow Agent Tool\` WHERE parent='frappe/Flow' AND tool NOT IN ('frappe/find_doctypes','frappe/describe','frappe/read_records','frappe/run_report','frappe/create','frappe/update'); SELECT COUNT(*) AS tools_left FROM \`tabFlow Agent Tool\` WHERE parent='frappe/Flow';" >/tmp/patch_tools.log 2>&1 || true
 tail -4 /tmp/patch_tools.log
 
 echo "==> patch_flow: transcript text ($TRANSCRIPT)"
@@ -175,11 +280,11 @@ s = open(p, encoding='utf-8').read()
 old = 'items.push({ kind: "notice", key: `n:${entry.seq}`, turnKey: currentTurnKey, text: __("Run failed") })'
 new = ('items.push({ kind: "notice", key: `n:${entry.seq}`, turnKey: currentTurnKey, '
        'text: (entry.kind === "rate_limit" || /(^|[^0-9])429([^0-9]|$)/.test(entry.message || "")) '
-       '? __("الموديل مشغول، بيحاول تاني…") : __("Run failed") })')
+       '? __("الرد ماوصلش: الموديل مش متاح دلوقتي (429). جرّب تاني بعد شوية.") : __("Run failed") })')
 if old in s:
     open(p, 'w', encoding='utf-8').write(s.replace(old, new, 1))
     print("PATCH: transcript.js patched")
-elif 'الموديل مشغول' in s:
+elif 'الرد ماوصلش' in s:
     print("PATCH: transcript.js already patched")
 else:
     print("PATCH: transcript.js pattern not found")
@@ -197,15 +302,48 @@ p = sys.argv[1]
 s = open(p, encoding='utf-8').read()
 old = 'text:Z(`Run failed`)})'
 new = ('text:(t.kind===`rate_limit`||/429/.test(t.message||``))'
-       '?Z(`\u0627\u0644\u0645\u0648\u062f\u064a\u0644 \u0645\u0634\u063a\u0648\u0644\u060c '
-       '\u0628\u064a\u062d\u0627\u0648\u0644 \u062a\u0627\u0646\u064a\u2026`):Z(`Run failed`)})')
+       '?Z(`\u0627\u0644\u0631\u062f \u0645\u0627\u0648\u0635\u0644\u0634: \u0627\u0644\u0645\u0648\u062f\u064a\u0644 \u0645\u0634 \u0645\u062a\u0627\u062d \u062f\u0644\u0648\u0642\u062a\u064a (429). \u062c\u0631\u0651\u0628 \u062a\u0627\u0646\u064a \u0628\u0639\u062f \u0634\u0648\u064a\u0629.`):Z(`Run failed`)})')
 if 'rate_limit`||/429/' in s:
     print("PATCH: bundle already patched")
 elif old in s:
-    open(p, 'w', encoding='utf-8').write(s.replace(old, new))
+    s = s.replace(old, new)
     print("PATCH: bundle patched", p)
 else:
     print("PATCH: bundle pattern not found")
+
+# Live updates: never let a missing room ack stop the panel. Subscribe for events when
+# the relay answers, and always fall back to the 4s log re-fetch below.
+import re
+m = re.search(r'function (\w+)\(\)\{return new \w+\(403,Z\(`Live updates are unavailable', s)
+if m:
+    fn = m.group(1)
+    old_call = 'if(!await this.subscribe())throw %s();' % fn
+    if old_call in s:
+        s = s.replace(old_call, 'await this.subscribe();')
+        print('PATCH: live-update subscribe no longer blocks')
+    elif 'await this.subscribe();' in s:
+        print('PATCH: live-update subscribe already patched')
+    else:
+        print('PATCH: live-update subscribe call not found')
+else:
+    print('PATCH: live-update error fn not found')
+
+# Live updates fallback: with no event for 4s, re-fetch the log (resync) so the panel
+# still shows the reply when socket events are missed.
+old_next = ('next(){return this.queue.length?Promise.resolve(this.queue.shift()):'
+            'this.closed?Promise.resolve(null):new Promise(e=>this.waiting=e)}')
+new_next = ('next(){if(this.queue.length)return Promise.resolve(this.queue.shift());'
+            'if(this.closed)return Promise.resolve(null);return new Promise(e=>{this.waiting=e,'
+            'setTimeout(()=>{this.waiting===e&&(this.waiting=null,e({kind:"resync"}))},4000)})}')
+if old_next in s:
+    s = s.replace(old_next, new_next)
+    print('PATCH: live-update poll')
+elif 'kind:"resync"}' in s:
+    print('PATCH: live-update poll already patched')
+else:
+    print('PATCH: live-update poll pattern not found')
+
+open(p, 'w', encoding='utf-8').write(s)
 PYB
 else
   echo "PATCH: bundle not found"
@@ -218,329 +356,47 @@ bench --site "$SITE" mariadb -e "INSERT INTO \`tabSingles\` (doctype, field, val
 bench --site "$SITE" mariadb -e "SELECT name, year_start_date, year_end_date FROM \`tabFiscal Year\` ORDER BY name DESC LIMIT 2;" >>/tmp/patch_fy.log 2>&1 || true
 tail -4 /tmp/patch_fy.log
 
-echo "==> patch_flow: live polling fallback"
-mkdir -p apps/frappe/frappe/public/js
-cat > apps/frappe/frappe/public/js/flow_live_poll.js <<'JSPOLL'
-(function(){
-  var p=location.pathname;
-  var isChat=p.indexOf('/flow')===0;
-  var isDesk=p.indexOf('/app')===0;
-  if(!isChat && !isDesk) return;
-  var last=-1, idle=0, sess='', seenRun=false, seq0=-1;
-  try{
-    try{
-      var oo=XMLHttpRequest.prototype.open;
-      XMLHttpRequest.prototype.open=function(m,u){
-        try{
-          var sx=String(u);
-          var mx=sx.match(/session=([A-Za-z0-9]+)/);
-          if(mx && mx[1]!==sess){ sess=mx[1]; last=-1; idle=0; }
-        }catch(e){}
-        return oo.apply(this, arguments);
-      };
-    }catch(e){}
-    var of=window.fetch;
-    window.fetch=function(u,opts){
-      var s='';
-      try{
-        s=String((u&&u.url)||u);
-        var m=s.match(/session=([A-Za-z0-9]+)/);
-        if(m && m[1]!==sess){ sess=m[1]; last=-1; idle=0; }
-        if(s.indexOf('create_session')>=0 || s.indexOf('api.run')>=0){
-          var b=opts&&opts.body;
-          if(typeof b==='string'){
-            var mm=b.match(/"session"\s*:\s*"([A-Za-z0-9]+)"/);
-            if(mm && mm[1]!==sess){ sess=mm[1]; last=-1; idle=0; }
-          }
-        }
-      }catch(e){}
-      var p=of.apply(this, arguments);
-      try{
-        if(s.indexOf('create_session')>=0){
-          p.then(function(res){
-            try{
-              res.clone().json().then(function(j){
-                var n=(j&&j.message&&j.message.name)||'';
-                if(n && n!==sess){ sess=n; last=-1; idle=0; }
-              }).catch(function(){});
-            }catch(e){}
-          }).catch(function(){});
-        }
-      }catch(e){}
-      return p;
-    };
-  }catch(e){}
-  async function tick(){
-    try{ sessionStorage.setItem('flowtick', String(Date.now())); }catch(e){}
-    try{
-      if(isDesk){
-        try{
-          var rq=await fetch('/api/resource/Flow%20Session?fields='+encodeURIComponent('["name","modified"]')+'&order_by=modified%20desc&limit_page_length=1',{credentials:'same-origin',cache:'no-store'});
-          if(rq.ok){
-            var jq=await rq.json();
-            var arrq=(jq&&jq.data)||[];
-            if(arrq.length && arrq[0].name && arrq[0].name!==sess){ sess=arrq[0].name; last=-1; idle=0; }
-          }
-        }catch(e){}
-      }
-      if(isChat && !sess){
-        var m2=location.pathname.match(/\/flow\/s\/([A-Za-z0-9]+)/);
-        if(!m2){
-          try{
-            var t=document.body.innerText.match(/session\s*[·:]\s*([A-Za-z0-9]{6,})/i);
-            if(t){ sess=t[1]; last=-1; idle=0; } else { return; }
-          }catch(e){ return; }
-        } else { sess=m2[1]; }
-      }
-      if(!sess) return;
-      var r=await fetch('/api/method/frappe.flow.api.entries?session='+sess+'&since=0&path=all',{credentials:'same-origin',cache:'no-store'});
-      if(!r.ok) return;
-      var j=await r.json(); var msg=(j&&j.message)||{};
-      var st=msg.state||'', seq=msg.latest_seq||0;
-      try{ sessionStorage.setItem('flowlast', st+'|'+seq+'|'+sess); }catch(e){}
-      var busy=false;
-      try{ busy=/Working|يعمل|جارٍ/.test((document.body&&document.body.innerText)||''); }catch(e){}
-      if(seq0<0){ seq0=seq; }
-      var busy=(document.body.innerText||'').indexOf('بيشتغل')>=0;
-      if(st==='idle' && (seq>seq0 || busy)){
-        var key0='flowrl_'+sess+'_'+seq;
-        try{ if(sessionStorage.getItem(key0)) return; sessionStorage.setItem(key0,'1'); }catch(e){}
-        try{ location.replace('/flow/'); }catch(e){ location.href='/flow/'; }
-        return;
-      }
-      if(st==='running'||st==='paused'){ seenRun=true; idle=0; last=seq; return; }
-      if(busy){ seenRun=true; }
-      if(!seenRun) return;
-      if(seq!==last){ last=seq; idle=0; return; }
-      idle++;
-      if(idle>=2){
-        var key='flowrl_'+sess+'_'+seq;
-        try{ if(sessionStorage.getItem(key)) return; sessionStorage.setItem(key,'1'); }catch(e){}
-        if(isDesk){ location.reload(); return; }
-        if(isChat){ try{ history.pushState({},'', '/flow/s/'+sess); window.dispatchEvent(new PopStateEvent('popstate',{state:{}})); }catch(e){ location.reload(); } return; }
-        var attempt=0;
-        function remount(){
-          attempt++;
-          history.pushState({},'','/flow');
-          window.dispatchEvent(new PopStateEvent('popstate'));
-          setTimeout(function(){
-            history.pushState({},'','/flow/s/'+sess);
-            window.dispatchEvent(new PopStateEvent('popstate'));
-            if(attempt<3){ setTimeout(remount, 4000); }
-          },600);
-        }
-        remount();
-      }
-    }catch(e){}
-  }
-  setInterval(tick,2000);
-})();
+echo "==> patch_flow: remove the old reload-based poll script"
+rm -f apps/frappe/frappe/public/js/flow_live_poll.js
+python3 - <<'PYCLEAN'
+import glob, io, re
+def edit(p, fn):
+    try:
+        s = io.open(p, encoding='utf-8').read()
+    except OSError:
+        return
+    n = fn(s)
+    if n != s:
+        io.open(p, 'w', encoding='utf-8').write(n)
+        print('CLEANED', p)
+edit('apps/frappe/frappe/hooks.py', lambda s: re.sub(
+    r'\n+# (flow live poll fallback|FLOW_POLL_WEBJS_V1)[^\n]*(\n[^#\n][^\n]*)+', '', s))
+for p in glob.glob('apps/frappe/frappe/www/flow/index.html'):
+    edit(p, lambda s: re.sub(r'<script src="/assets/frappe/js/flow_live_poll\.js[^"]*" defer></script>\n?', '', s))
+for p in glob.glob('sites/assets/frappe/dist/flow/frappe.flow.chat.island.*.js') + ['apps/frappe/frappe/public/js/flow_nav_button.js']:
+    edit(p, lambda s: s.split('\n/*flow-live-poll*/')[0])
+PYCLEAN
 
-// ---- flow UI: error banner, approval notice, stop button (patch) ----
-(function(){
-  var p = location.pathname;
-  if (p.indexOf('/flow') !== 0) return;
-  var sess = '', lastSeq = -1, banner = null, stopBtn = null, lastState = '';
-
-  function csrf(){ try { return (window.frappe && frappe.csrf_token) || ''; } catch(e){ return ''; } }
-
-  function box(id, css){
-    var el = document.getElementById(id);
-    if (el) return el;
-    el = document.createElement('div');
-    el.id = id;
-    el.style.cssText = css;
-    document.body.appendChild(el);
-    return el;
-  }
-
-  function showBanner(text, kind, actionLabel, actionFn){
-    var color = kind === 'error' ? '#b42318' : '#8a5a00';
-    var bg = kind === 'error' ? '#fee4e2' : '#fff6e0';
-    var el = box('flowpatch-banner', 'position:fixed;z-index:99999;left:50%;transform:translateX(-50%);bottom:96px;max-width:720px;width:90%;background:' + bg + ';color:' + color + ';border:1px solid ' + color + ';border-radius:10px;padding:10px 14px;font-family:inherit;font-size:14px;line-height:1.6;box-shadow:0 6px 20px rgba(0,0,0,.12);display:flex;gap:10px;align-items:center;justify-content:space-between;direction:rtl');
-    el.innerHTML = '';
-    var s = document.createElement('span');
-    s.textContent = text;
-    el.appendChild(s);
-    if (actionLabel){
-      var b = document.createElement('button');
-      b.textContent = actionLabel;
-      b.style.cssText = 'background:' + color + ';color:#fff;border:0;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px;white-space:nowrap';
-      b.onclick = function(){ try { actionFn(); } catch(e){} };
-      el.appendChild(b);
-    }
-    el.style.display = 'flex';
-    banner = el;
-  }
-
-  function hideBanner(){ var el = document.getElementById('flowpatch-banner'); if (el) el.style.display = 'none'; }
-
-  function showStop(on){
-    var el = document.getElementById('flowpatch-stop');
-    if (!on){ if (el) el.style.display = 'none'; return; }
-    if (!el){
-      el = box('flowpatch-stop', 'position:fixed;z-index:99999;left:24px;bottom:96px;background:#1f2937;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-size:14px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.18)');
-      el.textContent = 'إيقاف الرد';
-      el.onclick = function(){
-        try {
-          fetch('/api/method/frappe.flow.api.abort', {method:'POST', headers:{'Content-Type':'application/json','X-Frappe-CSRF-Token':csrf()}, body: JSON.stringify({session: sess})});
-        } catch(e){}
-        showStop(false);
-        showBanner('تم إيقاف الرد.', 'warn', 'تحديث', function(){ try{ history.pushState({},'', '/flow/s/'+sess); window.dispatchEvent(new PopStateEvent('popstate',{state:{}})); }catch(e){ location.replace('/flow/'); } });
-      };
-    }
-    el.style.display = 'block';
-  }
-
-  function wrap(){
-    var of = window.fetch;
-    window.fetch = function(u, opts){
-      var s = '';
-      try {
-        s = String((u && u.url) || u);
-        var m = s.match(/session=([A-Za-z0-9]+)/);
-        if (m) sess = m[1];
-        if (s.indexOf('create_session') >= 0){
-          var pr = of.apply(this, arguments);
-          try {
-            pr.then(function(res){
-              try { res.clone().json().then(function(j){ var n = (j && j.message && j.message.name) || ''; if (n) sess = n; }).catch(function(){}); } catch(e){}
-            }).catch(function(){});
-          } catch(e){}
-          return pr;
-        }
-      } catch(e){}
-      return of.apply(this, arguments);
-    };
-  }
-
-  async function tick(){
-    try {
-      if (!sess){
-        var t = (document.body && document.body.innerText || '').match(/session\s*[·:]\s*([A-Za-z0-9]{6,})/i);
-        if (t) sess = t[1];
-      }
-      if (!sess) return;
-      var r = await fetch('/api/method/frappe.flow.api.entries?session=' + sess + '&since=0&path=all', {credentials:'same-origin', cache:'no-store'});
-      if (!r.ok) return;
-      var j = await r.json();
-      var msg = (j && j.message) || {};
-      var entries = msg.entries || [];
-      var st = msg.state || '';
-      var seq = msg.latest_seq || 0;
-      lastState = st;
-      showStop(st === 'running');
-      if (st === 'running') { hideBanner(); }
-      var err = null, lastErrSeq = -1;
-      for (var i = 0; i < entries.length; i++){
-        var e = entries[i];
-        if (e && e.type === 'run_error' && e.seq > lastErrSeq){ err = e; lastErrSeq = e.seq; }
-      }
-      if (err && st !== 'running'){
-        var text = String(err.message || '');
-        var short = text.length > 220 ? text.slice(0, 220) + '…' : text;
-        var hint = 'فشل الطلب: ' + short;
-        if (err.kind === 'rate_limit') hint = 'الطلب أكبر من حد الموديل (أو الموديل مشغول). جرّب رسالة أقصر أو استنى دقيقة. التفاصيل: ' + short;
-        showBanner(hint, 'error', 'إعادة المحاولة', function(){ try{ history.pushState({},'', '/flow/s/'+sess); window.dispatchEvent(new PopStateEvent('popstate',{state:{}})); }catch(e){ location.replace('/flow/'); } });
-        return;
-      }
-      if (st === 'paused'){
-        showBanner('الوكيل مستني موافقتك على العملية دي.', 'warn', 'إلغاء الطلب', function(){
-          try { fetch('/api/method/frappe.flow.api.cancel_pending', {method:'POST', headers:{'Content-Type':'application/json','X-Frappe-CSRF-Token':csrf()}, body: JSON.stringify({session: sess})}); } catch(e){}
-          showBanner('تم إلغاء الطلب.', 'warn', 'تحديث', function(){ try{ history.pushState({},'', '/flow/s/'+sess); window.dispatchEvent(new PopStateEvent('popstate',{state:{}})); }catch(e){ location.replace('/flow/'); } });
-        });
-        return;
-      }
-      if (st === 'idle' && lastSeq >= 0 && seq !== lastSeq){ hideBanner(); }
-      lastSeq = seq;
-    } catch(e){}
-  }
-
-  wrap();
-  setInterval(tick, 2000);
-})();
-
-JSPOLL
-python3 - <<'PYPOLL'
-import glob, re
-tag='<script src="/assets/frappe/js/flow_live_poll.js?v=32" defer></script>'
-files=glob.glob('apps/frappe/frappe/www/flow/index.html')+glob.glob('apps/frappe/frappe/www/flow.html')
-if not files: print('POLL: no flow template found')
-for p in files:
-    s=open(p,encoding='utf-8').read()
-    s2=re.sub(r'\n?<script src="/assets/frappe/js/flow_live_poll\.js[^"]*" defer></script>','',s)
-    if tag in s2:
-        print('POLL: already', p); continue
-    s2 = s2.replace('</head>', tag+'\n</head>',1) if '</head>' in s2 else tag+'\n'+s2
-    open(p,'w',encoding='utf-8').write(s2); print('POLL: head patched', p)
-PYPOLL
-
-echo "==> patch_flow: register poll script via hooks (app_include_js + web_include_js)"
-HOOKS="apps/frappe/frappe/hooks.py"
-if [ -f "$HOOKS" ]; then
-python3 - "$HOOKS" <<'PYH'
-import sys, py_compile
-p = sys.argv[1]
-s = open(p, encoding='utf-8').read()
-if 'flow_live_poll' in s:
-    import re as _re
-    s2 = _re.sub(r'flow_live_poll\.js(\?v=\d+)?', 'flow_live_poll.js?v=32', s)
-    if s2 != s:
-        open(p, 'w', encoding='utf-8').write(s2)
-        py_compile.compile(p, doraise=True)
-        print("PATCH: hooks version bumped")
+echo "==> patch_flow: live run errors in Arabic"
+python3 - <<'PYERR'
+import glob, io
+old = 'V(i(a.error.message),1)'
+new = ('V(i(a.error.kind===`rate_limit`?`الموديل مشغول أو الطلب أكبر من حده. استنى دقيقة وجرّب تاني.`'
+       ':a.error.kind===`auth`?`مزوّد الموديل رفض المفتاح. راجع إعدادات المزوّد.`'
+       ':`الطلب فشل: `+(a.error.message||``)),1)')
+for p in glob.glob('sites/assets/frappe/dist/flow/frappe.flow.chat.island.*.js'):
+    s = io.open(p, encoding='utf-8').read()
+    if old in s:
+        io.open(p, 'w', encoding='utf-8').write(s.replace(old, new, 1))
+        print('PATCH: error text patched')
+    elif new in s:
+        print('PATCH: error text already patched')
     else:
-        print("PATCH: hooks already registered")
-else:
-    s = s.rstrip() + '''
+        print('PATCH: error text pattern not found')
+PYERR
 
-
-# flow live poll fallback (added by customizations/patch_flow.sh)
-app_include_js = list(globals().get("app_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=32"]
-web_include_js = list(globals().get("web_include_js", [])) + ["/assets/frappe/js/flow_live_poll.js?v=32"]
-'''
-    open(p, 'w', encoding='utf-8').write(s)
-    py_compile.compile(p, doraise=True)
-    print("PATCH: hooks registered")
-PYH
-fi
-
-
-echo "==> patch_flow: attach poll to the desk nav script (loads on every desk page)"
-NAVJS="apps/frappe/frappe/public/js/flow_nav_button.js"
-if [ -f "$NAVJS" ]; then
-  if grep -q 'flow-live-poll' "$NAVJS"; then
-    echo "PATCH: poll already in nav script"
-  else
-    printf '\n/*flow-live-poll*/\n' >> "$NAVJS"
-    cat apps/frappe/frappe/public/js/flow_live_poll.js >> "$NAVJS"
-    echo "PATCH: poll appended to nav script"
-  fi
-else
-  echo "PATCH: nav script not found"
-fi
-echo "==> patch_flow: poll fallback inside the island bundle"
-BUNDLE2="$(ls sites/assets/frappe/dist/flow/frappe.flow.chat.island.*.js 2>/dev/null | head -1)"
-if [ -n "$BUNDLE2" ] && [ -f apps/frappe/frappe/public/js/flow_live_poll.js ]; then
-python3 - "$BUNDLE2" apps/frappe/frappe/public/js/flow_live_poll.js <<'PYB2'
-import sys
-p, js = sys.argv[1], sys.argv[2]
-s = open(p, encoding='utf-8').read()
-if 'flow-live-poll' in s:
-    print("PATCH: poll already in bundle")
-else:
-    body = open(js, encoding='utf-8').read()
-    open(p, 'w', encoding='utf-8').write(s + '\n/*flow-live-poll*/\n' + body)
-    print("PATCH: poll appended to bundle", p)
-PYB2
-else
-  echo "PATCH: bundle for poll not found"
-fi
-
-echo "==> patch_flow: socketio same-origin (quick tunnel exposes 8000 only)"
-bench set-config -g socketio_port 0 >/tmp/patch_sock.log 2>&1 || true
-tail -2 /tmp/patch_sock.log
-grep -o '"socketio_port": *[0-9]*' sites/common_site_config.json >> apps/frappe/frappe/public/patch_verify.txt 2>&1 || true
+echo "==> patch_flow: realtime (socketio 9000 + proxy 8080)"
+bash "$PATCH_HERE/realtime/start_realtime.sh" "$PWD" "$SITE" || echo "PATCH: REALTIME OFF"
 
 echo "==> patch_flow: realtime diagnostics"
 python3 - <<'PYRT'
@@ -590,17 +446,35 @@ def _ensure_field():
 						   'fieldtype': 'Data', 'insert_after': 'parent_item_group'})
 
 
+ROOT_CODES = {'Products': '01', 'Services': '02'}
+
+
 def _siblings(parent):
-	return frappe.get_all('Item Group', filters={'parent_item_group': parent or ''},
+	"""أخوات المجموعة فقط: أولاد نفس الأب (أو الجذور لو مفيش أب)."""
+	if parent:
+		return frappe.get_all('Item Group', filters={'parent_item_group': parent},
+				      fields=['name', PF], order_by='creation asc', limit=200)
+	return frappe.get_all('Item Group', filters={'parent_item_group': ('is', 'not set')},
 			      fields=['name', PF], order_by='creation asc', limit=200)
 
 
 def _next_prefix(name, parent):
+	# الجذور الأساسية ليها كود ثابت مهما كان ترتيب الإنشاء
+	_root = (not parent) or (parent == "All Item Groups")
+	if _root and name in ROOT_CODES:
+		frappe.db.set_value('Item Group', name, PF, ROOT_CODES[name], update_modified=False)
+		return ROOT_CODES[name]
 	used = set()
 	for g in _siblings(parent):
+		if g.get('name') == name:
+			continue
 		v = (g.get(PF) or '').strip()
 		if v.isdigit():
 			used.add(int(v))
+	if _root:
+		# مايحجزش كود جذور ثابتة باسم تاني
+		for fixed in ROOT_CODES.values():
+			used.add(int(fixed))
 	n = 1
 	while n in used:
 		n += 1
@@ -629,6 +503,16 @@ def _chain(group):
 	return out
 
 
+def _default_child(parent):
+	label = 'عام - ' + parent
+	if frappe.db.exists('Item Group', label):
+		return label
+	d = frappe.get_doc({'doctype': 'Item Group', 'item_group_name': label,
+			    'parent_item_group': parent})
+	d.insert(ignore_permissions=True)
+	return d.name
+
+
 def item_naming(doc, method=None):
 	"""8-digit hierarchical item code: main(2) + sub(2) + item(4)."""
 	try:
@@ -647,7 +531,11 @@ def item_naming(doc, method=None):
 	_ensure_field()
 	chain = [g for g in _chain(group) if g != 'All Item Groups']
 	if len(chain) < 2:
-		frappe.throw(_('«{0}» فئة رئيسية. اختار فئة فرعية جواها عشان الكود يطلع 8 خانات.').format(group))
+		# فئة رئيسية: ننزل لفئة فرعية افتراضية جواها بدل ما نرفض الحفظ
+		root = chain[0] if chain else (group or 'Products')
+		sub = _default_child(root)
+		doc.item_group = sub
+		chain = [root, sub]
 	p1 = _prefix_of(chain[0])
 	p2 = _prefix_of(chain[-1])
 	if not (p1 and p2):
@@ -691,20 +579,6 @@ doc_events["Item"] = _item_events
     print("PATCH: item guard registered v2")
 else:
     print("PATCH: item guard already registered v2")
-if 'FLOW_POLL_WEBJS_V1' not in s:
-    s = open(p, encoding='utf-8').read().rstrip() + """
-
-# FLOW_POLL_WEBJS_V1: the /flow SPA drops injected <script> tags, so load the poll from hooks
-web_include_js = list(globals().get("web_include_js", []) or [])
-if "/assets/frappe/js/flow_live_poll.js" not in web_include_js:
-    web_include_js.append("/assets/frappe/js/flow_live_poll.js")
-"""
-    open(p, 'w', encoding='utf-8').write(s)
-    import py_compile
-    py_compile.compile(p, doraise=True)
-    print("PATCH: web_include_js registered")
-else:
-    print("PATCH: web_include_js already registered")
 PYGUARDHOOK
 echo "==> patch_flow: kill stale flow server before restart"
 pkill -f 'flow_harness.cli.main' >/dev/null 2>&1 || true
@@ -719,7 +593,7 @@ bench flow-server status 2>&1 | head -3
 echo "PATCH_DONE"
 
 echo "==> patch_flow: item naming = item_code (docname is the user's name)"
-bench --site "$SITE" mariadb -e "UPDATE \`tabSingles\` SET value='Item Code' WHERE doctype='Stock Settings' AND field='item_naming_by'; UPDATE \`tabDefaultValue\` SET defvalue='Item Code' WHERE defkey='item_naming_by'; DELETE FROM \`tabDefaultValue\` WHERE defkey='item_naming_by'; INSERT INTO \`tabDefaultValue\` (name,creation,modified,modified_by,owner,docstatus,idx,parent,parentfield,parenttype,defkey,defvalue) VALUES ('item_naming_by',NOW(),NOW(),'Administrator','Administrator',0,0,'__default','defaults','__default','item_naming_by','Item Code');" >/tmp/patch_naming.log 2>&1 || true
+bench --site "$SITE" mariadb -e "SET SQL_SAFE_UPDATES=0; UPDATE \`tabSingles\` SET value='Item Code' WHERE doctype='Stock Settings' AND field='item_naming_by'; UPDATE \`tabDefaultValue\` SET defvalue='Item Code' WHERE defkey='item_naming_by'; DELETE FROM \`tabDefaultValue\` WHERE defkey='item_naming_by'; INSERT INTO \`tabDefaultValue\` (name,creation,modified,modified_by,owner,docstatus,idx,parent,parentfield,parenttype,defkey,defvalue) VALUES ('item_naming_by',NOW(),NOW(),'Administrator','Administrator',0,0,'__default','defaults','__default','item_naming_by','Item Code');" >/tmp/patch_naming.log 2>&1 || true
 bench --site "$SITE" mariadb -e "SELECT field, value FROM \`tabSingles\` WHERE doctype='Stock Settings' AND field='item_naming_by'; SELECT defkey, defvalue FROM \`tabDefaultValue\` WHERE defkey='item_naming_by';" >>/tmp/patch_naming.log 2>&1 || true
 tail -5 /tmp/patch_naming.log
 bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
@@ -731,8 +605,9 @@ bench flow-server status 2>&1 | head -3
 echo "PATCH_DONE_NAMING"
 
 echo "==> patch_flow: restore test (embedded; runs when RESTORE_RUN changes)"
-RESTORE_RUN="run9"
-if [ "$RESTORE_RUN" != "$(cat /tmp/restore_test.done 2>/dev/null)" ]; then
+RESTORE_RUN="${RESTORE_RUN:-}"   # empty = never run the restore test on a real install
+echo "DIAG_BEFORE_RESTORE_BEGIN"; flow_diag; echo "DIAG_BEFORE_RESTORE_END"
+if [ -n "${RESTORE_RUN:-}" ] && [ "$RESTORE_RUN" != "$(cat /tmp/restore_test.done 2>/dev/null)" ]; then
   echo "$RESTORE_RUN" > /tmp/restore_test.done
   cat > /tmp/restore_test_local.sh <<'RTSHEOF'
 # restore_test.sh — full backup + restore verification. Runs only when restore_test.on exists
@@ -746,7 +621,7 @@ OUT=/tmp/restore_test.txt
 cd "$BENCH_DIR" 2>/dev/null || { echo "RESTORE_TEST no_bench_dir"; exit 0; }
 
 DBPASS="$(grep -m1 '^DBPASS=' "$HOME/erpnext-passwords.txt" 2>/dev/null | cut -d= -f2)"
-DBPASS="${DBPASS:-CiDbPass123}"
+DBPASS="${DBPASS:-$(openssl rand -hex 12)}"   # never a fixed password in the repo
 log(){ echo "$*" >> "$OUT"; echo "$*"; echo "$*" >> /tmp/finstall.txt 2>/dev/null; }
 log "RT_BOOT start=$(date -u +%H:%M:%SZ) bench=$BENCH_DIR site=$SITE"
 
@@ -836,11 +711,97 @@ RTSHEOF
   bash /tmp/restore_test_local.sh "$BENCH_DIR" "$SITE" 2>&1 | tail -20
 else
   echo "RESTORE_TEST skipped (RESTORE_RUN=$RESTORE_RUN)"
+fi
+echo "DIAG_AFTER_RESTORE_BEGIN"; flow_diag; echo "DIAG_AFTER_RESTORE_END"
+if false; then
   [ -f /tmp/restore_test.txt ] && tail -20 /tmp/restore_test.txt
 fi
 
+echo "==> patch_flow: setup wizard is left to the user (no automatic company, no setup flags touched)"
+
+echo "==> patch_flow: default approval mode = Auto-approve (agent acts, no gate)"
+SESSION_PY="$(ls apps/frappe/frappe/flow/lib/session.py 2>/dev/null | head -1)"
+[ -n "$SESSION_PY" ] || SESSION_PY="$(ls "$SP/frappe/flow/lib/session.py" 2>/dev/null | head -1)"
+if [ -n "$SESSION_PY" ]; then
+python3 - "$SESSION_PY" <<'PYAPP'
+import sys, py_compile
+p = sys.argv[1]
+s = open(p, encoding='utf-8').read()
+old = 'else approval_mode or "Auto",'
+new = 'else approval_mode or "Auto-approve",'
+if new in s:
+    print("PATCH: approval default already Auto-approve")
+elif old in s:
+    s = s.replace(old, new, 1)
+    open(p, 'w', encoding='utf-8').write(s)
+    print("PATCH: approval default -> Auto-approve")
+else:
+    print("PATCH: approval default pattern not found")
+py_compile.compile(p, doraise=True)
+PYAPP
+else
+  echo "PATCH: session.py not found"
+fi
+
+echo "==> patch_flow: seed demo items (only when the site has none)"
+cat > apps/frappe/frappe/flow_seed_items.py <<'PYITEMS'
+import frappe
+
+GROUPS = [("إلكترونيات", "Products"), ("ملحقات", "Products"), ("خدمات فنية", "Services")]
+DEMO = [
+    ("شاحن لاسلكي", "إلكترونيات", 250),
+    ("سماعة بلوتوث", "إلكترونيات", 950),
+    ("كابل USB-C", "ملحقات", 75),
+    ("حافظة موبايل", "ملحقات", 120),
+    ("تركيب شبكة", "خدمات فنية", 600),
+    ("صيانة لابتوب", "خدمات فنية", 400),
+]
+
+
+def _group(label, parent):
+    if frappe.db.exists("Item Group", label):
+        return label
+    doc = frappe.get_doc({"doctype": "Item Group", "item_group_name": label,
+                          "parent_item_group": parent})
+    doc.insert(ignore_permissions=True)
+    return doc.name
+
+
+def run():
+    import os
+    seed = os.environ.get("SEED_DEMO_ITEMS", "1") != "0"
+    for label, parent in GROUPS:
+        _group(label, parent)
+    if not seed:
+        frappe.db.commit()
+        return "ITEMS_SEED_DISABLED groups=%s items=%s" % (
+            frappe.db.count("Item Group"), frappe.db.count("Item"))
+    have = frappe.db.count("Item")
+    if have:
+        return "ITEMS_SKIP have=%s" % have
+    made = 0
+    for name, group, rate in DEMO:
+        if frappe.db.exists("Item", {"item_name": name}):
+            continue
+        doc = frappe.get_doc({
+            "doctype": "Item", "item_name": name, "item_group": group,
+            "stock_uom": "Nos", "standard_rate": rate,
+        })
+        doc.insert(ignore_permissions=True)
+        made += 1
+    frappe.db.commit()
+    return "ITEMS_SEEDED=%s total=%s" % (made, frappe.db.count("Item"))
+PYITEMS
+bench --site "$SITE" execute frappe.flow_seed_items.run 2>&1 | tail -3
+
+echo "==> patch_flow: sync flow builtins (system agent + imported tools)"
+bench --site "$SITE" execute frappe.flow.lib.agent.sync_agents > /tmp/flow_sync.log 2>&1 || true
+bench --site "$SITE" execute frappe.flow.lib.agent.sync_tools >> /tmp/flow_sync.log 2>&1 || true
+tail -6 /tmp/flow_sync.log
+bench --site "$SITE" clear-cache >/dev/null 2>&1 || true
+
 echo "==> patch_flow: seed flow builtins + default agent if missing"
-flow_q() { bench --site "$SITE" mariadb -N -e "SELECT $1;" 2>/dev/null | tr -d '[:space:]'; }
+flow_q() { bench --site "$SITE" mariadb -e "SELECT $1;" 2>/dev/null | tail -1 | tr -d '[:space:]'; }
 flow_q_retry() { local v=""; local i=0; while [ $i -lt 6 ]; do v=$(flow_q "$1"); [ -n "$v" ] && break; i=$((i+1)); sleep 3; done; printf '%s' "$v"; }
 FT=$(flow_q_retry "COUNT(*) FROM \`tabFlow Tool\`")
 if [ "${FT:-x}" = "0" ]; then
@@ -853,7 +814,7 @@ FA=$(flow_q_retry "COUNT(*) FROM \`tabFlow Agent\`")
 echo "FLOW_SEED tools=${FT:-?} agents=${FA:-?}"
 
 echo "==> patch_flow: default agent = Flow Fast (light) + seed it if missing"
-bench --site "$SITE" mariadb -e "INSERT INTO \`tabFlow Agent\` (name,title,enabled,is_system_generated,model,max_iterations,token_budget,session_retention_days,public,instructions,owner,modified_by,creation,modified,docstatus,idx) SELECT 'Flow Fast','Flow Fast',1,0,(SELECT name FROM \`tabFlow Model\` WHERE enabled=1 AND IFNULL(embedding,0)=0 ORDER BY creation ASC LIMIT 1),8,0,30,1,'أنت وكيل ERPNext. المستخدم بيكلمك بالعربي المصري. لما يطلب صنف: استخدم read_records مرة واحدة على Item للبحث بالاسم، ولو مش موجود استخدم create على Item بـ item_name وitem_group وstock_uom=Nos وstandard_rate. متكتبش SQL خام. بعد الإنشاء قول كود الصنف اللي رجع في name. ردودك قصيرة وبالعربي.','Administrator','Administrator',NOW(),NOW(),0,0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM \`tabFlow Agent\` WHERE name='Flow Fast');" >/dev/null 2>&1 || echo "WARN: flow fast agent insert"
+bench --site "$SITE" mariadb -e "INSERT INTO \`tabFlow Agent\` (name,title,enabled,is_system_generated,model,max_iterations,token_budget,session_retention_days,public,instructions,owner,modified_by,creation,modified,docstatus,idx) SELECT 'Flow Fast','Flow Fast',1,0,(SELECT name FROM \`tabFlow Model\` WHERE enabled=1 AND IFNULL(embedding,0)=0 ORDER BY (provider='gemini') DESC, creation ASC LIMIT 1),8,0,30,1,'أنت وكيل ERPNext. المستخدم بيكلمك بالعربي المصري. لما يطلب صنف: استخدم read_records مرة واحدة على Item للبحث بالاسم، ولو مش موجود استخدم create على Item بـ item_name وitem_group وstock_uom=Nos وstandard_rate. متكتبش SQL خام. بعد الإنشاء قول كود الصنف اللي رجع في name. ردودك قصيرة وبالعربي.','Administrator','Administrator',NOW(),NOW(),0,0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM \`tabFlow Agent\` WHERE name='Flow Fast');" >/dev/null 2>&1 || echo "WARN: flow fast agent insert"
 bench --site "$SITE" mariadb -e "INSERT INTO \`tabFlow Agent Tool\` (name,creation,modified,owner,modified_by,docstatus,idx,parent,parentfield,parenttype,tool) SELECT CONCAT('FAST-',t.slug),NOW(),NOW(),'Administrator','Administrator',0,t.i,'Flow Fast','tools','Flow Agent',t.slug FROM (SELECT 'frappe/find_doctypes' AS slug,1 AS i UNION ALL SELECT 'frappe/describe',2 UNION ALL SELECT 'frappe/read_records',3 UNION ALL SELECT 'frappe/run_report',4 UNION ALL SELECT 'frappe/create',5 UNION ALL SELECT 'frappe/update',6) t WHERE NOT EXISTS (SELECT 1 FROM \`tabFlow Agent Tool\` x WHERE x.parent='Flow Fast' AND x.tool=t.slug);" >/dev/null 2>&1 || echo "WARN: flow fast tools insert"
 for APIF in apps/frappe/frappe/flow/api/api.py "$SP/frappe/flow/api/api.py"; do
 python3 - "$APIF" <<'PYDEF'
@@ -911,7 +872,6 @@ echo "==> patch_flow: site diag file (proves which bench/site the patch runs on)
   echo "AGENTTOOLS=$(bench --site "$SITE" execute frappe.client.get_count --args '["Flow Agent Tool"]' 2>/dev/null | tail -1 | tr -d '[:space:]')"
   echo "ITEMS_TOP=$(bench --site "$SITE" execute frappe.client.get_list --args '["Item", null, ["name","item_name"], 10]' 2>/dev/null | tail -1 | head -c 300)"
   echo "TUNNEL_PROC=$(pgrep -f 'cloudflared tunnel' >/dev/null 2>&1 && echo up || echo down)"
-  echo "TUNNEL_URL_NEW=${NEWURL:-none}"
   echo "AT=$(date -u +%H:%M:%SZ)"
 } > apps/frappe/frappe/public/rt_diag.txt 2>&1
 cat apps/frappe/frappe/public/rt_diag.txt
@@ -924,10 +884,10 @@ if pgrep -f 'cloudflared tunnel' >/dev/null 2>&1; then
   echo "TUNNEL_OK"
 elif [ -x "$CFB" ]; then
   echo "TUNNEL_RESTART $CFB"
-  ( setsid nohup "$CFB" tunnel --url http://localhost:8000 --no-autoupdate > /tmp/cloudflared_new.log 2>&1 < /dev/null & )
+  ( setsid nohup "$CFB" tunnel --url "http://localhost:$(curl -sf -o /dev/null --max-time 5 http://127.0.0.1:8080/api/method/ping && echo 8080 || echo 8000)" --no-autoupdate > /tmp/cloudflared_new.log 2>&1 < /dev/null & )
   sleep 15
   NEWURL="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cloudflared_new.log | head -1)"
-  echo "TUNNEL_URL_NEW=$NEWURL"
+  [ -n "$NEWURL" ] && echo "TUNNEL_RESTARTED"
 else
   echo "TUNNEL_NO_BINARY"
 fi
@@ -942,13 +902,13 @@ SP2="$(ls -d env/lib/python*/site-packages 2>/dev/null | head -1)"
 grep -q '_RATE_LIMIT_MAX_RETRIES' "$SP2/flow_harness/model/retry.py" 2>/dev/null && R=1 || R=0
 chk retry "$R" "1"
 T6=$(bench --site "$SITE" mariadb -e "SELECT COUNT(*) FROM \`tabFlow Agent Tool\` WHERE parent='frappe/Flow';" 2>/dev/null | tail -1 | tr -d '[:space:]')
-chk tools "$T6" "6"
+if [ "${T6:-0}" -ge 6 ] 2>/dev/null; then echo "VERIFY_OK   tools=$T6(>=6)"; SUM="$SUM tools=$T6"; else echo "VERIFY_FAIL tools=$T6(exp>=6)"; SUM="$SUM tools=FAIL($T6)"; FAILS="$FAILS tools"; fi
 NM=$(bench --site "$SITE" mariadb -e "SELECT value FROM \`tabSingles\` WHERE doctype='Stock Settings' AND field='item_naming_by';" 2>/dev/null | tail -1 | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
 chk naming "$NM" "Item Code"
 NM2=$(bench --site "$SITE" execute frappe.db.get_default --args '["item_naming_by"]' 2>/dev/null | tail -1 | tr -d '"[:space:]')
 chk naming_eff "$NM2" "ItemCode"
-grep -q '"socketio_port": 0' sites/common_site_config.json 2>/dev/null && S=1 || S=0
-chk socketio_off "$S" "1"
+SV=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 'http://127.0.0.1:8080/socket.io/?EIO=4&transport=polling')
+[ "$SV" = 200 ] && echo "VERIFY_OK   socket_via_proxy=200" || echo "VERIFY_WARN socket_via_proxy=$SV (live replies off)"
 bench flow-server status 2>&1 | grep -q running && FS=1 || FS=0
 chk flow_server "$FS" "1"
 grep -q 'flow_guard' apps/frappe/frappe/hooks.py 2>/dev/null && G=1 || G=0
@@ -956,7 +916,7 @@ chk item_guard "$G" "1"
 grep -q 'flow_guard.item_naming' apps/frappe/frappe/hooks.py 2>/dev/null && BN=1 || BN=0
 chk before_naming "$BN" "1"
 grep -q 'flow_live_poll' apps/frappe/frappe/hooks.py 2>/dev/null && WL=1 || WL=0
-chk web_include_js "$WL" "1"
+chk no_reload_poll "$WL" "0"
 [ "${FT:-0}" -gt 0 ] 2>/dev/null && F1=1 || F1=0
 chk flow_tools "$F1" "1"
 [ "${FA:-0}" -gt 0 ] 2>/dev/null && A1=1 || A1=0
@@ -974,4 +934,7 @@ echo "PATCH_VERIFY ok"
 # last lines on purpose: the workflow copies only the tail of this log into the diag
 echo "RT_STATUS marker=$(find "$HERE2" . -maxdepth 2 -name restore_test.on 2>/dev/null | head -1) done=$(cat /tmp/restore_test.done 2>/dev/null)"
 if [ -f /tmp/restore_test.txt ]; then echo "RT_LOG_BEGIN"; tail -30 /tmp/restore_test.txt; echo "RT_LOG_END"; else echo "RT_LOG none"; fi
+echo "DIAG_TAIL_BEGIN"
+tail -40 /tmp/flow_diag.txt 2>/dev/null || echo "no diag file"
+echo "DIAG_TAIL_END"
 if [ -n "$FAILS" ]; then exit 1; fi

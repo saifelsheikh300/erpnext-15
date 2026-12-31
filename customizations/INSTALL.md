@@ -12,7 +12,8 @@
 |---|---|
 | `customizations/install_customizations.sh` | السكربت اللي بيعمل كل حاجة على الموقع |
 | `customizations/apps/plex_theme/` | تطبيق Frappe صغير، وظيفته الخط العربي |
-| `customizations/item-codes/` | السكربتات اللي بتولّد كود الصنف (سيرفر + كلاينت) |
+| `customizations/item-codes/` | السكربتات اللي بتولّد كود الصنف (سيرفر + كلاينت) + `group_codes.json` (ترتيب أكواد الفئات) |
+| `install-item-codes.sh` | سكربت مستقل لإعداد التكويد الهرمي على موقع شغّال من غير إعادة تثبيت (مفيش args، مكرّر بأمان) |
 | `customizations/translations/` | الترجمة العربية وتسميات كروت المخزون |
 | `eo_bridge/` | تطبيق ربط متجر EasyOrders (اختياري — قسم 6 في SETUP.md) |
 | `customizations/install_eo_bridge.sh` | سكربت تركيب تطبيق EasyOrders على الموقع |
@@ -111,7 +112,7 @@ bash ~/erpnext/customizations/install_customizations.sh site1.local ~/frappe/fra
 
 شكل النجاح: `ok: bench=/home/.../frappe-bench site=site1.local erpnext=installed`
 
-**1/6 تشغيل الـ Server Scripts.** بيكتب `server_script_enabled = 1` في إعدادات الموقع. من غير السطر ده سكربت توليد كود الصنف ما بيشتغلش خالص، والأصناف بتتحفظ من غير كود.
+**1/6 تشغيل الـ Server Scripts.** بيكتب `server_script_enabled = 1` في **`sites/common_site_config.json`** (بـ`bench set-config -g`)، **مش** في `site_config.json` بتاع الموقع — ده اللي اتأكد بالتجربة: القيمة في site_config لوحدها مش بتفعّل الـServer Scripts وقت الاستيراد. من غير السطر ده سكربت توليد كود الصنف ما بيشتغلش خالص، والأصناف بتتحفظ من غير كود. السكربت بيتأكد بعد الكتابة إن القيمة اتقرأت من الملف.
 
 **2/6 تطبيق الخط العربي.** بينسخ `apps/plex_theme` لـbench ويثبّته على الموقع. لو موجود مش بينزّله تاني.
 
@@ -121,7 +122,10 @@ bash ~/erpnext/customizations/install_customizations.sh site1.local ~/frappe/fra
 - Server Script «Item Code Auto Hierarchical» — بيكوّد الصنف وقت الحفظ.
 - Client Script «Item Code Auto From Group» — بيعرض الكود المتوقع وانت لسه بتختار المجموعة.
 - Client Script «Item Group Code Hint» — بينبّهك لو المجموعة الجديدة من غير كود.
-- **أكواد المجموعات الأساسية:** لو المجموعات موجودة بالاسم العربي (زي الموقع الشغال) بياخدها، ولو بالأسماء الإنجليزية (زي أي تثبيت جديد) بياخدها، ولو مش موجودة أصلاً بينشئها بالإنجليزي تحت `All Item Groups`، وبعدها يحط الكود: المنتجات 01، الخدمات 02، المواد الخام 03، المجمعات الفرعية 04، مستهلك 05.
+- **أكواد المجموعات الأساسية:** لو المجموعات موجودة بالاسم العربي (زي الموقع الشغال) بياخدها، ولو بالأسماء الإنجليزية (زي أي تثبيت جديد) بياخدها، ولو مش موجودة أصلاً بينشئها بالإنجليزي تحت `All Item Groups`. الترتيب بيتقرأ من `customizations/item-codes/group_codes.json` (أبجدي: Consumables 01، Products 02، Raw Material 03، Services 04، Sub Assemblies 05)، وأي كود موجود على الموقع مش بيتغيّر أبدًا. المجموعات الفرعية من غير كود بتورّث كود الأب.
+- **الخطوة مكرّرة بأمان:** تشتغل مرة أو عشر مرات بنفس النتيجة، وبالآخر بتطبع جدول الفئات وأكوادها.
+
+**3b/6 التكويد الهرمي كخطوة مستقلة.** بعد 3/6 بينده `plex_theme.setup.install_item_codes` وبيتأكد من الفحص: الـServer Script موجود ومفعّل، و`server_script_enabled` مقروء، والحقلين موجودين. لو الفحص فشل السكربت بيقف بخطأ.
 - الترجمة العربية وتسميات كروت المخزون.
 
 شكل النجاح: طبع JSON فيه أرقام، مثلاً:
@@ -257,7 +261,7 @@ bash ~/erpnext/customizations/install_accounting_extras.sh site1.local ~/frappe/
 | `ModuleNotFoundError: No module named 'plex_theme'` | التطبيق مش في bench | `bench get-app ~/erpnext/customizations/apps/plex_theme` ثم أعد السكربت |
 | `App shipping_custody not found` | التطبيق مش متثبت على الموقع | `bench --site site1.local install-app shipping_custody` |
 | `App plex_theme not found` | التطبيق مش متثبت على الموقع | `bench --site site1.local install-app plex_theme` |
-| كود الصنف مش بيتولّد | Server Scripts مقفولة | `bench --site site1.local set-config server_script_enabled 1` ثم `bench --site site1.local clear-cache` |
+| كود الصنف مش بيتولّد | Server Scripts مقفولة | `bench --site site1.local set-config -g server_script_enabled 1` (لازم `-g` = common_site_config) ثم `bench --site site1.local clear-cache` |
 | عمود «كود المجموعة» فاضي | المجموعات اتعملت باسم تاني | شوف `groups_without_code` من خطوة 5/6، وحدّد الكود يدوي من `/app/item-group` |
 | `same_code_left_alone` فيه أسماء | المجموعة موجودة بالعربي والإنجليزي | سيب اللي بتستخدمه، والتاني امسحه أو اديله كود مختلف — مينفعش اتنين بنفس الكود |
 | `Duplicate entry` وقت حفظ صنف | كود الصنف مكرر | اتأكد إن كل مجموعة ليها كود مختلف، والمسلسل جاي من نفس البادئة |

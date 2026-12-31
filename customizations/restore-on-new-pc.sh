@@ -47,7 +47,13 @@ while [ $# -gt 0 ]; do
     -h|--help) usage ;;
     -y|--yes) ASSUME_YES=1; shift ;;
     --site) NEW_SITE="${2:-}"; shift 2 ;;
-    --source) SOURCE_SITE="${2:-}"; shift 2 ;;
+    --source)
+      if [ -d "${2:-}" ]; then
+        warn "--source بياخد اسم السايت القديم، مش مجلد. هعتبره مجلد النسخ."
+        BACKUPS_DIR="${2:-}"; shift 2
+      else
+        SOURCE_SITE="${2:-}"; shift 2
+      fi ;;
     --verify) VERIFY_SITE="${2:-}"; shift 2 ;;
     --allow-no-files) ALLOW_NO_FILES=1; shift ;;
     --admin-password) ADMINPW="${2:-}"; shift 2 ;;
@@ -160,19 +166,33 @@ fi
 [ -n "$BACKUPS_DIR" ] || BACKUPS_DIR="$HOME_DIR/backups"
 [ -d "$BACKUPS_DIR" ] || die "المجلد مش موجود: $BACKUPS_DIR — اعمل mkdir -p $BACKUPS_DIR وحط الأربعة ملفات جواه."
 
-DB_FILE="$(ls -t "$BACKUPS_DIR"/*-database.sql.gz 2>/dev/null | head -1)"
-[ -n "$DB_FILE" ] || die "مفيش ملف *-database.sql.gz في $BACKUPS_DIR."
-PREFIX="${DB_FILE%-database.sql.gz}"
+CANDIDATES="$(ls -t "$BACKUPS_DIR"/*-database.sql.gz 2>/dev/null)"
+[ -n "$CANDIDATES" ] || die "مفيش ملف *-database.sql.gz في $BACKUPS_DIR."
+TOTAL_CANDIDATES="$(printf '%s\n' "$CANDIDATES" | wc -l | tr -d ' ')"
 
-FILES_TAR=""; PRIV_TAR=""; CFG_JSON=""
+DB_FILE=""; PREFIX=""; FILES_TAR=""; PRIV_TAR=""; CFG_JSON=""
+while IFS= read -r cand; do
+  [ -n "$cand" ] || continue
+  p="${cand%-database.sql.gz}"
+  if [ "$ALLOW_NO_FILES" = "1" ] || { [ -f "$p-files.tar" ] && [ -f "$p-private-files.tar" ]; }; then
+    DB_FILE="$cand"; PREFIX="$p"; break
+  fi
+done <<< "$CANDIDATES"
+
+if [ -z "$DB_FILE" ]; then
+  DB_FILE="$(printf '%s\n' "$CANDIDATES" | head -1)"
+  PREFIX="${DB_FILE%-database.sql.gz}"
+  warn "مفيش مجموعة كاملة في $BACKUPS_DIR — أحدث قاعدة هي $(basename "$DB_FILE") ومعهاش ملفات المرفقات."
+  warn "المرفقات والصور مش هترجع. لو ده مقصود، شغّل تاني بـ--allow-no-files."
+  die "النسخة ناقصة."
+fi
+
 [ -f "$PREFIX-files.tar" ] && FILES_TAR="$PREFIX-files.tar"
 [ -f "$PREFIX-private-files.tar" ] && PRIV_TAR="$PREFIX-private-files.tar"
 [ -f "$PREFIX-site_config_backup.json" ] && CFG_JSON="$PREFIX-site_config_backup.json"
 
-if [ -z "$FILES_TAR" ] && [ "$ALLOW_NO_FILES" != "1" ]; then
-  warn "مفيش $PREFIX-files.tar — المرفقات والصور مش هترجع."
-  warn "لو ده مقصود، شغّل تاني بـ--allow-no-files."
-  die "النسخة ناقصة."
+if [ "$TOTAL_CANDIDATES" -gt 1 ]; then
+  info "في $TOTAL_CANDIDATES نسخة في المجلد — هختار أحدث مجموعة كاملة: $(basename "$PREFIX")"
 fi
 
 SLUG="$(basename "$PREFIX" | sed 's/^[0-9]\{8\}_[0-9]\{6\}-//')"

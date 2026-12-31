@@ -1,0 +1,39 @@
+--- a/install-bench-ubuntu.sh
++++ b/install-bench-ubuntu.sh
+@@ -18571,8 +18571,17 @@
+ echo "  إصدار المثبت: $INSTALLER_TAG  (python 3.10-3.12 + إيجاد bench في كل الأماكن)"
+ 
+ if [ "$(id -u)" -eq 0 ]; then
+-  echo "متشغّلش السكربت بـ sudo أو كـ root. شغّله بمستخدمك العادي وهو هيطلب الباسورد لوحده."
+-  exit 1
++  RUN_USER="${ERP_USER:-erpnext}"
++  if ! id -u "$RUN_USER" >/dev/null 2>&1; then
++    useradd -m -s /bin/bash "$RUN_USER" || { echo "مش قادر أعمل المستخدم $RUN_USER"; exit 1; }
++  fi
++  echo "$RUN_USER ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/90-$RUN_USER"
++  chmod 440 "/etc/sudoers.d/90-$RUN_USER"
++  SELF="${BASH_SOURCE[0]:-$0}"
++  [ -f "$SELF" ] || { echo "شغّل الملف من مساره (bash /tmp/x.sh) عشان أقدر أكمّل بمستخدم عادي"; exit 1; }
++  cp "$SELF" /tmp/install-bench-as-user.sh && chmod +x /tmp/install-bench-as-user.sh
++  echo "شغّال كـroot — هكمّل بمستخدم $RUN_USER (بيتعمل تلقائيًا، وبياخد sudo من غير باسورد)"
++  exec su - "$RUN_USER" -c "bash /tmp/install-bench-as-user.sh"
+ fi
+ if grep -qiE "ubuntu|debian" /etc/os-release 2>/dev/null; then ok "توزيعة أوبونتو/ديبيان"; else warn "مش شايف أوبونتو، هنكمّل على مسؤوليتك"; fi
+ 
+@@ -18623,7 +18632,15 @@
+ # ملفات التطبيقات والتخصيصات مضمنة في السكربت، فلا تحتاج ZIP خاصًا أو تسجيل دخول GitHub.
+ 
+ say "هنطلب منك باسورد sudo مرة واحدة"
+-sudo -v
++say "صلاحيات sudo"
++if sudo -n true 2>/dev/null; then
++  ok "sudo من غير باسورد"
++elif [ -n "${SUDO_PASSWORD:-}" ]; then
++  printf '%s\n' "$SUDO_PASSWORD" | sudo -S -v 2>/dev/null && ok "sudo اتظبط من SUDO_PASSWORD" || { echo "باسورد sudo في SUDO_PASSWORD مش صح"; exit 1; }
++else
++  echo "  محتاج باسورد sudo مرة واحدة — أو شغّل بـ SUDO_PASSWORD=... أو بمستخدم sudo من غير باسورد"
++  sudo -v
++fi
+ ( while true; do sleep 60; sudo -n true 2>/dev/null || exit; done ) >/dev/null 2>&1 &
+ SUDO_KEEPALIVE=$!
+ 

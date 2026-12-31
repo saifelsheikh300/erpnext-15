@@ -28,6 +28,13 @@ jobs:
       - name: "إعادة بناء الـpayload المضمّن + إصلاح منفذ النفق"
         run: |
           set -euo pipefail
+          if [ -f customizations/installer-noninteractive.patch ]; then
+            if grep -q 'SUDO_PASSWORD' install-bench-ubuntu.sh; then
+              echo "NONINTERACTIVE_ALREADY_APPLIED"
+            else
+              git apply customizations/installer-noninteractive.patch && echo "NONINTERACTIVE_PATCH_APPLIED"
+            fi
+          fi
           python3 - <<'PYREGEN'
           import base64, gzip, io, os, re, sys, tarfile
 
@@ -136,7 +143,8 @@ jobs:
           ADMIN_PASSWORD: admin
         run: |
           set +e
-          bash "$GITHUB_WORKSPACE/install-bench-ubuntu.sh" 2>&1 | tee /tmp/install.log
+          bash "$GITHUB_WORKSPACE/install-bench-ubuntu.sh" < /dev/null 2>&1 | tee /tmp/install.log
+          echo "INSTALL_NONINTERACTIVE=1 (stdin=/dev/null)" | tee -a /tmp/audit_commit.txt
           RC=${PIPESTATUS[0]}
           echo "INSTALL_RC=$RC" | tee -a /tmp/audit_commit.txt
           exit $RC

@@ -195,6 +195,21 @@ jobs:
           bench --site "$SRC_SITE" install-app restore_app
           bench --site "$SRC_SITE" migrate
           bench --site "$SRC_SITE" clear-cache
+          # لازم نعيد تشغيل السيرفر بعد تركيب التطبيق وmigrate: العملية القديمة ماسكة حالة قديمة
+          pkill -f 'bench.*serve' 2>/dev/null
+          sleep 3
+          nohup bench --site "$SRC_SITE" serve --port 8000 > /tmp/serve1.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl -sf -o /dev/null http://127.0.0.1:8000/api/method/ping && break
+            sleep 3
+          done
+          echo "SERVE1_AFTER_APP=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/method/ping)"
+          echo "--- CLI check ---"
+          bench --site "$SRC_SITE" execute frappe.db.count --args '["Item"]' 2>&1 | tail -3
+          echo "--- serve1 log ---"
+          tail -25 /tmp/serve1.log
+          echo "--- databases ---"
+          mysql -h 127.0.0.1 -uroot -proot -e 'show databases' 2>&1 | head -10
 
       - name: ٧) سايت الهدف النظيف + تشغيله
         run: |
@@ -230,7 +245,7 @@ jobs:
           echo "SRC_URL=$U1"
           echo "TGT_URL=$U2"
           DB1=site1_local
-          q() { mysql -uroot -proot -N -B -e "$1" "$DB1" 2>/dev/null | tr -d ' \t'; }
+          q() { mysql -h 127.0.0.1 -uroot -proot -N -B -e "$1" "$DB1" 2>&1 | tr -d ' \t'; }
           {
             echo "## سايت المصدر: $U1"
             echo "## سايت الهدف (نظيف): $U2"
@@ -247,6 +262,14 @@ jobs:
             echo "| قيود دفتر الأستاذ | $(q 'SELECT COUNT(*) FROM `tabGL Entry`') |"
             echo "| مستخدمين | $(q 'SELECT COUNT(*) FROM tabUser') |"
             echo "| مرفقات (tabFile) | $(q 'SELECT COUNT(*) FROM tabFile') |"
+            echo ""
+            echo "### تشخيص"
+            echo '```'
+            echo "SERVE1=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/method/ping)"
+            echo "SERVE2=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8001/api/method/ping)"
+            mysql -h 127.0.0.1 -uroot -proot -e 'show databases' 2>&1 | head -10
+            tail -20 /tmp/serve1.log
+            echo '```'
           } | tee /tmp/before.txt
           python3 - <<'PYISSUE'
           import json, os, urllib.request
@@ -279,7 +302,7 @@ jobs:
           PUB2="sites/site2.local/public/files"
           mkdir -p "$PUB2"
           DB2=site2_local
-          st() { mysql -uroot -proot -N -B -e 'select status from `tabDatabase Restore` order by creation desc limit 1' "$DB2" 2>/dev/null | tr -d ' \t'; }
+          st() { mysql -h 127.0.0.1 -uroot -proot -N -B -e 'select status from `tabDatabase Restore` order by creation desc limit 1' "$DB2" 2>/dev/null | tr -d ' \t'; }
           FINAL=""
           for i in $(seq 1 150); do
             # ننقل أي نسخة جديدة اتعملت من الواجهة لمكان بيتحمّل من سايت الهدف
@@ -298,7 +321,7 @@ jobs:
             sleep 20
           done
           echo "FINAL_STATUS=${FINAL:-<لم يكتمل>}"
-          q2() { mysql -uroot -proot -N -B -e "$1" "$DB2" 2>/dev/null | tr -d ' \t'; }
+          q2() { mysql -h 127.0.0.1 -uroot -proot -N -B -e "$1" "$DB2" 2>&1 | tr -d ' \t'; }
           {
             echo "## حالة الاسترجاع من الواجهة: ${FINAL:-لم يكتمل}"
             echo ""

@@ -99,7 +99,7 @@ fi
 
 # ---------------------------------------------------------------- 5) نسخة احتياطية: الملف + التنزيل
 say "5) النسخة الاحتياطية (مش 109 بايت + مفيش Content-Encoding)"
-CEG="$(grep -c 'BACKUP_CE_FIX' apps/frappe/frappe/utils/response.py 2>/dev/null || echo 0)"
+CEG="$(grep -c 'BACKUP_CE_FIX' apps/frappe/frappe/utils/response.py 2>/dev/null || true)"
 [ "${CEG:-0}" -ge 1 ] && chk "backup_ce_patch" "send_private_file بيشيل Content-Encoding" "BACKUP_CE_FIX=$CEG" 1 || chk "backup_ce_patch" "send_private_file بيشيل Content-Encoding" "BACKUP_CE_FIX=0" 0
 
 BK="$(ls -t "sites/$SITE/private/backups"/*database.sql.gz 2>/dev/null | head -1)"
@@ -108,7 +108,7 @@ if [ -z "$BK" ]; then
   BK="$(ls -t "sites/$SITE/private/backups"/*database.sql.gz 2>/dev/null | head -1)"
 fi
 if [ -n "$BK" ]; then
-  BF="$(basename "$BK")"; DSK="$(stat -c%s "$BK" 2>/dev/null || echo 0)"
+  BF="$(basename "$BK")"; DSK="$(stat -c%s "$BK" 2>/dev/null || true)"
   DL="$(curl -s -b "$CJ" -H "Host: $SITE" -o /tmp/vf_dl.bin -w '%{size_download}' -m 90 "$BASE/backups/$BF" 2>/dev/null)"
   CEH="$(curl -s -I -b "$CJ" -H "Host: $SITE" "$BASE/backups/$BF" 2>/dev/null | grep -i '^content-encoding:' | tr -d '\r')"
   if [ "${DL:-0}" -gt 1000 ] && [ "${DL:-0}" -eq "${DSK:-0}" ] && [ -z "$CEH" ]; then
@@ -122,7 +122,7 @@ fi
 
 # ---------------------------------------------------------------- 6) قاعدة /flow/<path:app_path>
 say "6) قاعدة /flow/<path:app_path> (404 صفحات Flow الداخلية)"
-HOOKLINE="$(grep -c '/flow/<path:app_path>' apps/frappe/frappe/hooks.py 2>/dev/null || echo 0)"
+HOOKLINE="$(grep -c '/flow/<path:app_path>' apps/frappe/frappe/hooks.py 2>/dev/null || true)"
 FLOW80="$(curl -s -o /dev/null -w '%{http_code}' -b "$CJ" -H "Host: $SITE" -m 15 "$BASE/flow/s/verify-check" 2>/dev/null || echo 000)"
 [ "${HOOKLINE:-0}" -ge 1 ] && [ "$FLOW80" != "404" ] && chk "flow_route" "صفحات Flow الداخلية مش 404" "hook=$HOOKLINE /flow/s/verify-check=$FLOW80" 1 || chk "flow_route" "صفحات Flow الداخلية مش 404" "hook=${HOOKLINE:-0} http=$FLOW80" 0
 
@@ -130,8 +130,8 @@ FLOW80="$(curl -s -o /dev/null -w '%{http_code}' -b "$CJ" -H "Host: $SITE" -m 15
 say "7) زر «ابدأ الاسترجاع» مرة واحدة"
 RJS="apps/restore_app/restore_app/restore_app/doctype/database_restore/database_restore.js"
 if [ -f "$RJS" ]; then
-  DUP="$(sed 's://.*::' "$RJS" | grep -c "add_custom_button(.*ابدأ الاسترجاع" 2>/dev/null || echo 0)"
-  PRIM="$(sed 's://.*::' "$RJS" | grep -c "set_primary_action(.*ابدأ الاسترجاع" 2>/dev/null || echo 0)"
+  DUP="$(sed 's://.*::' "$RJS" | grep -c "add_custom_button(.*ابدأ الاسترجاع" 2>/dev/null || true)"
+  PRIM="$(sed 's://.*::' "$RJS" | grep -c "set_primary_action(.*ابدأ الاسترجاع" 2>/dev/null || true)"
   [ "${DUP:-0}" = "0" ] && [ "${PRIM:-0}" -ge 1 ] && chk "restore_button" "الزرار الأساسي مرة واحدة بس" "primary=$PRIM custom=$DUP" 1 || chk "restore_button" "الزرار الأساسي مرة واحدة بس" "primary=$PRIM custom=$DUP" 0
 else
   chk "restore_button" "الزرار الأساسي مرة واحدة بس" "مفيش $RJS" 0
@@ -141,9 +141,9 @@ fi
 say "8) أمان الاسترجاع: نسخة أمان + وضع صيانة + إعادة تشغيل تلقائية"
 RPY="apps/restore_app/restore_app/restore_app/doctype/database_restore/database_restore.py"
 if [ -f "$RPY" ]; then
-  MM="$(grep -c 'maintenance_mode' "$RPY" 2>/dev/null || echo 0)"
-  RS="$(grep -c '_restart_after_restore' "$RPY" 2>/dev/null || echo 0)"
-  SF="$(grep -c 'safety' "$RPY" 2>/dev/null || echo 0)"
+  MM="$(grep -c 'maintenance_mode' "$RPY" 2>/dev/null || true)"
+  RS="$(grep -c '_restart_after_restore' "$RPY" 2>/dev/null || true)"
+  SF="$(grep -c 'safety' "$RPY" 2>/dev/null || true)"
   [ "${MM:-0}" -ge 1 ] && [ "${RS:-0}" -ge 1 ] && [ "${SF:-0}" -ge 1 ] && chk "restore_safety" "صيانة + إعادة تشغيل + نسخة أمان في الكود" "maintenance=$MM restart=$RS safety=$SF" 1 || chk "restore_safety" "صيانة + إعادة تشغيل + نسخة أمان في الكود" "maintenance=${MM:-0} restart=${RS:-0} safety=${SF:-0}" 0
 else
   chk "restore_safety" "صيانة + إعادة تشغيل + نسخة أمان في الكود" "مفيش $RPY" 0
@@ -154,7 +154,7 @@ say "9) العربي + الثيم + السايدبار"
 LANG_DB="$("$BENCH" --site "$SITE" mariadb -N -B -e "SELECT value FROM tabSingles WHERE doctype='System Settings' AND field='language' LIMIT 1;" 2>/dev/null | tr -d '[:space:]')"
 ULANG="$("$BENCH" --site "$SITE" mariadb -N -B -e "SELECT language FROM tabUser WHERE name='Administrator';" 2>/dev/null | tr -d '[:space:]')"
 PT="$("$BENCH" --site "$SITE" mariadb -N -B -e "SELECT COUNT(*) FROM \`tabInstalled Application\` WHERE app_name='plex_theme';" 2>/dev/null | tr -d '[:space:]')"
-SB="$(grep -c 'sidebar_smooth' apps/frappe/frappe/hooks.py 2>/dev/null || echo 0)"
+SB="$(grep -c 'sidebar_smooth' apps/frappe/frappe/hooks.py 2>/dev/null || true)"
 ARUI=0; [ -f apps/plex_theme/plex_theme/ui_strings_ar.json ] && ARUI=1
 [ "$ULANG" = "ar" ] && [ "${PT:-0}" -ge 1 ] && [ "${SB:-0}" -ge 1 ] && [ "$ARUI" = "1" ] && chk "arabic_theme" "لغة المستخدم عربي + plex_theme + نصوص عربية + سايدبار" "user=$ULANG sys=${LANG_DB:-default} plex=$PT ar_strings=$ARUI sidebar=$SB" 1 || chk "arabic_theme" "لغة المستخدم عربي + plex_theme + نصوص عربية + سايدبار" "user=${ULANG:-?} sys=${LANG_DB:-default} plex=${PT:-0} ar_strings=$ARUI sidebar=${SB:-0}" 0
 

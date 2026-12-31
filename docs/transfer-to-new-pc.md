@@ -54,7 +54,8 @@ curl -fsSL -o ~/restore-on-new-pc.sh https://raw.githubusercontent.com/saifelshe
 4. بيرجّع النسخة عليه بالملفات.
 5. بيدمج `site_config` (مفتاح التشفير) مع سيب قاعدة السايت الجديد.
 6. بيعمل `migrate`.
-7. بيطبع جدول الأرقام قبل/بعد، وبيرجع بخطأ لو فيه أي فرق.
+7. بيظبط باسورد Administrator على السايت الجديد ويطبعه لك (لأن الاسترجاع بيستبدل مستخدم Administrator ببتاع النسخة — يعني الباسورد اللي تكتبه وقت `new-site` بيتلغى).
+8. بيطبع جدول الأرقام قبل/بعد، وبيرجع بخطأ لو فيه أي فرق.
 
 مفيش متغيرات تكتبها بإيدك. هو بيسألك سؤال تأكيد واحد بس، وباسورد MariaDB root بيجيبه لوحده من `~/erpnext-passwords.txt`.
 
@@ -74,8 +75,9 @@ bash ~/restore-on-new-pc.sh --verify restored.local
 bench use restored.local
 bench --site restored.local set-maintenance-mode off
 sudo systemctl restart erpnext
-bench --site restored.local set-admin-password
 ```
+
+باسورد Administrator بيبقى اللي السكربت طبعه في الآخر. لو عايز تحدده إنت، شغّله بـ`--admin-password 'كلمتك'`، أو غيّره بعد كده بـ`bench --site restored.local set-admin-password`.
 
 ## دروس من الاختبار
 

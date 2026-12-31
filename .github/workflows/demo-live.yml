@@ -12,7 +12,7 @@ permissions:
 jobs:
   demo:
     runs-on: ubuntu-24.04
-    timeout-minutes: 355
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
 
@@ -46,6 +46,8 @@ jobs:
           curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X PUT "$BASE/api/resource/User/Administrator" -d "{\"new_password\":\"$DEMO_ADMIN_PASSWORD\",\"language\":\"ar\"}" -o /tmp/pw.json -w 'SETPW=%{http_code}\n' 2>&1 | tee -a /tmp/seed.log
           curl -s -c $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -d "{\"usr\":\"Administrator\",\"pwd\":\"$DEMO_ADMIN_PASSWORD\"}" "$BASE/api/method/login" -o /dev/null -w 'LOGIN2=%{http_code}\n' 2>&1 | tee -a /tmp/seed.log
           post() { curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST "$BASE/api/resource/$1" -d "$2" -o /tmp/r.json -w "%{http_code}"; }
+          curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST "$BASE/api/method/frappe.desk.page.setup_wizard.setup_wizard.setup_complete" -d '{"args":{"language":"ar","country":"Egypt","currency":"EGP","timezone":"Africa/Cairo","company_name":"SEIF DEMO","company_abbr":"SD","chart_of_accounts":"Standard"}}' -o /dev/null -w 'SETUP=%{http_code}\n' | tee -a /tmp/seed.log
+          curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST "$BASE/api/resource/Fiscal%20Year" -d '{"year":"2026","year_start_date":"2026-01-01","year_end_date":"2026-12-31"}' -o /dev/null -w 'FY=%{http_code}\n' | tee -a /tmp/seed.log
           echo "GROUP01=$(post 'Item%20Group' '{"item_group_name":"البان واجبان","parent_item_group":"All Item Groups","is_group":0}')" | tee -a /tmp/seed.log
           echo "GROUP05=$(post 'Item%20Group' '{"item_group_name":"مواد غذائية","parent_item_group":"All Item Groups","is_group":0}')" | tee -a /tmp/seed.log
           for row in "01010001|جبنة رومي كيلو|البان واجبان|Kg" "01010002|جبنة بيضا كيلو|البان واجبان|Kg" "01010003|لبن جاموس لتر|البان واجبان|Litre" "01010004|زبدة بلدي كيلو|البان واجبان|Kg" "01010005|قشطة كيلو|البان واجبان|Kg" "05010001|ارز مصري كيلو|مواد غذائية|Kg" "05010002|سكر كيلو|مواد غذائية|Kg" "05010003|مكرونة كيلو|مواد غذائية|Kg" "05010004|زيت عافية لتر|مواد غذائية|Litre" "05010005|شاي العروسة علبة|مواد غذائية|Nos"; do

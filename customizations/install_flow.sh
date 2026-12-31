@@ -132,6 +132,10 @@ if 'sidebar_smooth.css' not in s:
     add.append('app_include_css = (app_include_css or []) + ["/assets/frappe/css/sidebar_smooth.css"]')
 if 'desk_light.js' not in s:
     add.append('app_include_js = (app_include_js or []) + ["/assets/frappe/js/desk_light.js"]')
+# صفحات Flow الداخلية (/flow/s/<session> وأي مسار تحت /flow) بترجع 404 من غير القاعدة دي.
+# موجودة في frappe v16 نفسه، والـbackport كان بينسخ الملفات بس مش القاعدة.
+if '/flow/<path:app_path>' not in s:
+    add.append('website_route_rules = (website_route_rules or []) + [{"from_route": "/flow/<path:app_path>", "to_route": "flow"}]')
 if add:
     io.open(p, 'w', encoding='utf-8').write(s.rstrip() + '\n\n' + '\n'.join(add) + '\n')
 print('HOOKS', add)

@@ -48,11 +48,22 @@ jobs:
           post() { curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST "$BASE/api/resource/$1" -d "$2" -o /tmp/r.json -w "%{http_code}"; }
           curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST "$BASE/api/method/frappe.desk.page.setup_wizard.setup_wizard.setup_complete" -d '{"args":{"language":"ar","country":"Egypt","currency":"EGP","timezone":"Africa/Cairo","company_name":"SEIF DEMO","company_abbr":"SD","chart_of_accounts":"Standard"}}' -o /dev/null -w 'SETUP=%{http_code}\n' | tee -a /tmp/seed.log
           curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST "$BASE/api/resource/Fiscal%20Year" -d '{"year":"2026","year_start_date":"2026-01-01","year_end_date":"2026-12-31"}' -o /dev/null -w 'FY=%{http_code}\n' | tee -a /tmp/seed.log
+          setgrp() { curl -s -b $CJ -H "Host: $SITE" -H 'Content-Type: application/json' -X POST "$BASE/api/method/frappe.client.set_value" -d "{\"doctype\":\"Item Group\",\"name\":\"$1\",\"fieldname\":\"custom_item_group_code\",\"value\":\"$2\"}" -o /dev/null -w "GRPCODE_$2=%{http_code}\n"; }
           echo "GROUP01=$(post 'Item%20Group' '{"item_group_name":"البان واجبان","parent_item_group":"All Item Groups","is_group":0}')" | tee -a /tmp/seed.log
+          echo "GROUP02=$(post 'Item%20Group' '{"item_group_name":"أجبان","parent_item_group":"All Item Groups","is_group":0}')" | tee -a /tmp/seed.log
           echo "GROUP05=$(post 'Item%20Group' '{"item_group_name":"مواد غذائية","parent_item_group":"All Item Groups","is_group":0}')" | tee -a /tmp/seed.log
-          for row in "01010001|جبنة رومي كيلو|البان واجبان|Kg" "01010002|جبنة بيضا كيلو|البان واجبان|Kg" "01010003|لبن جاموس لتر|البان واجبان|Litre" "01010004|زبدة بلدي كيلو|البان واجبان|Kg" "01010005|قشطة كيلو|البان واجبان|Kg" "05010001|ارز مصري كيلو|مواد غذائية|Kg" "05010002|سكر كيلو|مواد غذائية|Kg" "05010003|مكرونة كيلو|مواد غذائية|Kg" "05010004|زيت عافية لتر|مواد غذائية|Litre" "05010005|شاي العروسة علبة|مواد غذائية|Nos"; do
-            IFS='|' read -r code name grp uom <<< "$row"
-            echo "ITEM $code=$(post Item "{\"item_code\":\"$code\",\"item_name\":\"$name\",\"item_group\":\"$grp\",\"stock_uom\":\"$uom\",\"is_stock_item\":1}")" | tee -a /tmp/seed.log
+          setgrp "البان واجبان" "0101" | tee -a /tmp/seed.log
+          setgrp "أجبان" "02" | tee -a /tmp/seed.log
+          setgrp "مواد غذائية" "0501" | tee -a /tmp/seed.log
+          for row in "01010001|جبنة رومي كيلو|Kg" "01010002|جبنة بيضا كيلو|Kg" "01010003|لبن جاموس لتر|Litre" "01010004|زبدة بلدي كيلو|Kg" "01010005|قشطة كيلو|Kg" "01010006|جبنة فيتا كيلو|Kg" "01010007|جبنة شيدر كيلو|Kg" "01010008|زبادي كيلو|Kg" "01010009|جبنة قريش كيلو|Kg"; do
+            IFS='|' read -r code name uom <<< "$row"
+            R=$(post Item "{\"item_code\":\"$code\",\"item_name\":\"$name\",\"item_group\":\"البان واجبان\",\"stock_uom\":\"$uom\",\"is_stock_item\":1}")
+            if [ "$R" != "200" ]; then
+              R2=$(post Item "{\"item_code\":\"$code\",\"item_name\":\"$name\",\"item_group\":\"البان واجبان\",\"stock_uom\":\"Kg\",\"is_stock_item\":1}")
+              echo "ITEM $code=$R retry_Kg=$R2" | tee -a /tmp/seed.log
+            else
+              echo "ITEM $code=$R" | tee -a /tmp/seed.log
+            fi
           done
           echo "ITEMS_IN_DB=$(cd "$BENCH" && bench --site "$SITE" mariadb -e 'SELECT COUNT(*) AS items FROM tabItem;' 2>&1 | tail -3 | tr '\n' ' ')" | tee -a /tmp/seed.log
           echo "APPS=$(cd "$BENCH" && bench --site "$SITE" list-apps 2>/dev/null | wc -l)" | tee -a /tmp/seed.log

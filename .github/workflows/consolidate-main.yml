@@ -42,7 +42,8 @@ jobs:
           done
 
           # 2) سكربت الإصلاح المنفصل بقى مش محتاج — الإصلاح في سورس restore-app
-          git rm -q --ignore-unmatch customizations/fix-restore-button.sh || true
+          git rm -q -f --ignore-unmatch customizations/fix-restore-button.sh || true
+          git rm -q -f --ignore-unmatch 'customizations/fix-item-codes (2).sh' || true
           git rm -q --ignore-unmatch customizations/fix_flow_route.sh || true
 
           # 3) التثبيت غير التفاعلي (sudo + root على سيرفر فاضي)

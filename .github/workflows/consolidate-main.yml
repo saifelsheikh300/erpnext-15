@@ -1,0 +1,187 @@
+# توحيد كل حاجة على main: المثبّت + كل التخصيصات + سكربت الفحص + الوثائق،
+# مع إعادة بناء الـpayload المضمّن، وتثبيت نضيف من main نفسه (stdin مقفول) وفحص شامل.
+name: consolidate-main
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/consolidate-main.yml'
+
+concurrency:
+  group: consolidate-main
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  consolidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: "نقل الشغل من item-codes-v1 إلى main + إعادة بناء الـpayload"
+        run: |
+          set -euo pipefail
+          git config user.name "saifelsheikh300"
+          git config user.email "saifelsheikh300@users.noreply.github.com"
+          git fetch origin item-codes-v1
+          git checkout -B main origin/main
+
+          # 1) الملفات اللي بتتشحن: المثبّتين + التخصيصات + التطبيقات اللي على الجذر
+          git checkout origin/item-codes-v1 -- install-bench-ubuntu.sh install-erpnext-wsl.sh
+          for p in customizations restore-app eo_theme eo_bridge; do
+            git checkout origin/item-codes-v1 -- "$p" 2>/dev/null || echo "SKIP_MISSING $p"
+          done
+          for f in INSTALL.md SETUP.md TROUBLESHOOTING.md CHANGES.md; do
+            git checkout origin/item-codes-v1 -- "$f" 2>/dev/null || echo "SKIP_MISSING $f"
+          done
+
+          # 2) سكربت الإصلاح المنفصل بقى مش محتاج — الإصلاح في سورس restore-app
+          git rm -q --ignore-unmatch customizations/fix-restore-button.sh || true
+          git rm -q --ignore-unmatch customizations/fix_flow_route.sh || true
+
+          # 3) التثبيت غير التفاعلي (sudo + root على سيرفر فاضي)
+          if [ -f customizations/installer-noninteractive.patch ]; then
+            if grep -q 'SUDO_PASSWORD' install-bench-ubuntu.sh; then
+              echo "NONINTERACTIVE_ALREADY_APPLIED"
+            else
+              git apply customizations/installer-noninteractive.patch && echo "NONINTERACTIVE_PATCH_APPLIED"
+            fi
+          else
+            echo "NONINTERACTIVE_PATCH_MISSING"
+          fi
+
+          # 4) التطبيقات بتتنزّل من فرع المثبّت — على main يبقى main
+          python3 - <<'PYRB'
+          import re
+          p = "install-bench-ubuntu.sh"
+          s = open(p, encoding="utf-8").read()
+          s2, n = re.subn(r'REPO_BRANCH="\$\{REPO_BRANCH:-[^}]*\}"',
+                          'REPO_BRANCH="${REPO_BRANCH:-main}"', s, count=1)
+          open(p, "w", encoding="utf-8").write(s2)
+          print("REPO_BRANCH_MAIN", n)
+          PYRB
+
+          # 5) الفحص: التطبيقات من فرع المثبّت نفسه (main أو item-codes-v1)
+          python3 - <<'PYVF'
+          p = "customizations/verify-fixes.sh"
+          s = open(p, encoding="utf-8").read()
+          old = '[ "$RB" = "item-codes-v1" ]'
+          new = 'case "$RB" in main|item-codes-v1) RBOK=1 ;; *) RBOK=0 ;; esac\n  [ "$RBOK" = "1" ]'
+          if old in s:
+              s = s.replace(old, new, 1)
+              open(p, "w", encoding="utf-8").write(s)
+              print("VERIFY_BRANCH_CHECK_UPDATED")
+          else:
+              print("VERIFY_BRANCH_CHECK_ALREADY_OK")
+          PYVF
+
+          # 6) إعادة بناء الـpayload المضمّن من customizations/
+          python3 - <<'PYREGEN'
+          import base64, gzip, hashlib, io, os, re, sys, tarfile
+
+          def payload(root="customizations"):
+              files = []
+              for dp, dn, fn in os.walk(root):
+                  dn.sort()
+                  for f in sorted(fn):
+                      files.append(os.path.join(dp, f))
+              files.sort()
+              buf = io.BytesIO()
+              with tarfile.open(fileobj=buf, mode="w") as tar:
+                  for p in files:
+                      ti = tarfile.TarInfo(p)
+                      st = os.stat(p)
+                      ti.size = st.st_size
+                      ti.mtime = 0
+                      ti.mode = 0o644
+                      ti.uid = ti.gid = 0
+                      ti.uname = ti.gname = "root"
+                      with open(p, "rb") as fh:
+                          tar.addfile(ti, fh)
+              return gzip.compress(buf.getvalue(), mtime=0), len(files)
+
+          blob, nfiles = payload()
+          sha = hashlib.sha256(blob).hexdigest()
+          b64 = base64.encodebytes(blob).decode("ascii").strip()
+          print(f"PAYLOAD files={nfiles} bytes={len(blob)} sha256={sha}")
+
+          for t in ["install-bench-ubuntu.sh", "install-erpnext-wsl.sh"]:
+              if not os.path.exists(t):
+                  print(f"MISSING {t}")
+                  continue
+              s = open(t, encoding="utf-8").read()
+              s2, n = re.subn(
+                  r"(base64 --decode >\"\$archive\" <<'ERPNEXT_CUSTOMIZATIONS_B64'\n)(.*?)(\nERPNEXT_CUSTOMIZATIONS_B64)",
+                  lambda m: m.group(1) + b64 + m.group(3),
+                  s, count=1, flags=re.S)
+              if n != 1:
+                  print(f"PAYLOAD_BLOCK_NOT_FOUND {t}")
+                  sys.exit(1)
+              s2, n2 = re.subn(r"expected_sha='[0-9a-f]{64}'", f"expected_sha='{sha}'", s2, count=1)
+              if n2 != 1:
+                  print(f"EXPECTED_SHA_NOT_FOUND {t}")
+                  sys.exit(1)
+              open(t, "w", encoding="utf-8").write(s2)
+              print(f"REGENERATED {t} bytes={len(s2)}")
+          PYREGEN
+
+          bash -n install-bench-ubuntu.sh
+          bash -n install-erpnext-wsl.sh
+          bash -n customizations/verify-fixes.sh
+          sha256sum install-bench-ubuntu.sh | tee /tmp/consolidate.txt
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "NOTHING_TO_COMMIT=1"
+          else
+            git commit -m "main: توحيد كل الشغل — المثبّت + التخصيصات + التطبيقات + سكربت الفحص (23 إصلاح، تثبيت غير تفاعلي)"
+            git push origin HEAD:main && echo "PUSHED_MAIN=1"
+          fi
+          echo "MAIN_COMMIT=$(git rev-parse HEAD)" | tee -a /tmp/consolidate.txt
+
+      - name: "تثبيت نضيف من main — stdin مقفول"
+        env:
+          DB_ROOT_PASSWORD: root
+          ADMIN_PASSWORD: admin
+        run: |
+          set +e
+          bash "$GITHUB_WORKSPACE/install-bench-ubuntu.sh" < /dev/null 2>&1 | tee /tmp/install.log
+          RC=${PIPESTATUS[0]}
+          echo "INSTALL_RC=$RC" | tee -a /tmp/consolidate.txt
+          echo "INSTALL_NONINTERACTIVE=1 (stdin=/dev/null)" | tee -a /tmp/consolidate.txt
+          exit $RC
+
+      - name: "فحص شامل بعد التثبيت من main"
+        if: always()
+        run: |
+          set +e
+          export PATH="$HOME/.local/bin:$PATH"
+          bash "$GITHUB_WORKSPACE/customizations/verify-fixes.sh" "$HOME/frappe/frappe-bench" < /dev/null 2>&1 | tee /tmp/verify.log
+          RC=${PIPESTATUS[0]}
+          {
+            echo "## الحالة النهائية على main"
+            echo '```'
+            grep -E '^(PASS|FAIL|SKIP) \|' /tmp/verify.log || true
+            echo '```'
+            cat /tmp/consolidate.txt 2>/dev/null || true
+            grep -E '^(VERIFY_SUMMARY|VERIFY_RESULT)' /tmp/verify.log || true
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $RC
+
+      - name: "حفظ اللوجات"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: consolidate-logs
+          path: |
+            /tmp/install.log
+            /tmp/verify.log
+            /tmp/consolidate.txt
+          if-no-files-found: warn
+          retention-days: 14

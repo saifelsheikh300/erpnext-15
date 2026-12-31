@@ -40,6 +40,7 @@ SOURCE_SITE=""
 VERIFY_SITE=""
 ASSUME_YES=0
 ALLOW_NO_FILES=0
+ADMINPW=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -49,6 +50,7 @@ while [ $# -gt 0 ]; do
     --source) SOURCE_SITE="${2:-}"; shift 2 ;;
     --verify) VERIFY_SITE="${2:-}"; shift 2 ;;
     --allow-no-files) ALLOW_NO_FILES=1; shift ;;
+    --admin-password) ADMINPW="${2:-}"; shift 2 ;;
     -*) die "خيار مش معروف: $1 (شوف --help)" ;;
     *) BACKUPS_DIR="$1"; shift ;;
   esac
@@ -216,12 +218,12 @@ fi
 # ---------------------------------------------------------------- سايت نضيف
 cd "$BENCH" || die "مش قادر أدخل $BENCH"
 info "بعمل سايت نضيف $NEW_SITE ..."
-NEWPW="$(head -c 12 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 12)"
+NEWPW="${ADMINPW:-$(head -c 12 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 12)}"
 if ! bench new-site "$NEW_SITE" --db-root-password "$ROOTPW" --admin-password "$NEWPW" --install-app erpnext; then
   die "إنشاء السايت فشل. راجع الرسالة فوق (غالباً باسورد root غلط)."
 fi
-ok "السايت اتcreّى. باسورد Administrator المؤقت: $NEWPW"
-warn "غيّره بعد ما تخلص: bench --site $NEW_SITE set-admin-password"
+ok "السايت اتcreّى."
+info "باسورد Administrator هيتظبط بعد الاسترجاع (الاسترجاع بيستبدل مستخدم Administrator ببتاع النسخة)."
 
 # ---------------------------------------------------------------- استرجاع
 info "برجّع النسخة..."
@@ -259,6 +261,16 @@ bench --site "$NEW_SITE" clear-cache >/dev/null 2>&1
 if bench --site "$NEW_SITE" migrate; then ok "migrate نجح."; else warn "migrate رجع خطأ — شوف الرسالة فوق."; fi
 bench --site "$NEW_SITE" clear-cache >/dev/null 2>&1
 
+# ---------------------------------------------------------------- باسورد الأدمن
+# الاسترجاع بيستبدل صف Administrator ببتاع النسخة، فالباسورد اللي اتحط وقت new-site بيتلغى.
+info "بظبط باسورد Administrator على السايت المسترجع ..."
+if bench --site "$NEW_SITE" set-admin-password "$NEWPW" >/dev/null 2>&1; then
+  ok "باسورد Administrator بقى: $NEWPW"
+else
+  warn "مش قادر أظبط باسورد Administrator أوتوماتيك. اعمله بإيدك:"
+  warn "  bench --site $NEW_SITE set-admin-password"
+fi
+
 # ---------------------------------------------------------------- المقارنة
 AFTER_FILE="$(mktemp)"
 collect "$NEW_SITE" > "$AFTER_FILE"
@@ -294,7 +306,6 @@ cat <<EOF
   2) خليه هو الافتراضي:      bench use $NEW_SITE
   3) وقّف الصيانة وابدأ الشغل: bench --site $NEW_SITE set-maintenance-mode off
   4) إعادة تشغيل الخدمة:      sudo systemctl restart erpnext
-  5) غيّر باسورد Administrator: bench --site $NEW_SITE set-admin-password
 
 لو عايز تطبع الأرقام تاني في أي وقت:
   bash $0 --verify $NEW_SITE

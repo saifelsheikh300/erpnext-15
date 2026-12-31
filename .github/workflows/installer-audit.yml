@@ -1,0 +1,152 @@
+# فحص شامل للمثبّت: يعيد بناء الـpayload المضمّن من customizations/، يعمل تثبيت نضيف
+# من الصفر بالمثبّت نفسه اللي بيتشحن، وبعدين يشغّل customizations/verify-fixes.sh
+# اللي بيدّي PASS/FAIL لكل مشكلة اتصلحت. أي FAIL بيفشّل الـjob.
+name: installer-audit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/installer-audit.yml'
+
+concurrency:
+  group: installer-audit
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: item-codes-v1
+
+      - name: "إعادة بناء الـpayload المضمّن + إصلاح منفذ النفق"
+        run: |
+          set -euo pipefail
+          python3 - <<'PYREGEN'
+          import base64, gzip, io, os, re, sys, tarfile
+
+          def payload(root="customizations"):
+              files = []
+              for dp, dn, fn in os.walk(root):
+                  dn.sort()
+                  for f in sorted(fn):
+                      files.append(os.path.join(dp, f))
+              files.sort()
+              buf = io.BytesIO()
+              with tarfile.open(fileobj=buf, mode="w") as tar:
+                  for p in files:
+                      ti = tarfile.TarInfo(p)
+                      st = os.stat(p)
+                      ti.size = st.st_size
+                      ti.mtime = 0
+                      ti.mode = 0o644
+                      ti.uid = ti.gid = 0
+                      ti.uname = ti.gname = "root"
+                      with open(p, "rb") as fh:
+                          tar.addfile(ti, fh)
+              return gzip.compress(buf.getvalue(), mtime=0), len(files)
+
+          blob, nfiles = payload()
+          sha = __import__("hashlib").sha256(blob).hexdigest()
+          b64 = base64.encodebytes(blob).decode("ascii").strip()
+          print(f"PAYLOAD files={nfiles} bytes={len(blob)} sha256={sha}")
+
+          targets = ["install-bench-ubuntu.sh", "install-erpnext-wsl.sh"]
+          for t in targets:
+              if not os.path.exists(t):
+                  print(f"MISSING {t}")
+                  continue
+              s = open(t, encoding="utf-8").read()
+              s2, n = re.subn(
+                  r"(base64 --decode >\"\$archive\" <<'ERPNEXT_CUSTOMIZATIONS_B64'\n)(.*?)(\nERPNEXT_CUSTOMIZATIONS_B64)",
+                  lambda m: m.group(1) + b64 + m.group(3),
+                  s, count=1, flags=re.S)
+              if n != 1:
+                  print(f"PAYLOAD_BLOCK_NOT_FOUND {t}")
+                  sys.exit(1)
+              s2, n2 = re.subn(r"expected_sha='[0-9a-f]{64}'",
+                               f"expected_sha='{sha}'", s2, count=1)
+              if n2 != 1:
+                  print(f"EXPECTED_SHA_NOT_FOUND {t}")
+                  sys.exit(1)
+              open(t, "w", encoding="utf-8").write(s2)
+              print(f"REGENERATED {t} bytes={len(s2)}")
+
+          # النفق لازم يتوجّه على 8080 (البروكسي: ويب 8000 + socket.io 9000) لو شغال،
+          # وإلا 8000. قبل كده كان بيوجّه على 8000 بس، فالتحديث المباشر بيقع من برّه.
+          t = "install-bench-ubuntu.sh"
+          s = open(t, encoding="utf-8").read()
+          old = 'run_limited 300 "الوصول من بره (Tailscale)" bash "$REMOTE_SETUP" 8000'
+          new = ('REMOTE_PORT=8000\n'
+                 '  if curl -s -o /dev/null --max-time 5 "http://127.0.0.1:8080/api/method/ping" 2>/dev/null; then\n'
+                 '    REMOTE_PORT=8080   # البروكسي بيخدم الويب + socket.io على منفذ واحد\n'
+                 '  fi\n'
+                 '  ok "منفذ الوصول من بره: $REMOTE_PORT (8080 = ويب + تحديث مباشر)"\n'
+                 '  run_limited 300 "الوصول من بره (Tailscale)" bash "$REMOTE_SETUP" "$REMOTE_PORT"')
+          if old in s and "REMOTE_PORT=8080" not in s:
+              s = s.replace(old, new, 1)
+              open(t, "w", encoding="utf-8").write(s)
+              print("REMOTE_PORT_PATCHED")
+          else:
+              print("REMOTE_PORT_ALREADY_OK")
+          PYREGEN
+          bash -n install-bench-ubuntu.sh
+          bash -n install-erpnext-wsl.sh
+          bash -n customizations/verify-fixes.sh
+          wc -c install-bench-ubuntu.sh install-erpnext-wsl.sh customizations/verify-fixes.sh
+          sha256sum install-bench-ubuntu.sh
+          git config user.name "saifelsheikh300"
+          git config user.email "saifelsheikh300@users.noreply.github.com"
+          git add -A install-bench-ubuntu.sh install-erpnext-wsl.sh customizations
+          if git diff --cached --quiet; then
+            echo "NOTHING_TO_PUSH=1"
+          else
+            git commit -m "installer: payload من customizations/ + قاعدة /flow + منفذ النفق 8080 + فحص شامل"
+            git push origin HEAD:item-codes-v1 && echo "PUSHED=1"
+          fi
+          echo "AUDIT_COMMIT=$(git rev-parse HEAD)" | tee /tmp/audit_commit.txt
+          sha256sum install-bench-ubuntu.sh | tee -a /tmp/audit_commit.txt
+
+      - name: "تثبيت نضيف من الصفر بالمثبّت اللي بيتشحن"
+        env:
+          DB_ROOT_PASSWORD: root
+          ADMIN_PASSWORD: admin
+        run: |
+          set +e
+          bash "$GITHUB_WORKSPACE/install-bench-ubuntu.sh" 2>&1 | tee /tmp/install.log
+          RC=${PIPESTATUS[0]}
+          echo "INSTALL_RC=$RC" | tee -a /tmp/audit_commit.txt
+          exit $RC
+
+      - name: "فحص شامل: كل المشاكل اللي اتصلحت"
+        if: always()
+        run: |
+          set +e
+          export PATH="$HOME/.local/bin:$PATH"
+          bash "$GITHUB_WORKSPACE/customizations/verify-fixes.sh" "$HOME/frappe/frappe-bench" 2>&1 | tee /tmp/verify.log
+          RC=${PIPESTATUS[0]}
+          {
+            echo "## نتيجة الفحص الشامل"
+            echo '```'
+            grep -E '^(PASS|FAIL|SKIP) \|' /tmp/verify.log || true
+            echo '```'
+            grep -E '^(VERIFY_SUMMARY|VERIFY_RESULT|INSTALL_RC|AUDIT_COMMIT)' /tmp/audit_commit.txt /tmp/verify.log 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $RC
+
+      - name: "حفظ اللوجات"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-logs
+          path: |
+            /tmp/install.log
+            /tmp/verify.log
+            /tmp/audit_commit.txt
+          if-no-files-found: warn
+          retention-days: 14

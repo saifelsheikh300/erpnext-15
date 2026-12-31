@@ -4,9 +4,10 @@ frappe.ui.form.on("Database Restore", {
     refresh(frm) {
         if (frm.is_new()) return;
 
-        const start = () => start_restore_ui(frm);
-        frm.add_custom_button(__("ابدأ الاسترجاع"), start).addClass("btn-primary");
-        frm.page.set_primary_action(__("ابدأ الاسترجاع"), start);
+        // زرار واحد بس: الزرار الأساسي بتاع الفورم (primary action) اللي Frappe
+        // بيرسمه في مكان الحفظ. كان فيه كمان add_custom_button بنفس الاسم،
+        // فكان بيطلع زرارين «ابدأ الاسترجاع» جنب بعض — الزيادة اتشالت.
+        frm.page.set_primary_action(__("ابدأ الاسترجاع"), () => start_restore_ui(frm));
 
         // ممنوع أي reload للفورم أثناء الاسترجاع: الداتابيز بتتبدّل تحت والصفحة
         // بتطلع مودال خطأ أحمر (tabSingles doesn't exist) في وش المستخدم.

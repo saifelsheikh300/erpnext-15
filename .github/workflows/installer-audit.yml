@@ -77,6 +77,23 @@ jobs:
               open(t, "w", encoding="utf-8").write(s2)
               print(f"REGENERATED {t} bytes={len(s2)}")
 
+          # التطبيقات (restore-app / eo_theme / eo_bridge) كانت بتتنزّل من فرع تاني
+          # (flow-realtime-v2) فإصلاحات فرع المثبّت ما كانتش بتوصل. خلّيها نفس الفرع.
+          for t in targets:
+              if not os.path.exists(t):
+                  continue
+              s = open(t, encoding="utf-8").read()
+              old_rb = 'REPO_BRANCH="${REPO_BRANCH:-flow-realtime-v2}"'
+              new_rb = ('REPO_BRANCH="${REPO_BRANCH:-item-codes-v1}"'
+                        '   # نفس فرع المثبّت: التطبيقات بتتنزّل من هنا')
+              if old_rb in s:
+                  open(t, "w", encoding="utf-8").write(s.replace(old_rb, new_rb, 1))
+                  print(f"REPO_BRANCH_PATCHED {t}")
+              elif 'REPO_BRANCH="${REPO_BRANCH:-item-codes-v1}"' in s:
+                  print(f"REPO_BRANCH_ALREADY_OK {t}")
+              else:
+                  print(f"REPO_BRANCH_LINE_NOT_FOUND {t}")
+
           # النفق لازم يتوجّه على 8080 (البروكسي: ويب 8000 + socket.io 9000) لو شغال،
           # وإلا 8000. قبل كده كان بيوجّه على 8000 بس، فالتحديث المباشر بيقع من برّه.
           t = "install-bench-ubuntu.sh"

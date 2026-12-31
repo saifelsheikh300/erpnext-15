@@ -26,3 +26,8 @@ scheduler_events = {
 fixtures = [
 	{"dt": "Workspace", "filters": [["name", "=", "النسخ الاحتياطية"]]}
 ]
+
+# زرار «خُد نسخة احتياطية» على صفحة /app/backups (ERPNext v15 مفيهوش زرار نسخة في الواجهة)
+page_js = {
+	"backups": "public/js/backups_page.js"
+}

@@ -1,0 +1,30 @@
+name: chmod flow route script
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/chmod-flow-route.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  chmod:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set exec bit
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          chmod +x customizations/fix_flow_route.sh
+          git update-index --chmod=+x customizations/fix_flow_route.sh
+          if git diff --cached --quiet; then
+            echo "already executable"
+          else
+            git commit -m "chmod +x customizations/fix_flow_route.sh"
+            git push
+          fi

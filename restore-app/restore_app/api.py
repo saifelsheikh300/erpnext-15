@@ -93,3 +93,76 @@ def fix_backup_headers(response=None, request=None):
     except Exception:
         pass
     return response
+
+@frappe.whitelist()
+def take_backup(with_files=1):
+    """نسخة احتياطية كاملة (قاعدة + ملفات) من غير تيرمنال.
+
+    بيتنادى من زرار «خُد نسخة احتياطية» على صفحة /app/backups.
+    بيرجّع الملفات اللي اتكتبت في النسخة دي (اسم + حجم + لينك تنزيل) عشان
+    المستخدم ينزّل التلاتة وياخدهم معاه للجهاز الجديد.
+    """
+    import json
+    import subprocess
+    import time
+
+    frappe.only_for(("System Manager", "Administrator"))
+
+    bench_path = frappe.utils.get_bench_path()
+    site = frappe.local.site
+    bench = os.path.join(bench_path, "env", "bin", "bench")
+    if not os.path.exists(bench):
+        bench = "bench"
+
+    args = [bench, "--site", site, "backup"]
+    if str(with_files) in ("1", "true", "True", "yes"):
+        args.append("--with-files")
+
+    started = time.time()
+    try:
+        proc = subprocess.run(
+            args,
+            cwd=bench_path,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=900,
+        )
+    except subprocess.TimeoutExpired:
+        frappe.throw("النسخة علّقت أكتر من ١٥ دقيقة — شوف لوج السيرفر")
+
+    out = (proc.stdout or "") + (proc.stderr or "")
+    if proc.returncode != 0:
+        frappe.throw("النسخة فشلت (كود %s): %s" % (proc.returncode, out[-800:]))
+
+    files = []
+    try:
+        base = _backups_dir()
+        for name in sorted(os.listdir(base)):
+            path = os.path.join(base, name)
+            try:
+                if os.path.getmtime(path) < (started - 5):
+                    continue
+                files.append(
+                    {
+                        "name": name,
+                        "size": os.path.getsize(path),
+                        "url": "/api/method/restore_app.api.download_backup?filename=" + name,
+                    }
+                )
+            except OSError:
+                continue
+    except OSError:
+        pass
+
+    if not any(f["name"].endswith("-database.sql.gz") for f in files):
+        frappe.throw("النسخة خلصت بس مفيش ملف قاعدة بيانات جديد — شوف مجلد backups")
+    tiny = [f["name"] for f in files if f["size"] < 1024]
+    if tiny:
+        frappe.throw("فيه ملف نسخة ناقص (أقل من ١ كيلو): %s" % "، ".join(tiny))
+
+    try:
+        frappe.logger("restore_app").info("take_backup ok: %s" % json.dumps(files))
+    except Exception:
+        pass
+    return {"ok": True, "seconds": round(time.time() - started, 1), "files": files}

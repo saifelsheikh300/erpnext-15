@@ -459,7 +459,8 @@ def _run(args, bench_path, check=True, timeout=CMD_TIMEOUT):
 
 REQUIRED_TABLES = ("tabDocType", "tabSingles", "tabUser", "tabCompany", "tabWeb Form")
 MIN_TABLES = 300
-MAX_INSPECT_BYTES = 256 * 1024 * 1024
+MAX_INSPECT_BYTES = 1024 * 1024 * 1024  # ١ جيجا مفكوكة — نسخة متجر حقيقي بتعدي الفحص كله
+MIN_SAFETY_BACKUP_BYTES = 64 * 1024  # أقل من كده يبقى ستَب ناقص مش نسخة
 
 
 def _inspect_sql_gz(path, on_progress=None):
@@ -524,14 +525,17 @@ def _validate_inputs(db_file, pub_file, priv_file, on_progress=None):
         return "ملف الداتابيز مش gzip سليم (فك الضغط فشل في نص الملف).", 0, False, False
     if not has_create and not has_insert:
         return "محتوى الملف مش SQL dump (مفيش CREATE TABLE ولا INSERT INTO).", 0, False, False
+    # الهوية بتتفحص دايمًا — حتى لو الملف أكبر من حد الفحص، لازم نشوف جداول ERPNext
+    # في الجزء اللي قريناه. قبل كده كان الفحص كله بيتخطى للملفات الكبيرة، يعني نسخة
+    # ٣٠٠ ميجا كانت بتعدي بـ«gzip فتح» وخلاص.
+    if not ({"tabDocType", "tabItem", "tabSingles", "tabUser"} & names):
+        return (
+            "الملف مش نسخة ERPNext (مفيش أي جدول من جداول ERPNext زي tabItem أو tabDocType).",
+            0,
+            False,
+            False,
+        )
     if not capped:
-        if not ({"tabDocType", "tabItem", "tabSingles"} & names):
-            return (
-                "الملف مش نسخة ERPNext (مفيش أي جدول من جداول ERPNext زي tabItem أو tabDocType).",
-                0,
-                False,
-                False,
-            )
         missing = [t for t in REQUIRED_TABLES if t not in names]
         if missing:
             return "الملف ناقص — مش نسخة كاملة (جداول ناقصة: %s)." % "، ".join(missing), 0, False, False
@@ -562,6 +566,61 @@ def _last_backup_file(bench_path, site):
         return None
     files.sort(key=os.path.getmtime)
     return files[-1]
+
+
+def _verify_safety_backup(bench_path, site, started_at):
+    """نسخة الأمان لازم تكون (١) جديدة من النسخة دي بالظبط، (٢) مش ستَب صغير،
+    (٣) gzip سليم فيه SQL dump وجداول المستخدمين. من غير كده مفيش شبكة أمان،
+    فبنوقف قبل أي لمس للداتا."""
+    path = _last_backup_file(bench_path, site)
+    if not path:
+        return None, "مفيش أي ملف نسخة أمان في مجلد backups بعد ما نادينا النسخة."
+    try:
+        age_ok = os.path.getmtime(path) >= (started_at - 5)
+        size = os.path.getsize(path)
+    except OSError as exc:
+        return path, "مش قادر أقرا ملف نسخة الأمان: %s" % exc
+    if not age_ok:
+        return path, "أحدث ملف نسخة أقدم من النسخة اللي طلبناها — يعني النسخة ما اتعملتش."
+    if size < MIN_SAFETY_BACKUP_BYTES:
+        return path, "ملف نسخة الأمان %s بايت بس (ستَب ناقص، مش نسخة)." % size
+    gzip_ok, has_create, has_insert, count, names, has_company, capped = _inspect_sql_gz(path)
+    if not gzip_ok:
+        return path, "ملف نسخة الأمان مش gzip سليم (اتقطع أو تلف)."
+    if not has_create and not has_insert:
+        return path, "ملف نسخة الأمان مش SQL dump (مفيش CREATE TABLE ولا INSERT INTO)."
+    if not capped and "tabUser" not in names:
+        return path, "نسخة الأمان مفيهاش جدول المستخدمين — ناقصة."
+    return path, None
+
+
+def _restart_after_restore(bench, bench_path, log, flush):
+    """بعد التبديل، العمليات الشغالة (الويب + workers + socketio) لسه ماسكة الإعدادات
+    القديمة. من غير إعادة تشغيل، الموقع بيفضل بيرمي أخطاء لحد ما حد يعملها بإيده.
+    بنحاول بالترتيب، ولو كله فشل بنقول الأمر الحرفي اللي يتنفذ."""
+    log.append("\n== إعادة تشغيل الخدمة ==")
+    flush()
+    attempts = [
+        ("bench restart", [bench, "restart"]),
+        ("sudo -n bench restart", ["sudo", "-n", bench, "restart"]),
+        ("sudo -n systemctl restart erpnext", ["sudo", "-n", "systemctl", "restart", "erpnext"]),
+    ]
+    for label, args in attempts:
+        try:
+            code, out = _run(args, bench_path, check=False, timeout=180)
+        except Exception as exc:
+            code, out = 1, str(exc)
+        if code == 0:
+            log.append("[\u2714] %s" % label)
+            flush()
+            return True
+        log.append("[\u2716] %s (كود %s)" % (label, code))
+    log.append(
+        "مقدرتش أعيد تشغيل الخدمة من جوه البرنامج. نفّذ على السيرفر: "
+        "sudo systemctl restart erpnext"
+    )
+    flush()
+    return False
 
 
 def _hard_reinit(site, sites_path):
@@ -1559,12 +1618,17 @@ def run_restore(docname, started_event=None, timeout_minutes=None):
         try:
             log.append("== نسخة أمان من الوضع الحالي ==")
             flush()
+            backup_started = time.time()
             code, out = _run([bench, "--site", site, "backup", "--with-files"], bench_path, check=False)
             add(out)
             if code != 0:
                 raise RuntimeError("نسخة الأمان اللي قبل الاسترجاع فشلت (كود %s)." % code)
-            safety = _last_backup_file(bench_path, site)
-            log.append("نسخة الأمان: %s" % (safety or "غير معروفة"))
+            safety, safety_problem = _verify_safety_backup(bench_path, site, backup_started)
+            if safety_problem:
+                raise RuntimeError(
+                    "نسخة الأمان مش سليمة (%s) — مش هلمس الداتا ولا الإعدادات." % safety_problem
+                )
+            log.append("نسخة الأمان: %s (اتفحصت: gzip سليم + جداول المستخدمين موجودة)" % safety)
 
             killed = _kill_temp_connections(root_pw, conf=original_conf)
             if killed:
@@ -1584,8 +1648,17 @@ def run_restore(docname, started_event=None, timeout_minutes=None):
                     "bench_path": bench_path,
                 },
             )
-            _write_site_config(site_config_path, original_conf, temp_db)
+            # وضع الصيانة أثناء نافذة الاسترجاع: الموقع شاور على القاعدة المؤقتة، فأي حد
+            # يفتحه لازم يشوف صفحة صيانة واضحة بدل أخطاء حمراء، ومفيش كتابة من مستخدم
+            # تدخل القاعدة المؤقتة وهي بتتبني. بيرجع لأصله مع كتابة الإعدادات النهائية.
+            window_conf = dict(original_conf)
+            window_conf["maintenance_mode"] = 1
+            _write_site_config(site_config_path, window_conf, temp_db)
             frappe.conf.db_name = temp_db
+            log.append(
+                "الموقع في وضع الصيانة (maintenance_mode) لحد ما الاسترجاع يخلص — "
+                "أي حد يفتح الموقع هيشوف صفحة صيانة، مش أخطاء."
+            )
 
             log.append("\n== الاسترجاع ==")
             flush()
@@ -1734,12 +1807,23 @@ def run_restore(docname, started_event=None, timeout_minutes=None):
                 add(frappe.get_traceback())
                 failed.append("التحقق بعد الاسترجاع فشل")
 
+            log.append(
+                "\nملاحظة: باسورد Administrator وباقي المستخدمين بقوا بتوع النسخة اللي استرجعت. "
+                "لو مش قادر تدخل: bench --site %s set-admin-password --logout-all-sessions" % site
+            )
             if failed:
                 log.append("\nالاسترجاع تم، بس الخطوات دي محتاجة تدخل: " + "، ".join(failed))
                 save("نجح مع ملاحظات", reason=POST_STEPS_PARTIAL % "، ".join(failed))
             else:
                 log.append("\nخلص بنجاح — كل الخطوات عدّت.")
                 save("نجح")
+            # الحالة اتكتبت الأول، وبعدها إعادة التشغيل — عشان لو الخدمة قامت والـthread مات،
+            # النتيجة تفضل مسجلة في المستند.
+            if _restart_after_restore(bench, bench_path, log, flush):
+                try:
+                    save(None)
+                except Exception:
+                    pass
         except Exception as exc:
             if watchdog_done is not None:
                 watchdog_done.set()

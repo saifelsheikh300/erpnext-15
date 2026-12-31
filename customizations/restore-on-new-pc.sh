@@ -241,9 +241,12 @@ import json, sys
 newp, bakp = sys.argv[1], sys.argv[2]
 new = json.load(open(newp))
 bak = json.load(open(bakp))
-keep = {k: new[k] for k in ("db_name", "db_password") if k in new}
-bak.update(keep)
-json.dump(bak, open(newp, "w"), indent=1)
+merged = dict(new)          # بنبدأ من إعدادات السايت الجديد (فيه كل اللي محتاجه)
+merged.update(bak)          # وبعدين قيم النسخة (مفتاح التشفير وأي إعداد جاي من القديم)
+for k in ("db_name", "db_password"):   # بس عمرنا ما نوجّه السايت الجديد لقاعدة القديم
+    if k in new:
+        merged[k] = new[k]
+json.dump(merged, open(newp, "w"), indent=1)
 PY
   then ok "الإعدادات اتدمجت."
   else warn "دمج الإعدادات فشل — السايت شغال بس الحاجات المشفّرة ممكن متفتحش."

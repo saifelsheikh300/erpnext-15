@@ -1,0 +1,11 @@
+Company=
+CompanyName=
+Customer=
+Item=
+SalesInvoice=
+SalesInvoiceTotal=
+User=
+File=
+PublicFiles=0
+PrivateFiles=0
+InvoiceNames=

@@ -47,12 +47,27 @@ def latest_backup():
 
 
 @frappe.whitelist()
+def _content_type(name):
+    """نوع الملف حسب امتداده — النسخة فيها gz وtar وjson."""
+    if name.endswith(".json"):
+        return "application/json"
+    if name.endswith(".tar"):
+        return "application/x-tar"
+    if name.endswith(".sql.gz"):
+        return "application/gzip"
+    return "application/octet-stream"
+
+
+@frappe.whitelist()
 def download_backup(filename=None):
     """يبعت الملف الأصلي نفسه (بايتات حقيقية) مع رفض الملفات الناقصة."""
     frappe.only_for(("System Manager", "Administrator"))
     path = _resolve(filename)
+    name = os.path.basename(path)
     size = os.path.getsize(path)
-    if size < 1024:
+    # site_config_backup.json بيطلع صغير بطبيعته (~١٠٠ بايت) — نطلب إنه مش فاضي بس
+    min_size = 1 if name.endswith("-site_config_backup.json") else 1024
+    if size < min_size:
         frappe.throw(
             "النسخة الاحتياطية ناقصة (%d بايت) — اتعمل نسخة جديدة من Backup Settings وبعدين نزّلها" % size
         )
@@ -60,11 +75,11 @@ def download_backup(filename=None):
         content = fh.read()
     if len(content) != size:
         frappe.throw("قراءة الملف ناقصة (%d من %d بايت) — جرّب تاني" % (len(content), size))
-    frappe.local.response.filename = os.path.basename(path)
+    frappe.local.response.filename = name
     frappe.local.response.filecontent = content
     frappe.local.response.type = "download"
     frappe.local.response.display_content_as = "attachment"
-    frappe.local.response.content_type = "application/gzip"
+    frappe.local.response.content_type = _content_type(name)
 
 
 def fix_backup_headers(response=None, request=None):
@@ -88,7 +103,13 @@ def fix_backup_headers(response=None, request=None):
         if headers is None:
             return response
         headers.pop("Content-Encoding", None)
-        headers["Content-Type"] = "application/gzip"
+        fname = ""
+        try:
+            args = getattr(getattr(frappe.local, "request", None), "args", None) or {}
+            fname = args.get("filename") or ""
+        except Exception:
+            fname = ""
+        headers["Content-Type"] = _content_type(os.path.basename(fname)) if fname else "application/gzip"
         headers["Cache-Control"] = "no-store"
     except Exception:
         pass

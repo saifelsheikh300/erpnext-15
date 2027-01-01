@@ -1,0 +1,83 @@
+# تثبيت نضيف من main (نفس الكوميت اللي بيتشحن) + طبع نسخ frappe/erpnext
+# + فحص وجود Quick Report / Report Builder + أي كود بينده getdoctype
+# + نفق عام مؤقت عشان الشاشات تتجرب من برّه.
+name: clean-check
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/clean-check.yml'
+
+concurrency:
+  group: clean-check
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: "تثبيت نضيف من main"
+        run: |
+          set +e
+          bash "$GITHUB_WORKSPACE/install-bench-ubuntu.sh" < /dev/null > /tmp/install.log 2>&1
+          echo "INSTALL_RC=$?"
+          tail -5 /tmp/install.log
+
+      - name: "نسخ المكوّنات + الشاشات المشكوك فيها"
+        run: |
+          set +e
+          export PATH="$HOME/.local/bin:$PATH"
+          BENCH="$HOME/frappe/frappe-bench"
+          SITE=$(basename "$(dirname "$(ls -d "$BENCH/sites"/*/site_config.json 2>/dev/null | head -1)")")
+          echo "SITE=$SITE"
+          cd "$BENCH"
+          echo "=== BENCH VERSION" | tee /tmp/check.log
+          bench version 2>&1 | tee -a /tmp/check.log
+          echo "=== APPS" | tee -a /tmp/check.log
+          bench --site "$SITE" list-apps 2>&1 | tee -a /tmp/check.log
+          echo "=== DOCTYPES" | tee -a /tmp/check.log
+          bench --site "$SITE" mariadb -N -B -e "SELECT name FROM \`tabDocType\` WHERE name IN ('Quick Report','Report Builder');" 2>&1 | tee -a /tmp/check.log
+          echo "=== DOCTYPE_COUNT" | tee -a /tmp/check.log
+          bench --site "$SITE" mariadb -N -B -e "SELECT COUNT(*) FROM \`tabDocType\`;" 2>&1 | tee -a /tmp/check.log
+          echo "=== GETDOCTYPE CALLS (js)" | tee -a /tmp/check.log
+          grep -rn "getdoctype" apps --include=*.js 2>/dev/null | grep -v node_modules | head -40 | tee -a /tmp/check.log
+          echo "=== GETDOCTYPE CALLS (py)" | tee -a /tmp/check.log
+          grep -rn "getdoctype" apps --include=*.py 2>/dev/null | grep -v node_modules | head -20 | tee -a /tmp/check.log
+          echo "=== WORKSPACE LINKS TO MISSING DOCTYPES" | tee -a /tmp/check.log
+          bench --site "$SITE" mariadb -N -B -e "SELECT parent, link_to, label FROM \`tabWorkspace Link\` WHERE link_to IN ('Quick Report','Report Builder');" 2>&1 | tee -a /tmp/check.log
+          echo "=== PRINT ROUTES" | tee -a /tmp/check.log
+          grep -rn "app/print" apps/frappe/frappe/public/js/frappe/form/print.js 2>/dev/null | head -10 | tee -a /tmp/check.log
+
+      - name: "نفق عام مؤقت"
+        run: |
+          set +e
+          export PATH="$HOME/.local/bin:$PATH"
+          BENCH="$HOME/frappe/frappe-bench"
+          SITE=$(basename "$(dirname "$(ls -d "$BENCH/sites"/*/site_config.json 2>/dev/null | head -1)")")
+          curl -fsSL -o /tmp/cloudflared "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64" || curl -fsSL -o /tmp/cloudflared "https://github.com/cloudflare/cloudflared/releases/download/2025.11.1/cloudflared-linux-amd64"
+          chmod +x /tmp/cloudflared
+          setsid nohup /tmp/cloudflared tunnel --url http://127.0.0.1:8000 --no-autoupdate > /tmp/tunnel.log 2>&1 < /dev/null &
+          URL=""
+          for i in $(seq 1 40); do
+            sleep 3
+            URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/tunnel.log 2>/dev/null | head -1)
+            [ -n "$URL" ] && break
+          done
+          echo "TUNNEL_URL=$URL"
+          echo "TUNNEL_URL=$URL" | tee -a /tmp/check.log
+          PW=$(grep '^ADMINPASS=' "$HOME/erpnext-passwords.txt" | cut -d= -f2)
+          echo "ADMIN_PASSWORD=$PW" | tee -a /tmp/check.log
+          echo "SITE=$SITE" | tee -a /tmp/check.log
+
+      - name: "إبقاء البيئة حية للفحص"
+        run: |
+          echo "البيئة شغالة لحد أقصى 45 دقيقة"
+          sleep 2700

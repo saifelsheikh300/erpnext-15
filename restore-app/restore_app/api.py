@@ -157,7 +157,12 @@ def take_backup(with_files=1):
 
     if not any(f["name"].endswith("-database.sql.gz") for f in files):
         frappe.throw("النسخة خلصت بس مفيش ملف قاعدة بيانات جديد — شوف مجلد backups")
-    tiny = [f["name"] for f in files if f["size"] < 1024]
+    # site_config_backup.json بيطلع صغير بطبيعته (~٤٠٠ بايت) — مش علامة على نسخة ناقصة
+    tiny = [
+        f["name"]
+        for f in files
+        if f["size"] < 1024 and not f["name"].endswith("-site_config_backup.json")
+    ]
     if tiny:
         frappe.throw("فيه ملف نسخة ناقص (أقل من ١ كيلو): %s" % "، ".join(tiny))
 

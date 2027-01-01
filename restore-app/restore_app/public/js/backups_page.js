@@ -17,6 +17,13 @@
 		return null;
 	}
 
+	function fmtSize(bytes) {
+		if (!bytes && bytes !== 0) return "";
+		if (bytes >= 1048576) return Math.round((bytes / 1048576) * 10) / 10 + " MB";
+		if (bytes >= 1024) return Math.round(bytes / 1024) + " KB";
+		return bytes + " B";
+	}
+
 	function takeBackup() {
 		frappe.confirm(
 			__("هنعمل نسخة كاملة: قاعدة البيانات + الملفات. نكمل؟"),
@@ -29,15 +36,14 @@
 						var files = (r && r.files) || [];
 						var html = files
 							.map(function (f) {
-								var mb = Math.round((f.size / 1048576) * 10) / 10;
 								return (
 									'<div style="margin:4px 0"><a href="' +
 									frappe.utils.escape_html(f.url) +
 									'" target="_blank">' +
 									frappe.utils.escape_html(f.name) +
 									"</a> — " +
-									mb +
-									" MB</div>"
+									fmtSize(f.size) +
+									"</div>"
 								);
 							})
 							.join("");

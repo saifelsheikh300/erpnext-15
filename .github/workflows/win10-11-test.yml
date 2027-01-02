@@ -1,0 +1,86 @@
+name: win10-11-test
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "run label"
+        default: "run1"
+
+permissions:
+  contents: write
+
+jobs:
+  win2025:
+    name: Server 2025 full install (closest to Win10/11 desktop WSL2)
+    runs-on: windows-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: install WSL2 Ubuntu-24.04
+        id: wsl
+        continue-on-error: true
+        uses: Vampire/setup-wsl@v7
+        with:
+          distribution: Ubuntu-24.04
+          wsl-version: 2
+          wsl-shell-user: saif
+          set-as-default: true
+      - name: install ERPNext and verify
+        continue-on-error: true
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File ./win10-11-host.ps1 -Tag "${{ inputs.tag }}-win2025"
+      - name: upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: win10-11-logs-win2025
+          path: .diag/win10-11
+          if-no-files-found: warn
+      - name: push logs
+        if: always()
+        shell: pwsh
+        run: |
+          git config user.name "gha-win10-11"
+          git config user.email "gha-win10-11@users.noreply.github.com"
+          git add -f .diag
+          git commit -m "diag: ${{ inputs.tag }} win2025"
+          git push origin HEAD:refs/heads/win10-11-diag-win2025 --force
+
+  probe2019:
+    name: Server 2019 probe (Windows 10 era, WSL1 only)
+    runs-on: windows-2019
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File ./win10-11-host.ps1 -Tag "${{ inputs.tag }}-win2019" -ProbeOnly
+      - name: push logs
+        if: always()
+        shell: pwsh
+        run: |
+          git config user.name "gha-win10-11"
+          git config user.email "gha-win10-11@users.noreply.github.com"
+          git add -f .diag
+          git commit -m "diag: ${{ inputs.tag }} win2019"
+          git push origin HEAD:refs/heads/win10-11-diag-win2019 --force
+
+  probe11arm:
+    name: Windows 11 Arm64 probe
+    runs-on: windows-11-arm
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File ./win10-11-host.ps1 -Tag "${{ inputs.tag }}-win11arm" -ProbeOnly
+      - name: push logs
+        if: always()
+        shell: pwsh
+        run: |
+          git config user.name "gha-win10-11"
+          git config user.email "gha-win10-11@users.noreply.github.com"
+          git add -f .diag
+          git commit -m "diag: ${{ inputs.tag }} win11arm"
+          git push origin HEAD:refs/heads/win10-11-diag-win11arm --force

@@ -184,7 +184,7 @@ verify)
     echo "NO_BENCH_DIR at $HOME/frappe/frappe-bench"
   fi
   say "installer side logs"
-  for f in /tmp/finstall.txt /tmp/flow_harness.log /tmp/flow_deps.log /tmp/backuppage.log /tmp/flowdiag.txt /tmp/rapp_build.log /tmp/flow_migrate.log /tmp/cycle_report.txt; do
+  for f in /tmp/finstall.txt /tmp/flow_harness.log /tmp/flow_deps.log /tmp/backuppage.log /tmp/flowdiag.txt /tmp/rapp_build.log /tmp/flow_migrate.log /tmp/flow_node.log /tmp/cycle_report.txt; do
     echo "--- $f ---"
     if [ -f "$f" ]; then tail -60 "$f"; else echo "(missing)"; fi
   done
@@ -194,6 +194,16 @@ verify)
   for d in $(find "$HOME/src" -maxdepth 6 -type d -name harness 2>/dev/null | head -3); do echo "$d:"; ls -l "$d" | head -10; done
   echo "--- flow_harness in site-packages ---"
   ls -d "$HOME"/frappe/frappe-bench/env/lib/python3*/site-packages/flow_harness 2>/dev/null || echo "(missing)"
+  say "flow panel + unit list"
+  echo "flow_http=$(curl -s -o /tmp/flowpg.html -w '%{http_code}' -L --max-time 30 http://localhost:8000/flow)"
+  echo "flow_title=$(grep -o -m1 '<title>[^<]*' /tmp/flowpg.html 2>/dev/null | sed 's/<title>//')"
+  echo "flow_cli=$(cd "$HOME/frappe/frappe-bench" && env/bin/flow --version 2>&1 | tail -1)"
+  systemctl list-unit-files --no-pager >/tmp/units.txt 2>&1; echo "list_unit_files_rc=$?"
+  echo "erpnext_units=$(grep -c '^erpnext' /tmp/units.txt)"
+  grep '^erpnext' /tmp/units.txt | head -5
+  grep -c 'HARNESS_NODE' /tmp/flow_node.log 2>/dev/null || true
+  tail -2 /tmp/flow_node.log 2>/dev/null
+
   say "doctor.sh self-check (re-run)"
   DOC="$HOME/src/erpnext-15-main/customizations/doctor.sh"
   if [ -f "$DOC" ]; then

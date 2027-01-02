@@ -1,0 +1,43 @@
+
+== HOST ==
+
+Caption        : Microsoft Windows 11 Enterprise
+Version        : 10.0.26200
+BuildNumber    : 26200
+OSArchitecture : ARM 64-bit Processor
+RAM_GB=16
+C_FREE_GB=121.6
+D_FREE_GB=219.9
+RUNNER_IMAGE=win11-vs2026-arm64 / 20261213.244.1
+TAG=r10-win11arm
+--- wsl --version ---
+The Windows Subsystem for Linux is not installed. You can install by running 'wsl.exe --install'.
+
+
+For more information please visit https://aka.ms/wslinstall
+[exit=1]
+--- wsl --status ---
+The Windows Subsystem for Linux is not installed. You can install by running 'wsl.exe --install'.
+
+
+For more information please visit https://aka.ms/wslinstall
+[exit=50]
+--- wsl -l -v ---
+The Windows Subsystem for Linux is not installed. You can install by running 'wsl.exe --install'.
+
+
+For more information please visit https://aka.ms/wslinstall
+[exit=1]
+--- probe: wsl --install -d Ubuntu-24.04 --no-launch --web-download ---
+The Windows Subsystem for Linux is not installed. You can install by running 'wsl.exe --install'.
+
+
+For more information please visit https://aka.ms/wslinstall
+[exit=1]
+--- probe: wsl -l -v after install ---
+The Windows Subsystem for Linux is not installed. You can install by running 'wsl.exe --install'.
+
+
+For more information please visit https://aka.ms/wslinstall
+[exit=1]
+PROBE_ONLY_DONE

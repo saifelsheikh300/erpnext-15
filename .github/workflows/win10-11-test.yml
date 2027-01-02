@@ -49,25 +49,6 @@ jobs:
           git commit -m "diag: ${{ inputs.tag || github.run_number }} win2025"
           git push origin HEAD:refs/heads/win10-11-diag-win2025 --force
 
-  probe2019:
-    name: Server 2019 probe (Windows 10 era, WSL1 only)
-    runs-on: windows-2019
-    timeout-minutes: 25
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - shell: pwsh
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File ./win10-11-host.ps1 -Tag "${{ inputs.tag || format('r{0}', github.run_number) }}-win2019" -ProbeOnly
-      - name: push logs
-        if: always()
-        shell: pwsh
-        run: |
-          git config user.name "gha-win10-11"
-          git config user.email "gha-win10-11@users.noreply.github.com"
-          git add -f .diag
-          git commit -m "diag: ${{ inputs.tag || github.run_number }} win2019"
-          git push origin HEAD:refs/heads/win10-11-diag-win2019 --force
-
   probe11arm:
     name: Windows 11 Arm64 probe
     runs-on: windows-11-arm

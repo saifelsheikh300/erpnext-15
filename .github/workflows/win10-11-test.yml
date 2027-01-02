@@ -1,6 +1,8 @@
 name: win10-11-test
 
 on:
+  push:
+    branches: [win10-11-test]
   workflow_dispatch:
     inputs:
       tag:
@@ -29,7 +31,7 @@ jobs:
       - name: install ERPNext and verify
         continue-on-error: true
         shell: pwsh
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File ./win10-11-host.ps1 -Tag "${{ inputs.tag }}-win2025"
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File ./win10-11-host.ps1 -Tag "${{ inputs.tag || format('r{0}', github.run_number) }}-win2025"
       - name: upload logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -44,7 +46,7 @@ jobs:
           git config user.name "gha-win10-11"
           git config user.email "gha-win10-11@users.noreply.github.com"
           git add -f .diag
-          git commit -m "diag: ${{ inputs.tag }} win2025"
+          git commit -m "diag: ${{ inputs.tag || github.run_number }} win2025"
           git push origin HEAD:refs/heads/win10-11-diag-win2025 --force
 
   probe2019:
@@ -55,7 +57,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File ./win10-11-host.ps1 -Tag "${{ inputs.tag }}-win2019" -ProbeOnly
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File ./win10-11-host.ps1 -Tag "${{ inputs.tag || format('r{0}', github.run_number) }}-win2019" -ProbeOnly
       - name: push logs
         if: always()
         shell: pwsh
@@ -63,7 +65,7 @@ jobs:
           git config user.name "gha-win10-11"
           git config user.email "gha-win10-11@users.noreply.github.com"
           git add -f .diag
-          git commit -m "diag: ${{ inputs.tag }} win2019"
+          git commit -m "diag: ${{ inputs.tag || github.run_number }} win2019"
           git push origin HEAD:refs/heads/win10-11-diag-win2019 --force
 
   probe11arm:
@@ -74,7 +76,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File ./win10-11-host.ps1 -Tag "${{ inputs.tag }}-win11arm" -ProbeOnly
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File ./win10-11-host.ps1 -Tag "${{ inputs.tag || format('r{0}', github.run_number) }}-win11arm" -ProbeOnly
       - name: push logs
         if: always()
         shell: pwsh
@@ -82,5 +84,5 @@ jobs:
           git config user.name "gha-win10-11"
           git config user.email "gha-win10-11@users.noreply.github.com"
           git add -f .diag
-          git commit -m "diag: ${{ inputs.tag }} win11arm"
+          git commit -m "diag: ${{ inputs.tag || github.run_number }} win11arm"
           git push origin HEAD:refs/heads/win10-11-diag-win11arm --force

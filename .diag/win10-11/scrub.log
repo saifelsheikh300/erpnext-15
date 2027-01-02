@@ -1,0 +1,21 @@
+
+##### HARNESS phase=scrub tag=r10-win2025 2027-01-02T10:07:05Z #####
+WHOAMI=saif UID=1000 HOME=/home/saif
+PWD=/mnt/d/a/erpnext-15/erpnext-15
+WSL_DISTRO_NAME=Ubuntu-24.04
+WSL_INTEROP=/run/WSL/16952_interop
+KERNEL=6.18.58.1-microsoft-standard-WSL2
+OS=Ubuntu 24.04.5 LTS
+PID1=systemd
+NPROC=4
+MEM_MB=7940
+SWAP=2048MB
+DISK_HOME=/dev/sdd       1007G  8.1G  948G   1% /
+SUDO_NOPASSWD=yes
+CURL=curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3 brotli/1.1.0 zstd/1.5.5 libidn2/2.3.7 libpsl/0.21.2 (+libidn2/2.3.7) libssh/0.10.6/openssl/zlib nghttp2/1.59.0 librtmp/2.3 OpenLDAP/2.6.10
+sed: preserving permissions for ‘/mnt/d/a/erpnext-15/erpnext-15/.diag/win10-11/sedYZdcXW’: Operation not permitted
+sed: preserving permissions for ‘/mnt/d/a/erpnext-15/erpnext-15/.diag/win10-11/sedG9A4Tn’: Operation not permitted
+/mnt/d/a/erpnext-15/erpnext-15/.diag/win10-11/fetch.log lines=21 size=4.0K
+sed: preserving permissions for ‘/mnt/d/a/erpnext-15/erpnext-15/.diag/win10-11/sedyJHM5c’: Operation not permitted
+sed: preserving permissions for ‘/mnt/d/a/erpnext-15/erpnext-15/.diag/win10-11/sedZ7J4i8’: Operation not permitted
+/mnt/d/a/erpnext-15/erpnext-15/.diag/win10-11/run1.log lines=3498 size=476K

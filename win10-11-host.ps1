@@ -183,6 +183,30 @@ verify)
   else
     echo "NO_BENCH_DIR at $HOME/frappe/frappe-bench"
   fi
+  say "installer side logs"
+  for f in /tmp/finstall.txt /tmp/flow_harness.log /tmp/flow_deps.log /tmp/backuppage.log /tmp/flowdiag.txt /tmp/rapp_build.log /tmp/flow_migrate.log /tmp/cycle_report.txt; do
+    echo "--- $f ---"
+    if [ -f "$f" ]; then tail -60 "$f"; else echo "(missing)"; fi
+  done
+  echo "--- bench .diag/flowdiag.txt ---"
+  tail -60 "$HOME/frappe/frappe-bench/.diag/flowdiag.txt" 2>/dev/null || echo "(missing)"
+  echo "--- frappe harness source dir ---"
+  for d in $(find "$HOME/src" -maxdepth 6 -type d -name harness 2>/dev/null | head -3); do echo "$d:"; ls -l "$d" | head -10; done
+  echo "--- flow_harness in site-packages ---"
+  ls -d "$HOME"/frappe/frappe-bench/env/lib/python3*/site-packages/flow_harness 2>/dev/null || echo "(missing)"
+  say "doctor.sh self-check (re-run)"
+  DOC="$HOME/src/erpnext-15-main/customizations/doctor.sh"
+  if [ -f "$DOC" ]; then
+    ERP_DOCTOR_REPORT=/tmp/docrep.txt DOCTOR_STARTUP_WAIT=5 DOCTOR_POLL=3 bash "$DOC" --site site1.local --bench "$HOME/frappe/frappe-bench" --port 8000 >/tmp/docout.txt 2>&1
+    echo "DOCTOR_RC=$?"
+    echo "--- doctor report ---"
+    head -40 /tmp/docrep.txt 2>/dev/null || echo "(no report)"
+    echo "--- doctor output tail ---"
+    tail -25 /tmp/docout.txt 2>/dev/null
+  else
+    echo "doctor.sh not found at $DOC"
+  fi
+
   say "processes and ports"
   ps -eo pid,comm,args 2>/dev/null | grep -Ei 'gunicorn|frappe|redis-server|mariadbd|mysqld' | grep -v grep | head -15
   (ss -ltn 2>/dev/null || netstat -ltn 2>/dev/null) | head -15
